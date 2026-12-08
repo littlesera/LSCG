@@ -87,7 +87,16 @@ describe("waking up", () => {
 			player().LoverMemberNumber = [2];
 			does("ItemHands", "Kiss");
 			expect(asleep()).toBe(true);
+			does("ItemMouth", "PoliteKiss"); // a friendly peck isn't it
+			expect(asleep()).toBe(true);
 			does("ItemMouth", "FrenchKiss");
+			expect(asleep()).toBe(false);
+		});
+
+		it.each(["Kiss", "GaggedKiss", "GagKiss"])("counts %s", kiss => {
+			activities.settings.wakeOnLoversKiss = true;
+			player().LoverMemberNumber = [2];
+			does("ItemMouth", kiss);
 			expect(asleep()).toBe(false);
 		});
 	});

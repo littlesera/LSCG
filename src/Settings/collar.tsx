@@ -202,6 +202,10 @@ export class GuiCollar extends GuiSubscreen {
 						label: "Show breath bar to others", description: "Lets others see how much air you have left. You always see your own.",
 						get: () => s.showBreathBar ?? true, set: v => s.showBreathBar = v,
 					}),
+					CheckboxRow(ctx, {
+						label: "Show collar reminders to others", description: "The coughs and struggles a tight collar causes now and then. Off, only you see them.",
+						get: () => s.publicReminders ?? false, set: v => s.publicReminders = v,
+					}),
 				],
 			},
 			{

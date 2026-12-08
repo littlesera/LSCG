@@ -51,6 +51,8 @@ export interface CollarPublicSettingsModel extends BaseSettingsModel {
     breathRecoverySeconds: number;
     /** Whether others see this wearer's breath bar. */
     showBreathBar: boolean;
+    /** Whether the collar's now-and-then emotes go to the room, or only to the wearer. */
+    publicReminders: boolean;
     /** Built at sync time, never stored. */
     breath?: BreathStatus;
     /** When `breath` arrived, so others can carry it forward. */

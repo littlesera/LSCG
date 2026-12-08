@@ -2,7 +2,7 @@ import { DEFAULT_REMOTE_LEVEL, REMOTE_TRANCE_DEFAULTS } from "./remoteAccess";
 import { BaseModule } from "base";
 import { CollarSettingsModel } from "Settings/Models/collar";
 import { ModuleCategory, Subscreen } from "Settings/setting_definitions";
-import { settingsSave, SendAction, OnChat, getRandomInt, hookFunction, removeAllHooksByModule, OnAction, getCharacter, hookBCXCurse, isPhraseInString, GetTargetCharacter, GetMetadata, GetDelimitedList, sendLSCGCommand, ICONS, LSCG_SendLocal, GetItemName, mouseTooltip } from "../utils";
+import { settingsSave, SendAction, OnChat, getRandomInt, hookFunction, removeAllHooksByModule, OnAction, getCharacter, hookBCXCurse, isPhraseInString, GetTargetCharacter, GetMetadata, GetDelimitedList, sendLSCGCommand, ICONS, LSCG_SendLocal, GetItemName, mouseTooltip, replace_template } from "../utils";
 import { GuiCollar } from "Settings/collar";
 import { ActivityModule } from "./activities";
 import { getModule } from "modules";
@@ -175,6 +175,7 @@ export class CollarModule extends BaseModule {
             breathHoldSeconds: BREATH_HOLD_SECONDS.DEFAULT,
             breathRecoverySeconds: BREATH_RECOVERY_SECONDS.DEFAULT,
             showBreathBar: true,
+            publicReminders: false,
             breathErratic: false,
             stats: {
                 collarPassoutCount: 0,
@@ -701,6 +702,20 @@ export class CollarModule extends BaseModule {
         }, Math.max(FACE_SYNC_MS, this.faceSharedAt + FACE_SYNC_GAP_MS - Date.now()));
     }
 
+    /** An emote only the wearer sees: there are too many while short of air to put them all in the room's chat. */
+    private mutter(msg: string, by: Character | null = null): void {
+        if (ServerPlayerIsInChatRoom())
+            LSCG_SendLocal(replace_template(msg, by));
+    }
+
+    /** A tight collar's now-and-then emote, in the room's chat only if the wearer wants it there. */
+    private remind(msg: string): void {
+        if (this.settings.publicReminders)
+            SendAction(msg);
+        else
+            this.mutter(msg);
+    }
+
     /** Awake and opted into showing that they're short of air. */
     private get showsDistress(): boolean {
         return this.breathplayActive && !!this.settings.breathErratic && !this.blackedOut &&
@@ -725,7 +740,7 @@ export class CollarModule extends BaseModule {
         }
         if (now - this.erraticEmoteAt >= ERRATIC_EMOTE_MS) {
             this.erraticEmoteAt = now;
-            SendAction(ERRATIC_EMOTES[getRandomInt(ERRATIC_EMOTES.length)]);
+            this.mutter(ERRATIC_EMOTES[getRandomInt(ERRATIC_EMOTES.length)]);
         }
     }
 
@@ -1360,15 +1375,15 @@ export class CollarModule extends BaseModule {
         this.setFace("Mouth", "HalfOpen", seconds);
 
         if (reason == PassoutReason.COLLAR)
-            SendAction("%NAME% chokes and spasms, %POSSESSIVE% collar holding tight.");
+            this.mutter("%NAME% chokes and spasms, %POSSESSIVE% collar holding tight.");
         else if (reason == PassoutReason.HAND && this.handChokeMagic)
-            SendAction("%NAME% chokes and spasms, the spectral hand gripping %POSSESSIVE% throat relentlessly.");
+            this.mutter("%NAME% chokes and spasms, the spectral hand gripping %POSSESSIVE% throat relentlessly.");
         else if (reason == PassoutReason.HAND)
-            SendAction("%NAME% chokes and spasms, %OPP_NAME% gripping %POSSESSIVE% throat relentlessly.", chokingMember);
+            this.mutter("%NAME% chokes and spasms, %OPP_NAME% gripping %POSSESSIVE% throat relentlessly.", chokingMember);
         else if (reason == PassoutReason.PLUGS)
-            SendAction("%NAME% chokes and spasms, struggling in %POSSESSIVE% gag.");
+            this.mutter("%NAME% chokes and spasms, struggling in %POSSESSIVE% gag.");
         else
-            SendAction("%NAME% chokes and spasms, struggling to breath.");
+            this.mutter("%NAME% chokes and spasms, struggling to breath.");
     }
 
     Passout2(reason: PassoutReason = PassoutReason.COLLAR, chokingMember: Character | null = null) {
@@ -1379,16 +1394,16 @@ export class CollarModule extends BaseModule {
         this.setFace("Mouth", "HalfOpen", seconds);
 
         if (reason == PassoutReason.COLLAR) {
-            SendAction("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as the collar hisses impossibly tighter.");
+            this.mutter("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as the collar hisses impossibly tighter.");
             if (!AudioShouldSilenceSound(true))
                 AudioPlaySoundEffect("HydraulicLock");
         }
         else if (reason == PassoutReason.HAND && this.handChokeMagic)
-            SendAction("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as the spectral hand clenches around %POSSESSIVE% throat even tighter.");
+            this.mutter("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as the spectral hand clenches around %POSSESSIVE% throat even tighter.");
         else if (reason == PassoutReason.HAND)
-            SendAction("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as %OPP_NAME% clenches around %POSSESSIVE% throat even tighter.", chokingMember);
+            this.mutter("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as %OPP_NAME% clenches around %POSSESSIVE% throat even tighter.", chokingMember);
         else
-            SendAction("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as %POSSESSIVE% lungs scream for air.");
+            this.mutter("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as %POSSESSIVE% lungs scream for air.");
     }
 
     Passout3(reason: PassoutReason = PassoutReason.COLLAR, chokingMember: Character | null = null) {
@@ -1544,13 +1559,13 @@ export class CollarModule extends BaseModule {
         };
         switch (this.settings.chokeLevel) {
             case 1:
-                SendAction(ChokeEvents.low[getRandomInt(ChokeEvents.low.length)]);
+                this.remind(ChokeEvents.low[getRandomInt(ChokeEvents.low.length)]);
                 break;
             case 2:
-                SendAction(ChokeEvents.mid[getRandomInt(ChokeEvents.mid.length)]);
+                this.remind(ChokeEvents.mid[getRandomInt(ChokeEvents.mid.length)]);
                 break;
             case 3:
-                SendAction(ChokeEvents.high[getRandomInt(ChokeEvents.high.length)]);
+                this.remind(ChokeEvents.high[getRandomInt(ChokeEvents.high.length)]);
                 break;
             default:
                 break;

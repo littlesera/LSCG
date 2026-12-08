@@ -317,6 +317,23 @@ export class StateModule extends BaseModule {
             return next(args);
         }, ModuleCategory.States);
 
+        // On a map BC only slows down someone who can't walk, so a sleeper is stopped here. Forced moves still drag them
+        hookFunction("ChatRoomMapViewMove", 1, (args, next) => {
+            if (this.Enabled && this.SleepState.Active && !args[1])
+                return;
+            return next(args);
+        }, ModuleCategory.States);
+
+        // BC's own kneel and stand button asks this one directly, so it's what keeps someone down
+        hookFunction("PoseCanChangeUnaidedStatus", 2, (args, next) => {
+            const [C, pose] = args as [Character, string];
+            if (this.Enabled && C?.IsPlayer() &&
+                (((PoseAllStanding as readonly string[]).includes(pose) && this.AnyRestrictions(r => r.Stand)) ||
+                ((PoseAllKneeling as readonly string[]).includes(pose) && this.AnyRestrictions(r => r.Kneel))))
+                return PoseChangeStatus.NEVER;
+            return next(args);
+        }, ModuleCategory.States);
+
         hookFunction("PoseCanChangeUnaided", 6, (args, next) => {
             if (this.Enabled && this.AnyRestrictions(r => r.Move)) {
                 return false;

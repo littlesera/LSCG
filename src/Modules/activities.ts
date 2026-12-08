@@ -16,8 +16,9 @@ import { SplatterModule } from "./splatter";
 import { extensionActivities, extensionPrerequisites } from "api/activities";
 import { CommandListener } from "./core";
 
-/** Kisses that can be true love's, when they land on the lips. */
-const LOVERS_KISSES = ["Kiss", "PoliteKiss", "FrenchKiss", "GaggedKiss"];
+/** Kisses that can be true love's, on the mouth zone. GaggedKiss is from a gagged kisser, GagKiss is on the sleeper's gag.
+ *  The friendly peck on the cheek (PoliteKiss) doesn't count. */
+const LOVERS_KISSES = ["Kiss", "FrenchKiss", "GaggedKiss", "GagKiss"];
 
 export interface ActivityTarget {
     Name: LSCGAssetGroupItemName;

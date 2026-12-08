@@ -53,8 +53,8 @@ describe("StateModule", () => {
 			expect(globalThis.PoseCanChangeUnaided(globalThis.Player, "Kneel")).toBe(false);
 		});
 
-		it("SleepState's Walk restriction is \"whenImmersive\": only blocks CanWalk once immersive is on", () => {
-			states.SleepState.Activate(1, undefined, false);
+		it("HypnoState's Walk restriction is \"whenImmersive\": only blocks CanWalk once immersive is on", () => {
+			states.HypnoState.config.active = true; // just the flag: activating needs the hypno module
 			expect(globalThis.Player.CanWalk()).toBe(true);
 			states.settings.immersive = true;
 			expect(globalThis.Player.CanWalk()).toBe(false);
