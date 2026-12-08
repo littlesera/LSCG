@@ -4,7 +4,7 @@ import { ICONS, replace_template } from "utils";
 import { CollarPublicSettingsModel } from "Settings/Models/collar";
 import { DomSettingsHost } from "Settings/domSettingsHost";
 import { CheckboxRow, KitContext, Panel } from "Dom/kit";
-import { collarRows } from "Settings/collar";
+import { breathRows, collarRows } from "Settings/collar";
 import { canRemoteCollar, remoteAccessDenial } from "Modules/remoteAccess";
 
 export class RemoteCollar extends RemoteGuiSubscreen {
@@ -49,13 +49,13 @@ export class RemoteCollar extends RemoteGuiSubscreen {
 	private build(): Node[] {
 		const s = this.settings;
 		const ctx = new KitContext(() => this.dirty = true);
-		return [Panel(collarRows(ctx, s, this.Character, [
+		return [Panel([...collarRows(ctx, s, this.Character, [
 			CheckboxRow(ctx, {
 				label: "Locked", description: "Locks the user out of these settings.",
 				get: () => s.locked ?? false, set: v => s.locked = v,
 				disabled: () => !s.lockable,
 			}),
-		]))];
+		]), ...breathRows(ctx, s)])];
 	}
 
 	Load(): void {

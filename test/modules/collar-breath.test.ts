@@ -45,7 +45,8 @@ describe("CollarModule breathplay", () => {
 		collar.handChokeModifier = 0;
 		collar.chainChokeModifier = 0;
 		collar.isPluggedUp = false;
-		collar.isPassingOut = false;
+		collar.plugSuppressed = false;
+		collar.ResetBreath();
 		alice = addToRoom(makeCharacter({ MemberNumber: 2, Nickname: "Alice" }));
 		wear(player(), makeItem(makeAsset(makeGroup({ Name: "ItemNeck" }), { Name: "PlainCollar" })));
 	});
@@ -130,7 +131,7 @@ describe("CollarModule breathplay", () => {
 			gagLevel(7);
 			collar.CheckGagSuffocate("ItemMouthPonyGag", null);
 			expect(collar.isPluggedUp).toBe(true);
-			collar.isPluggedUp = false; collar.isPassingOut = false;
+			collar.isPluggedUp = false; collar.ResetBreath();
 			collar.CheckGagSuffocate("PumpGagpumpsTo PumpInflate", null);
 			expect(sent.actions().some(a => a.includes("gag inflates to completely fill"))).toBe(true);
 		});
@@ -151,7 +152,8 @@ describe("CollarModule breathplay", () => {
 
 	describe("ResetPlugs", () => {
 		it("restores the expression from before the passout and stops it", () => {
-			collar.isPassingOut = true;
+			collar.StartPassout();
+			sent.raw().length = 0;
 			collar.ResetPlugs();
 			expect(collar.isPassingOut).toBe(false);
 			expect(sent.actions()).toHaveLength(1);

@@ -13,7 +13,7 @@ export type GraspLocation = "neck" | "arms" | "legs" | "ass" | "breast";
 
 export interface GraspConfig {
     Locations: GraspLocation[];
-    /** The hand on the neck squeezes harder over time, until the target passes out, then takes hold again once they recover. */
+    /** The hand on the neck closes fully by itself after SQUEEZE_INTERVAL, choking the target out. */
     Tightens?: boolean;
 }
 

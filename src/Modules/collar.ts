@@ -2,7 +2,7 @@ import { DEFAULT_REMOTE_LEVEL, REMOTE_TRANCE_DEFAULTS } from "./remoteAccess";
 import { BaseModule } from "base";
 import { CollarSettingsModel } from "Settings/Models/collar";
 import { ModuleCategory, Subscreen } from "Settings/setting_definitions";
-import { settingsSave, SendAction, OnChat, getRandomInt, hookFunction, removeAllHooksByModule, OnAction, setOrIgnoreBlush, getCharacter, hookBCXCurse, isPhraseInString, GetTargetCharacter, GetMetadata, GetDelimitedList, sendLSCGCommand, ICONS, LSCG_SendLocal, GetItemName } from "../utils";
+import { settingsSave, SendAction, OnChat, getRandomInt, hookFunction, removeAllHooksByModule, OnAction, getCharacter, hookBCXCurse, isPhraseInString, GetTargetCharacter, GetMetadata, GetDelimitedList, sendLSCGCommand, ICONS, LSCG_SendLocal, GetItemName, mouseTooltip } from "../utils";
 import { GuiCollar } from "Settings/collar";
 import { ActivityModule } from "./activities";
 import { getModule } from "modules";
@@ -11,12 +11,40 @@ import { LeashingModule } from "./leashing";
 import { emit } from "api/events";
 import { releaseNeckGrasp } from "./Magic/effects/grasp";
 import type { LSCGPassoutReason } from "api/types";
+import { advanceBreath, BREATH_ERRATIC, BREATH_HOLD_SECONDS, BREATH_MAX, BREATH_RECOVERY_SECONDS, BreathFlow, BreathStatus, breathBlur, breathBlush, breathDarkness, breathFlow, breathHoldSeconds, breathlessStutter, breathStage, breathWobble, deeperBlush, estimateBreath } from "./breath";
+import { drawMeterBar } from "Dom/meterBar";
+import { setWaveEffect } from "Dom/screenEffects";
+import { BREATH_BAR } from "constants/ui-dimensions";
 
 enum PassoutReason {
     COLLAR,
     HAND,
     PLUGS,
-    CHAIN
+    CHAIN,
+    MASK
+}
+
+/** The longest gap one update counts, so a sleeping tab doesn't empty or refill breath in one jump. */
+const BREATH_MAX_STEP_MS = 60000;
+const BREATH_TICK_MS = 1000;
+const ERRATIC_EYES_MS = 4000;
+const ERRATIC_EMOTE_MS = 20000;
+/** How strong the sway gets with no air at all. */
+/** How long after a face change before pushing it to the room, so several changes go out as one. */
+const FACE_SYNC_MS = 500;
+const ERRATIC_EYES: ExpressionName[] = ["Dazed", "Surprised", "Scared", "Lewd", "Sad"];
+const ERRATIC_EMOTES = [
+    "%NAME%'s eyes dart around, unable to settle on anything.",
+    "%NAME% sways unsteadily, head swimming.",
+    "%NAME% trembles all over, fighting for air.",
+    "%NAME% squirms frantically, chest heaving.",
+    "%NAME% blinks hard, struggling to keep track of what's happening.",
+];
+
+/** What has to stay true for a gag to keep blocking the airway. */
+interface PlugLatch {
+    gagLevel: number;
+    nose: boolean;
 }
 
 const PASSOUT_REASON_NAMES: Record<PassoutReason, LSCGPassoutReason> = {
@@ -24,7 +52,25 @@ const PASSOUT_REASON_NAMES: Record<PassoutReason, LSCGPassoutReason> = {
     [PassoutReason.HAND]: "hand",
     [PassoutReason.PLUGS]: "plugs",
     [PassoutReason.CHAIN]: "chain",
+    [PassoutReason.MASK]: "mask",
 };
+
+/** Items that sit over the airway with an intake someone can close, by slot. */
+const AIR_MASKS: Partial<Record<AssetGroupName, string[]>> = {
+    ItemMouth: ["GasMaskGag", "LatexRespirator"],
+    ItemMouth2: ["GasMaskGag", "LatexRespirator"],
+    ItemMouth3: ["GasMaskGag", "LatexRespirator"],
+    ItemHead: ["Snorkel", "CybertechMask"],
+    ItemHood: ["GasMask", "GP9GasMask", "OldGasMask", "CybertechMask"],
+};
+const MASK_ZONES = ["ItemMouth", "ItemHead", "ItemHood"] as const;
+
+/** A craft that says it's breathable never cuts off air. */
+function isBreathableCraft(item: Item): boolean {
+    if (!item.Craft)
+        return false;
+    return isPhraseInString(item.Craft.Name + " | " + CraftingDescription.Decode(item.Craft.Description), "breathable");
+}
 
 export class CollarModule extends BaseModule {
     activities: ActivityModule | undefined;
@@ -41,16 +87,25 @@ export class CollarModule extends BaseModule {
         return !!this.settings.breathplayEnabled;
     }
 
+    /** Breathplay is on, whether or not there is a control collar. */
+    private get breathplayActive(): boolean {
+        return !!Player.LSCG.GlobalModule?.enabled && this.breathplayEnabled;
+    }
+
     get handChokeEnabled(): boolean {
-        return this.breathplayEnabled && !!Player.LSCG.MiscModule?.handChokeEnabled;
+        return this.breathplayActive && !!Player.LSCG.MiscModule?.handChokeEnabled;
     }
 
     get gagChokeEnabled(): boolean {
-        return this.breathplayEnabled && !!Player.LSCG.MiscModule?.gagChokeEnabled;
+        return this.breathplayActive && !!Player.LSCG.MiscModule?.gagChokeEnabled;
     }
 
     get chokeChainEnabled(): boolean {
-        return this.breathplayEnabled && !!Player.LSCG.MiscModule?.chokeChainEnabled;
+        return this.breathplayActive && !!Player.LSCG.MiscModule?.chokeChainEnabled;
+    }
+
+    get maskChokeEnabled(): boolean {
+        return this.breathplayActive && !!Player.LSCG.MiscModule?.maskChokeEnabled;
     }
 
     init(): void {
@@ -95,6 +150,7 @@ export class CollarModule extends BaseModule {
             enabled: false,
             allowedMembers: Player.Ownership?.MemberNumber.toString() ?? "",
             chokeLevel: 0,
+            maskChokeLevel: 0,
             tightTrigger: "tighten",
             looseTrigger: "loosen",
             limitToCrafted: false,
@@ -114,18 +170,32 @@ export class CollarModule extends BaseModule {
             locked: false,
             knockout: false,
             knockoutMinutes: 2,
+            breathHoldSeconds: BREATH_HOLD_SECONDS.DEFAULT,
+            breathRecoverySeconds: BREATH_RECOVERY_SECONDS.DEFAULT,
+            showBreathBar: true,
+            breathErratic: false,
             stats: {
                 collarPassoutCount: 0,
                 gagPassoutCount: 0,
                 handPassoutCount: 0,
                 chainPassoutCount: 0,
+                maskPassoutCount: 0,
             },
         };
     }
 
     safeword(): void {
+        // The gag and nose plug are still on: don't start again until something about them changes
+        if (this.isPluggedUp)
+            this.plugSuppressed = true;
         this.handChokeModifier = 0;
+        this.handChokeMagic = false;
+        this.chainChokeModifier = 0;
+        this.isPluggedUp = false;
+        this.resetMask();
+        this.cancelKnockoutWake();
         this.ResetChoke();
+        this.ResetBreath();
     }
 
     get commands(): ICommand[] {
@@ -175,6 +245,7 @@ export class CollarModule extends BaseModule {
                 return;
 
             if (msg == "ActionSwap" || msg == "ActionRemove") {
+                this.CheckMaskRemoved();
                 if (GetMetadata(data)?.GroupName == "ItemNeck") {
                     this.ReleaseCollar();
                 } else if (GetMetadata(data)?.GroupName == "ItemNeckRestraints") {
@@ -192,7 +263,7 @@ export class CollarModule extends BaseModule {
         }, ModuleCategory.Collar);
 
         hookFunction("ChatRoomDoHoldLeash", 1, (args, next) => {
-            if (super.Enabled && this.chokeChainEnabled) {
+            if (this.chokeChainEnabled) {
                 const chainItem = InventoryGet(Player, "ItemNeckRestraints");
                 if (!!chainItem && chainItem.Asset.Name == "ChokeChain") {
                     const sender = args[0];
@@ -203,7 +274,7 @@ export class CollarModule extends BaseModule {
         }, ModuleCategory.Misc);
 
         hookFunction("ChatRoomDoStopHoldLeash", 1, (args, next) => {
-            if (super.Enabled && this.chokeChainEnabled) {
+            if (this.chokeChainEnabled) {
                 const chainItem = InventoryGet(Player, "ItemNeckRestraints");
                 if (!!chainItem && chainItem.Asset.Name == "ChokeChain") {
                     const sender = getCharacter(ChatRoomLeashPlayer ?? 0);
@@ -235,6 +306,7 @@ export class CollarModule extends BaseModule {
                 lastCheckedForGags = now;
                 this.CheckGagSuffocate("TimerProcess", null);
                 this.CheckChainSuffocate("TimerProcess", null);
+                this.CheckMaskRemoved();
                 if (!this.wearingCorrectCollar && this.settings.chokeLevel > 0) {
                     this.ReleaseCollar();
                 }
@@ -244,7 +316,7 @@ export class CollarModule extends BaseModule {
 
         // Check for Neck choker tighten/loosen
         OnAction(1, ModuleCategory.Misc, (data, sender, msg, metadata) => {
-            if (!super.Enabled || !this.chokeChainEnabled)
+            if (!this.chokeChainEnabled)
                 return;
 
             const messagesToCheck = [
@@ -291,7 +363,7 @@ export class CollarModule extends BaseModule {
 
         // Check for heavy gag + nose plugs
         OnAction(100, ModuleCategory.Misc, (data, sender, msg, metadata) => {
-            if (!super.Enabled || !this.gagChokeEnabled)
+            if (!this.gagChokeEnabled)
                 return;
 
             const airwaySlots = ["ItemMouth", "ItemMouth2", "ItemMouth3", "ItemNose"];
@@ -330,11 +402,12 @@ export class CollarModule extends BaseModule {
         // event on room join
         hookFunction("ChatRoomSync", 4, (args, next) => {
             const ret = next(args);
-            if (this.Enabled) {
+            if (this.breathplayActive) {
                 this.ReleaseHandChoke(null, false);
-                this.ActivateChokeEvent();
                 this.CheckGagSuffocate("ChatRoomSync", Player);
             }
+            if (this.Enabled)
+                this.ActivateChokeEvent();
             return ret;
         }, ModuleCategory.Collar);
 
@@ -348,12 +421,11 @@ export class CollarModule extends BaseModule {
                     SendAction(this.gagSpeechlessLines[getRandomInt(this.gagSpeechlessLines.length)]);
                     return null;
                 }
-                else if (this.totalChokeLevel > 1) {
+                if (this.totalChokeLevel > 1)
                     data.Content = SpeechGarbleByGagLevel((this.totalChokeLevel - 1)**2, data.Content);
-                    return next(args);
-                }
-                else
-                    return next(args);
+                if (this.erratic)
+                    data.Content = breathlessStutter(data.Content);
+                return next(args);
             }
             else
                 return next(args);
@@ -365,28 +437,37 @@ export class CollarModule extends BaseModule {
         }, ModuleCategory.Collar);
 
         hookFunction("Player.HasTints", 5, (args, next) => {
-            if (this.totalChokeLevel > 2 && Player.ImmersionSettings?.AllowTints) return true;
+            if (breathDarkness(this.breath) > 0 && Player.ImmersionSettings?.AllowTints) return true;
             return next(args);
         }, ModuleCategory.Collar);
 
         hookFunction("Player.GetTints", 5, (args, next) => {
             // if (!this.Enabled)
             //     return next(args);
-            if (!Player.ImmersionSettings?.AllowTints)
+            const darkness = breathDarkness(this.breath);
+            if (!darkness || !Player.ImmersionSettings?.AllowTints)
                 return next(args);
-            if (this.totalChokeLevel == 3) return [{r: 0, g: 0, b: 0, a: 0.2}];
-            else if (this.totalChokeLevel == 4) return [{r: 0, g: 0, b: 0, a: 0.6}];
-            return next(args);
+            return [...(next(args) ?? []), {r: 0, g: 0, b: 0, a: darkness}];
         }, ModuleCategory.Collar);
 
         hookFunction("Player.GetBlurLevel", 5, (args, next) => {
             // if (!this.Enabled)
             //     return next(args);
-            if (!Player.GraphicsSettings?.AllowBlur)
+            const blur = breathBlur(this.breath);
+            if (!blur || !Player.GraphicsSettings?.AllowBlur)
                 return next(args);
-            if (this.totalChokeLevel == 3) return 2;
-            if (this.totalChokeLevel == 4) return 6;
-            return next(args);
+            return Math.max(blur, next(args) ?? 0);
+        }, ModuleCategory.Collar);
+
+        hookFunction("DrawArousalMeter", 1, (args, next) => {
+            const [C, X, Y, Zoom] = args as [Character, number, number, number];
+            const level = this.VisibleBreath(C);
+            const hovered = level !== undefined && level < BREATH_MAX &&
+                drawMeterBar(X + BREATH_BAR.X_OFFSET * Zoom, Y + BREATH_BAR.Y_OFFSET * Zoom, Zoom, level / BREATH_MAX, BREATH_BAR.COLOR);
+            const ret = next(args);
+            if (hovered)
+                mouseTooltip(`Breath: ${Math.round(level! / BREATH_MAX * 100)}%`);
+            return ret;
         }, ModuleCategory.Collar);
 
         this.eventInterval = setInterval(() => this.ChokeEvent(), this.chokeEventTimer);
@@ -397,12 +478,18 @@ export class CollarModule extends BaseModule {
         }
 
         if (this.settings.chokeLevel > 2) {
-            this.setChokeTimeout(() => this.DecreaseCollarChoke(), this.chokeTimer);
+            this.setCollarRelease();
         }
+        if (this.maskLevel > 2)
+            this.setMaskRelease();
+        // Still choked from before a relog or reload
+        if (this.totalChokeLevel > 1)
+            this.refreshBreath();
     }
 
     run(): void {
         this.activities = getModule<ActivityModule>("ActivityModule");
+        this.AddMaskActivities();
 
         this.activities.AddActivity({
             Activity: {
@@ -499,9 +586,48 @@ export class CollarModule extends BaseModule {
         });
     }
 
+    private AddMaskActivities(): void {
+        for (const [name, label, tighten] of [["MaskRestrict", "Restrict Air", true], ["MaskOpen", "Open Air", false]] as const) {
+            this.activities!.AddActivity({
+                Activity: {
+                    Name: name,
+                    MaxProgress: 60,
+                    MaxProgressSelf: 60,
+                    // Not ZoneAccessible: a mask over the face is the very thing being reached for
+                    Prerequisite: ["UseHands"],
+                },
+                Targets: MASK_ZONES.map(zone => ({
+                    Name: zone,
+                    SelfAllowed: true,
+                    TargetLabel: label,
+                    TargetAction: "",
+                    TargetSelfAction: "",
+                })),
+                CustomPrereqs: [{
+                    Name: `CanLSCG${name}`,
+                    Func: (acting, acted) => this.CanOfferMask(acted, tighten),
+                }],
+                CustomAction: {
+                    Func: (target) => {
+                        if (target?.IsPlayer())
+                            this.AdjustMask(Player, tighten);
+                        else if (target)
+                            sendLSCGCommand(target, tighten ? "mask-tighten" : "mask-loosen");
+                        return false;
+                    },
+                },
+                CustomImage: ICONS.COLLAR,
+            });
+        }
+    }
+
     unload(): void {
         removeAllHooksByModule(ModuleCategory.Collar);
         clearInterval(this.eventInterval);
+        clearTimeout(this.collarReleaseTimeout);
+        clearTimeout(this.maskReleaseTimeout);
+        this.cancelKnockoutWake();
+        this.ResetBreath();
     }
 
     // Choke Collar Code
@@ -517,15 +643,12 @@ export class CollarModule extends BaseModule {
         if (this.isPluggedUp)
             return 4;
         else
-            return Math.min(this.settings.chokeLevel + this.handChokeModifier + this.chainChokeModifier, 4);
+            return Math.min(this.settings.chokeLevel + this.handChokeModifier + this.chainChokeModifier + this.maskLevel, 4);
     }
 
-    chokeTimeout: number = 0;
+    collarReleaseTimeout: number = 0;
     chokeTimer: number = 120000;
     chokeEventTimer: number = 60010;
-    passout1Timer: number = 30000;
-    passout2Timer: number = 15000;
-    passout3Timer: number = 10000;
     eventInterval: number = 0;
     handChokeModifier: number = 0;
     handChokingMember: number = 0;
@@ -533,6 +656,188 @@ export class CollarModule extends BaseModule {
     handChokeMagic: boolean = false;
     chainChokeModifier: number = 0;
     isPluggedUp: boolean = false;
+    plugLatch: PlugLatch = { gagLevel: 8, nose: true };
+    /** Safeworded or passed out while gagged: leave the gag be until it stops blocking. */
+    plugSuppressed: boolean = false;
+
+    /** Air left, 0-100, as of `breathUpdatedAt`. */
+    breath: number = BREATH_MAX;
+    private breathUpdatedAt = 0;
+    private flow: BreathFlow = { target: BREATH_MAX, ratePerSec: 0 };
+    private publishedChoke = 0;
+    private breathInterval = 0;
+    private fainting = false;
+    /** Set while the airway is fully blocked and they haven't passed out yet. */
+    private passout: { reason: PassoutReason, by: Character | null, stage: number } | null = null;
+    /** The face colour breathing trouble is showing, and the one to give back afterwards. */
+    private blushShown: ExpressionName | null = null;
+    private blushBefore: ExpressionName | null = null;
+
+    /** Passed out and not yet got enough air back to be doing anything. */
+    private blackedOut = false;
+    private erraticEyesAt = 0;
+    private erraticEmoteAt = 0;
+    private faceSync = 0;
+
+    /** BC sends each expression change to the room itself, but others weren't seeing ours, so push the whole look too. */
+    private setFace(group: Parameters<typeof CharacterSetFacialExpression>[1], expression: ExpressionName | null, seconds?: number): void {
+        if (seconds === undefined)
+            CharacterSetFacialExpression(Player, group, expression);
+        else {
+            CharacterSetFacialExpression(Player, group, expression, seconds);
+            // Again once BC has taken a timed one back off
+            setTimeout(() => this.shareFace(), (seconds + 1) * 1000);
+        }
+        this.shareFace();
+    }
+
+    private shareFace(): void {
+        this.faceSync ||= window.setTimeout(() => {
+            this.faceSync = 0;
+            if (ServerPlayerIsInChatRoom())
+                ChatRoomCharacterUpdate(Player);
+        }, FACE_SYNC_MS);
+    }
+
+    /** Awake and opted into showing that they're short of air. */
+    private get showsDistress(): boolean {
+        return this.breathplayActive && !!this.settings.breathErratic && !this.blackedOut &&
+            !getModule<InjectorModule>("InjectorModule")?.asleep;
+    }
+
+    get erratic(): boolean {
+        return this.breath < BREATH_ERRATIC && this.showsDistress;
+    }
+
+    private actErratically(now: number): void {
+        if (this.breath >= BREATH_ERRATIC)
+            this.blackedOut = false;
+        // The sway is a kind of blur, so it follows BC's blur preference. It sets in before the rest does
+        setWaveEffect(this.showsDistress && Player.GraphicsSettings?.AllowBlur ? breathWobble(this.breath) : 0, "breath");
+        if (!this.erratic)
+            return;
+        if (now - this.erraticEyesAt >= ERRATIC_EYES_MS) {
+            this.erraticEyesAt = now;
+            this.setFace("Eyes", ERRATIC_EYES[getRandomInt(ERRATIC_EYES.length)], ERRATIC_EYES_MS / 1000);
+        }
+        if (now - this.erraticEmoteAt >= ERRATIC_EMOTE_MS) {
+            this.erraticEmoteAt = now;
+            SendAction(ERRATIC_EMOTES[getRandomInt(ERRATIC_EMOTES.length)]);
+        }
+    }
+
+    get isPassingOut(): boolean {
+        return !!this.passout;
+    }
+
+    /** Brings breath up to date, then works out where it is headed. Call after anything changes the choke. */
+    refreshBreath(now: number = Date.now()): void {
+        // Passing out releases several things in turn; it refreshes once they are all done
+        if (this.fainting)
+            return;
+        if (this.breathUpdatedAt)
+            this.breath = advanceBreath(this.breath, this.flow, Math.min(now - this.breathUpdatedAt, BREATH_MAX_STEP_MS));
+        this.breathUpdatedAt = now;
+
+        const choke = this.totalChokeLevel;
+        const flow = breathFlow(choke, this.breath, this.settings);
+        const changed = flow.target !== this.flow.target || flow.ratePerSec !== this.flow.ratePerSec || choke !== this.publishedChoke;
+        this.flow = flow;
+        this.publishedChoke = choke;
+
+        if (choke < 4)
+            this.passout = null;
+        else {
+            this.passout ??= { reason: this.blockingReason, by: null, stage: 0 };
+            this.advancePassout();
+            if (!this.passout)
+                return; // they passed out, which refreshed everything already
+        }
+        this.applyBreathFace();
+        this.actErratically(now);
+        if (changed)
+            settingsSave(true);
+
+        if (choke <= 1 && this.breath >= BREATH_MAX)
+            this.stopBreathTick();
+        else if (!this.breathInterval)
+            this.breathInterval = setInterval(() => this.refreshBreath(), BREATH_TICK_MS);
+    }
+
+    private stopBreathTick(): void {
+        clearInterval(this.breathInterval);
+        this.breathInterval = 0;
+        this.breathUpdatedAt = 0;
+    }
+
+    /** Straight back to a full breath. */
+    ResetBreath(): void {
+        this.stopBreathTick();
+        this.breath = BREATH_MAX;
+        this.flow = { target: BREATH_MAX, ratePerSec: 0 };
+        this.passout = null;
+        this.publishedChoke = 0;
+        this.blackedOut = false;
+        this.erraticEmoteAt = 0;
+        this.erraticEyesAt = 0;
+        setWaveEffect(0, "breath");
+        if (this.blushShown) {
+            this.blushShown = null;
+            this.setFace("Blush", this.blushBefore);
+        }
+        settingsSave(true);
+    }
+
+    private applyBreathFace(): void {
+        const wanted = breathBlush(this.breath, this.totalChokeLevel);
+        if (wanted === this.blushShown)
+            return;
+        if (!this.blushShown)
+            this.blushBefore = WardrobeGetExpression(Player)?.Blush ?? null;
+        this.blushShown = wanted;
+        this.setFace("Blush", deeperBlush(wanted, this.blushBefore));
+    }
+
+    private get blockingReason(): PassoutReason {
+        if (this.settings.chokeLevel > 0) return PassoutReason.COLLAR;
+        if (this.chainChokeModifier > 0) return PassoutReason.CHAIN;
+        if (this.isPluggedUp) return PassoutReason.PLUGS;
+        if (this.maskLevel > 0) return PassoutReason.MASK;
+        return PassoutReason.HAND;
+    }
+
+    /** Plays whichever passout stage the remaining air has newly reached. */
+    private advancePassout(): void {
+        const passout = this.passout!;
+        const stage = breathStage(this.breath);
+        if (stage <= passout.stage)
+            return;
+        passout.stage = stage;
+        if (stage === 1)
+            this.Passout1(passout.reason, passout.by);
+        else if (stage === 2)
+            this.Passout2(passout.reason, passout.by);
+        else
+            this.Passout3(passout.reason, passout.by);
+    }
+
+    /** What goes out with the public settings, so others can draw the bar. */
+    PublicBreath(): BreathStatus {
+        const level = this.breathUpdatedAt ? advanceBreath(this.breath, this.flow, Date.now() - this.breathUpdatedAt) : this.breath;
+        return { level, ...this.flow, choke: this.totalChokeLevel };
+    }
+
+    /** The breath to draw for a character, if there is any to show. */
+    VisibleBreath(C: Character): number | undefined {
+        if (!Player.LSCG?.GlobalModule?.enabled)
+            return undefined;
+        if (C.IsPlayer())
+            return this.breath;
+        const published = (getCharacter(C.MemberNumber!) as OtherCharacter | null)?.LSCG?.CollarModule;
+        if (!published || published.showBreathBar === false)
+            return undefined;
+        return estimateBreath(published.breath, published.breathReceivedAt);
+    }
 
     gagSpeechlessLines = [
         "%NAME%'s mouth moves silently.",
@@ -552,8 +857,13 @@ export class CollarModule extends BaseModule {
     }
 
     CheckGagSuffocate(msg: string, sender: Character | null) {
-        if (!this.gagChokeEnabled)
+        if (!this.gagChokeEnabled) {
+            if (this.isPluggedUp) {
+                this.isPluggedUp = false;
+                this.refreshBreath();
+            }
             return;
+        }
 
         let chokeThreshold = 8;
         const gaspThreshold = 5;
@@ -564,21 +874,42 @@ export class CollarModule extends BaseModule {
         }
 
         const gagLevel = SpeechGetTotalGagLevel(Player, true);
-        if ((gagLevel >= chokeThreshold && this.IsNosePlugged ||
-            (msg.indexOf("PumpGagpumpsTo") > -1 && gagLevel >= 7))) { // allow lower threshold for pump gag, letting it choke when full.
-            if (!this.isPassingOut) {
-                if (msg.indexOf("PumpInflate") > -1) {
-                    SendAction("%NAME%'s eyes widen as %POSSESSIVE% gag inflates to completely fill %POSSESSIVE% throat.");
-                }
-                this.isPluggedUp = true;
-                this.StartPassout(PassoutReason.PLUGS, sender, 125000); // just over 2 minutes to choke out
-            }
-        } else if (this.isPluggedUp) {
-            if (this.isPassingOut && this.settings.chokeLevel < 4)
-                this.ResetPlugs();
-            else if (gagLevel >= gaspThreshold && this.IsNosePlugged)
-                SendAction("%NAME% splutters and gasps for air around %POSSESSIVE% gag.");
+        const latched = this.isPluggedUp ? this.plugLatch : null;
+        let block: PlugLatch | null = null;
+        if (msg.indexOf("PumpGagpumpsTo") > -1 && gagLevel >= 7) // a full pump gag chokes by itself
+            block = { gagLevel: 7, nose: false };
+        else if (latched && gagLevel >= latched.gagLevel && (!latched.nose || this.IsNosePlugged))
+            block = latched; // later checks don't know a pump gag started it, so hold on to what did
+        else if (gagLevel >= chokeThreshold && this.IsNosePlugged)
+            block = { gagLevel: chokeThreshold, nose: true };
+
+        if (block) {
+            if (this.plugSuppressed)
+                return;
+            this.plugLatch = block;
+            if (this.isPluggedUp)
+                return;
+            if (msg.indexOf("PumpInflate") > -1)
+                SendAction("%NAME%'s eyes widen as %POSSESSIVE% gag inflates to completely fill %POSSESSIVE% throat.");
+            this.isPluggedUp = true;
+            if (this.isPassingOut)
+                this.refreshBreath();
+            else
+                this.StartPassout(PassoutReason.PLUGS, sender);
+            return;
+        }
+
+        this.plugSuppressed = false;
+        if (this.isPluggedUp) {
+            const wasPassingOut = this.isPassingOut;
             this.isPluggedUp = false;
+            if (wasPassingOut && this.totalChokeLevel < 4)
+                this.ResetPlugs();
+            else {
+                if (gagLevel >= gaspThreshold && this.IsNosePlugged)
+                    SendAction("%NAME% splutters and gasps for air around %POSSESSIVE% gag.");
+                this.refreshBreath();
+            }
         }
     }
 
@@ -594,27 +925,129 @@ export class CollarModule extends BaseModule {
             "GlueNose",
         ];
 
-        if (nosePlugItems.indexOf(item.Asset.Name) >= 0) {
-            if (!item.Craft)
-                return true;
-            else {
-                const name = item.Craft.Name;
-                const description = CraftingDescription.Decode(item.Craft.Description);
-                const totalString = name + " | " + description;
-
-                return !isPhraseInString(totalString, "breathable");
-            }
-        } else {
-            return false;
-        }
+        return nosePlugItems.indexOf(item.Asset.Name) >= 0 && !isBreathableCraft(item);
     }
 
-    setChokeTimeout(f: TimerHandler, delay: number | undefined) {
-        clearTimeout(this.chokeTimeout);
-        if (typeof f === "string")
-            this.chokeTimeout = setTimeout(f, delay);
+    // Gas masks and breathing hoses
+
+    get maskLevel(): number {
+        return this.settings.maskChokeLevel || 0;
+    }
+
+    private maskReleaseTimeout = 0;
+
+    /** The mask, snorkel or respirator over someone's airway, if any. */
+    AirMask(C: Character): Item | null {
+        for (const [group, names] of Object.entries(AIR_MASKS)) {
+            const item = InventoryGet(C, group as AssetGroupName);
+            if (item && names.includes(item.Asset.Name) && !isBreathableCraft(item))
+                return item;
+        }
+        return null;
+    }
+
+    /** Whether to offer closing (or opening) `C`'s mask. */
+    private CanOfferMask(C: Character, tighten: boolean): boolean {
+        const lscg = (C.IsPlayer() ? Player : C as OtherCharacter).LSCG;
+        if (!lscg?.CollarModule?.breathplayEnabled || !lscg.MiscModule?.maskChokeEnabled || !this.AirMask(C))
+            return false;
+        const level = lscg.CollarModule.maskChokeLevel || 0;
+        return tighten ? level < 4 : level > 0;
+    }
+
+    /** Someone, possibly the wearer, reaches for the mask's intake. */
+    AdjustMask(sender: Character, tighten: boolean): void {
+        if (!this.maskChokeEnabled || !this.AirMask(Player))
+            return;
+        if (!sender.IsPlayer() && !ServerChatRoomGetAllowItem(sender, Player))
+            return;
+        if (!sender.CanInteract()) {
+            const whose = sender.IsPlayer() ? CharacterPronoun(sender, "Possessive", false) : `${CharacterNickname(Player)}'s`;
+            SendAction(`${CharacterNickname(sender)} struggles in ${CharacterPronoun(sender, "Possessive", false)} bindings, unable to reach ${whose} mask.`);
+            return;
+        }
+        if (tighten)
+            this.IncreaseMaskChoke(sender);
         else
-            this.chokeTimeout = setTimeout(() => f(), delay);
+            this.DecreaseMaskChoke(sender);
+    }
+
+    private IncreaseMaskChoke(by: Character): void {
+        const mask = this.AirMask(Player);
+        if (!mask || this.maskLevel >= 4)
+            return;
+        this.settings.maskChokeLevel = this.maskLevel + 1;
+        const name = GetItemName(mask);
+        this.setFace("Eyebrows", "Soft");
+        switch (this.totalChokeLevel) {
+            case 1:
+                SendAction(`%NAME%'s eyes flutter as %OPP_NAME_OR_SELF_PRONOUN% narrows the air intake of %POSSESSIVE% ${name}.`, by);
+                this.setFace("Eyes", "Sad");
+                break;
+            case 2:
+                SendAction(`%NAME% draws hard for air as %OPP_NAME_OR_SELF_PRONOUN% restricts %POSSESSIVE% ${name} further.`, by);
+                this.setFace("Eyes", "Surprised");
+                break;
+            case 3:
+                SendAction(`%NAME%'s ${name} wheezes, barely letting any air through to %POSSESSIVE% lungs.`);
+                this.setFace("Eyes", "Scared");
+                break;
+            case 4:
+                this.StartPassout(PassoutReason.MASK, by);
+                break;
+        }
+        if (this.maskLevel == 3)
+            this.setMaskRelease();
+        this.refreshBreath();
+        settingsSave(true);
+    }
+
+    /** `by` is nobody when the mask eases off by itself. */
+    private DecreaseMaskChoke(by: Character | null): void {
+        if (this.maskLevel <= 0)
+            return;
+        this.settings.maskChokeLevel = this.maskLevel - 1;
+        const mask = this.AirMask(Player);
+        const name = mask ? GetItemName(mask) : "mask";
+        if (this.maskLevel < 3)
+            clearTimeout(this.maskReleaseTimeout);
+        else
+            this.setMaskRelease();
+        if (!by)
+            SendAction(`%NAME%'s ${name} hisses and eases off a little.`);
+        else if (this.maskLevel == 0)
+            SendAction(`%NAME% takes a deep breath as %OPP_NAME_OR_SELF_PRONOUN% opens %POSSESSIVE% ${name} fully.`, by);
+        else
+            SendAction(`%NAME% sucks in air as %OPP_NAME_OR_SELF_PRONOUN% opens %POSSESSIVE% ${name} a little.`, by);
+        this.refreshBreath();
+        settingsSave(true);
+    }
+
+    /** Like the collar, an almost or fully closed mask eases off by itself after a while. */
+    private setMaskRelease(): void {
+        clearTimeout(this.maskReleaseTimeout);
+        this.maskReleaseTimeout = setTimeout(() => this.DecreaseMaskChoke(null), this.chokeTimer);
+    }
+
+    private resetMask(): void {
+        clearTimeout(this.maskReleaseTimeout);
+        this.settings.maskChokeLevel = 0;
+    }
+
+    /** Taking the mask off, or opting out, opens the airway. */
+    CheckMaskRemoved(): void {
+        if (this.maskLevel <= 0 || (this.maskChokeEnabled && this.AirMask(Player)))
+            return;
+        this.resetMask();
+        SendAction("%NAME% gulps thankfully as the threat to %POSSESSIVE% airway is removed.");
+        this.refreshBreath();
+        settingsSave(true);
+    }
+
+    /** A very tight collar eases off by itself after a while. */
+    private setCollarRelease(): void {
+        clearTimeout(this.collarReleaseTimeout);
+        this.collarReleaseTimeout = setTimeout(() => this.DecreaseCollarChoke(), this.chokeTimer);
     }
 
     ChainChoke(chokingMember: Character | undefined | null, modifier: number, itemName: string = "choke chain") {
@@ -623,30 +1056,24 @@ export class CollarModule extends BaseModule {
         const origChokeMod = this.chainChokeModifier;
         this.chainChokeModifier = Math.max(Math.min(this.chainChokeModifier + modifier, 4), 0);
 
-        CharacterSetFacialExpression(Player, "Eyebrows", "Soft", 15);
+        this.setFace("Eyebrows", "Soft", 15);
         if (modifier > 0) {
             const chainItem = InventoryGet(Player, "ItemNeckRestraints");
             switch (this.totalChokeLevel) {
                 case 1:
-                    clearTimeout(this.chokeTimeout);
                     SendAction(`%NAME%'s eyes flutter as %OPP_NAME_OR_SELF_PRONOUN% tightens %POSSESSIVE% ${itemName}.`, chokingMember);
-                    setOrIgnoreBlush("Low");
-                    CharacterSetFacialExpression(Player, "Eyes", "Sad", 15);
+                    this.setFace("Eyes", "Sad", 15);
                     break;
                 case 2:
-                    clearTimeout(this.chokeTimeout);
                     SendAction(`%NAME% gasps for air as %OPP_NAME_OR_SELF_PRONOUN% tightens %POSSESSIVE% ${itemName}.`, chokingMember);
-                    setOrIgnoreBlush("Medium");
-                    CharacterSetFacialExpression(Player, "Eyes", "Surprised", 15);
+                    this.setFace("Eyes", "Surprised", 15);
                     break;
                 case 3:
-                    clearTimeout(this.chokeTimeout);
                     SendAction(`%NAME%'s face runs flush, choking as %OPP_NAME_OR_SELF_PRONOUN% pulls %POSSESSIVE% ${itemName} tight, barely allowing any air to %POSSESSIVE% lungs.`, chokingMember);
-                    setOrIgnoreBlush("High");
-                    CharacterSetFacialExpression(Player, "Eyes", "Scared", 15);
+                    this.setFace("Eyes", "Scared", 15);
                     break;
                 case 4:
-                    this.StartPassout(PassoutReason.CHAIN, chokingMember, 30000);
+                    this.StartPassout(PassoutReason.CHAIN, chokingMember);
                     break;
                 default:
                     break;
@@ -658,10 +1085,8 @@ export class CollarModule extends BaseModule {
         } else if (this.chainChokeModifier < origChokeMod) {
             switch (this.totalChokeLevel) {
                 case 0:
-                    clearTimeout(this.chokeTimeout);
                     SendAction(`%NAME%'s takes a deep breath as %OPP_NAME_OR_SELF_PRONOUN% loosens %POSSESSIVE% ${itemName}.`, chokingMember);
-                    setOrIgnoreBlush("Low");
-                    CharacterSetFacialExpression(Player, "Eyes", "Sad");
+                    this.setFace("Eyes", "Sad");
                     const chainItem = InventoryGet(Player, "ItemNeckRestraints");
                     if (!!chainItem?.Property?.Effect && chainItem?.Property?.Effect?.indexOf("IsLeashed") >= 0 && !ChatRoomLeashPlayer) {
                         chainItem?.Property?.Effect?.splice(chainItem?.Property?.Effect.indexOf("IsLeashed"), 1);
@@ -669,66 +1094,57 @@ export class CollarModule extends BaseModule {
                     }
                     break;
                 case 1:
-                    clearTimeout(this.chokeTimeout);
                     SendAction(`%NAME%'s gulps in air as %OPP_NAME_OR_SELF_PRONOUN% loosens %POSSESSIVE% ${itemName}.`, chokingMember);
-                    setOrIgnoreBlush("Low");
-                    CharacterSetFacialExpression(Player, "Eyes", "Sad");
+                    this.setFace("Eyes", "Sad");
                     break;
                 case 2:
-                    clearTimeout(this.chokeTimeout);
                     SendAction(`%NAME% struggles for air as %OPP_NAME_OR_SELF_PRONOUN% loosens %POSSESSIVE% ${itemName}.`, chokingMember);
-                    setOrIgnoreBlush("Medium");
-                    CharacterSetFacialExpression(Player, "Eyes", "Surprised");
+                    this.setFace("Eyes", "Surprised");
                     break;
                 case 3:
-                    clearTimeout(this.chokeTimeout);
                     SendAction(`%NAME%'s whimpers as %OPP_NAME_OR_SELF_PRONOUN% releases %POSSESSIVE% ${itemName} just enough to allowing a whisper of air into %POSSESSIVE% lungs.`, chokingMember);
-                    setOrIgnoreBlush("High");
-                    CharacterSetFacialExpression(Player, "Eyes", "Scared");
+                    this.setFace("Eyes", "Scared");
                     break;
                 default:
                     break;
             }
         }
+        this.refreshBreath();
     }
 
+    /** Two steps: the first only places a hand on the neck, the second cuts off the air. */
     HandChoke(chokingMember: Character | undefined | null, magical: boolean = false) {
         if (this.handChokeModifier >= 4 || !this.handChokeEnabled || !chokingMember)
             return;
 
         this.handChokeMagic = magical;
         this.handChokingMember = chokingMember.MemberNumber ?? 0;
-        this.handChokeModifier = Math.min(this.handChokeModifier + 1, 4);
+        this.handChokeModifier = this.handChokeModifier > 0 ? 4 : 1;
 
-        CharacterSetFacialExpression(Player, "Eyebrows", "Soft");
+        this.setFace("Eyebrows", "Soft");
         switch (this.totalChokeLevel) {
             case 1:
-                clearTimeout(this.chokeTimeout);
                 if (magical) SendAction("%NAME%'s eyes flutter as a spectral hand wraps around %POSSESSIVE% neck.");
                 else SendAction("%NAME%'s eyes flutter as %OPP_NAME_OR_SELF_PRONOUN% wraps %OPP_POSSESSIVE% hand around %POSSESSIVE% neck.", chokingMember);
-                setOrIgnoreBlush("Low");
-                CharacterSetFacialExpression(Player, "Eyes", "Sad");
+                this.setFace("Eyes", "Sad");
                 break;
             case 2:
-                clearTimeout(this.chokeTimeout);
                 if (magical) SendAction("%NAME% gasps for air as the spectral hand tightens its grip on %POSSESSIVE% neck.");
                 else SendAction("%NAME% gasps for air as %OPP_NAME_OR_SELF_PRONOUN% tightens %OPP_POSSESSIVE% grip on %POSSESSIVE% neck.", chokingMember);
-                setOrIgnoreBlush("Medium");
-                CharacterSetFacialExpression(Player, "Eyes", "Surprised");
+                this.setFace("Eyes", "Surprised");
                 break;
             case 3:
-                clearTimeout(this.chokeTimeout);
                 if (magical) SendAction("%NAME%'s face runs flush, choking as the spectral hand presses firmly against %POSSESSIVE% neck, barely allowing any air to %POSSESSIVE% lungs.");
                 else SendAction("%NAME%'s face runs flush, choking as %OPP_NAME_OR_SELF_PRONOUN% presses firmly against %POSSESSIVE% neck, barely allowing any air to %POSSESSIVE% lungs.", chokingMember);
-                setOrIgnoreBlush("High");
-                CharacterSetFacialExpression(Player, "Eyes", "Scared");
+                this.setFace("Eyes", "Scared");
                 break;
             case 4:
-                this.StartPassout(PassoutReason.HAND, chokingMember, 30000);
+                this.StartPassout(PassoutReason.HAND, chokingMember);
                 break;
             default:
                 break;
         }
+        this.refreshBreath();
     }
 
     ReleaseHandChoke(chokingMember: Character | null, showEmote: boolean = true) {
@@ -737,25 +1153,20 @@ export class CollarModule extends BaseModule {
             if (!!chokingMember && showEmote)
                 SendAction("%NAME% gasps in relief as %OPP_NAME% releases %OPP_POSSESSIVE% pressure on %POSSESSIVE% neck.", chokingMember);
             this.handChokeModifier = 0;
-            if (this.totalChokeLevel < 4) {
-                clearTimeout(this.chokeTimeout);
-                this.isPassingOut = false;
-            }
+            this.refreshBreath();
             // If collar still tight, wait 2 seconds and ping an event as a "helpful" reminder
             if (this.settings.chokeLevel > 0 && showEmote)
                 setTimeout(() => this.ChokeEvent(), 2000);
         }
     }
 
-    /** Eases a hand choke by one step, never letting go entirely, and stops a passout it was causing. Returns whether it did. */
+    /** Eases a hand choke back to resting on the neck, never letting go entirely, and stops a passout it was causing.
+     *  Returns whether it did. */
     LoosenHandChoke(): boolean {
         if (this.handChokeModifier <= 1)
             return false;
-        this.handChokeModifier--;
-        if (this.isPassingOut && this.totalChokeLevel < 4) {
-            clearTimeout(this.chokeTimeout);
-            this.isPassingOut = false;
-        }
+        this.handChokeModifier = 1;
+        this.refreshBreath();
         return true;
     }
 
@@ -763,6 +1174,7 @@ export class CollarModule extends BaseModule {
         InventoryRemove(Player, "ItemNose");
         this.isPluggedUp = false;
         ChatRoomCharacterUpdate(Player);
+        this.refreshBreath();
     }
 
     AllowedMember(member: Character | null, isTighten: boolean): boolean {
@@ -809,25 +1221,22 @@ export class CollarModule extends BaseModule {
             AudioPlaySoundEffect("HydraulicLock");
         this.IncreaseArousal();
 
-        CharacterSetFacialExpression(Player, "Eyebrows", "Soft");
+        this.setFace("Eyebrows", "Soft");
         switch (this.totalChokeLevel) {
             case 1:
-                clearTimeout(this.chokeTimeout);
+                clearTimeout(this.collarReleaseTimeout);
                 SendAction("%NAME%'s eyes flutter as %POSSESSIVE% collar starts to tighten around %POSSESSIVE% neck with a quiet hiss.");
-                setOrIgnoreBlush("Low");
-                CharacterSetFacialExpression(Player, "Eyes", "Sad");
+                this.setFace("Eyes", "Sad");
                 break;
             case 2:
-                clearTimeout(this.chokeTimeout);
+                clearTimeout(this.collarReleaseTimeout);
                 SendAction("%NAME% gasps for air as %POSSESSIVE% collar presses in around %POSSESSIVE% neck with a hiss.");
-                setOrIgnoreBlush("Medium");
-                CharacterSetFacialExpression(Player, "Eyes", "Surprised");
+                this.setFace("Eyes", "Surprised");
                 break;
             case 3:
-                this.setChokeTimeout(() => this.DecreaseCollarChoke(), this.chokeTimer);
+                this.setCollarRelease();
                 SendAction("%NAME%'s face runs flush, choking as %POSSESSIVE% collar hisses, barely allowing any air to %POSSESSIVE% lungs.");
-                setOrIgnoreBlush("High");
-                CharacterSetFacialExpression(Player, "Eyes", "Scared");
+                this.setFace("Eyes", "Scared");
                 break;
             case 4:
                 this.StartPassout();
@@ -836,6 +1245,7 @@ export class CollarModule extends BaseModule {
                 break;
         }
 
+        this.refreshBreath();
         settingsSave(true);
     }
 
@@ -845,42 +1255,38 @@ export class CollarModule extends BaseModule {
             return;
         }
 
-        this.isPassingOut = false;
         if (!AudioShouldSilenceSound(true))
             AudioPlaySoundEffect("Deflation");
         this.settings.chokeLevel--;
         emit("collar.choke", { level: this.settings.chokeLevel, previousLevel: this.settings.chokeLevel + 1 });
         if (this.settings.chokeLevel > 0)
-        this.setChokeTimeout(() => this.DecreaseCollarChoke(), this.chokeTimer);
+            this.setCollarRelease();
 
         switch (this.totalChokeLevel) {
             case 3:
-                this.setChokeTimeout(() => this.DecreaseCollarChoke(), this.chokeTimer);
+                this.setCollarRelease();
                 SendAction("%NAME% chokes and gasps desperately as %POSSESSIVE% collar slowly releases some pressure.");
-                setOrIgnoreBlush("High");
-                CharacterSetFacialExpression(Player, "Eyes", "Lewd");
+                this.setFace("Eyes", "Lewd");
                 break;
             case 2:
-                clearTimeout(this.chokeTimeout);
+                clearTimeout(this.collarReleaseTimeout);
                 SendAction("%NAME%'s collar opens a little as %PRONOUN% lets out a moan, gulping for air.");
-                setOrIgnoreBlush("Medium");
-                CharacterSetFacialExpression(Player, "Eyes", "Sad");
+                this.setFace("Eyes", "Sad");
                 break;
             case 1:
-                clearTimeout(this.chokeTimeout);
+                clearTimeout(this.collarReleaseTimeout);
                 SendAction("%NAME% whimpers thankfully as %POSSESSIVE% collar reduces most of its pressure around %POSSESSIVE% neck.");
-                setOrIgnoreBlush("Low");
-                CharacterSetFacialExpression(Player, "Eyes", null);
+                this.setFace("Eyes", null);
                 break;
             case 0:
-                clearTimeout(this.chokeTimeout);
+                clearTimeout(this.collarReleaseTimeout);
                 SendAction("%NAME% takes a deep breath as %POSSESSIVE% collar releases its grip with a hiss.");
-                setOrIgnoreBlush(null);
                 break;
             default:
                 break;
         }
 
+        this.refreshBreath();
         settingsSave(true);
     }
 
@@ -892,8 +1298,8 @@ export class CollarModule extends BaseModule {
 
     ResetChoke() {
         this.settings.chokeLevel = 0;
-        clearTimeout(this.chokeTimeout);
-        this.isPassingOut = false;
+        clearTimeout(this.collarReleaseTimeout);
+        this.refreshBreath();
         settingsSave(true);
     }
 
@@ -905,29 +1311,23 @@ export class CollarModule extends BaseModule {
     ];
 
     ResetPlugs() {
-        CharacterSetFacialExpression(Player, "Eyes", this.eyesAtTimeOfPassout);
-        CharacterSetFacialExpression(Player, "Blush", this.blushAtTimeOfPassout);
-        clearTimeout(this.chokeTimeout);
-        this.isPassingOut = false;
+        this.setFace("Eyes", this.eyesAtTimeOfPassout);
         SendAction(this.plugReleaseEmotes[getRandomInt(this.plugReleaseEmotes.length)]);
+        this.refreshBreath();
     }
 
-    isPassingOut: boolean = false;
     eyesAtTimeOfPassout: ExpressionName | null = null;
-    blushAtTimeOfPassout: ExpressionName | null = null;
 
-    StartPassout(reason: PassoutReason = PassoutReason.COLLAR, chokingMember: Character | null = null, totalTime: number = 60000) {
-        this.passout1Timer = totalTime * .5; // -- 1/4 of the total tiem in stage 1
-        this.passout2Timer = totalTime * .3; // -- 3/10 of the total tiem in stage 1
-        this.passout3Timer = totalTime * .2; // -- 1/5 of the total tiem in stage 1
-        this.isPassingOut = true;
+    /** The airway just closed. The stages that follow come from the air running out (see advancePassout). */
+    StartPassout(reason: PassoutReason = PassoutReason.COLLAR, chokingMember: Character | null = null) {
+        const stage = this.passout?.stage ?? 0;
+        this.passout = { reason, by: chokingMember, stage };
         emit("collar.passout", { reason: PASSOUT_REASON_NAMES[reason], by: chokingMember?.MemberNumber });
-        this.eyesAtTimeOfPassout = WardrobeGetExpression(Player)?.Eyes ?? null;
-        this.blushAtTimeOfPassout = WardrobeGetExpression(Player)?.Blush ?? null;
-        setOrIgnoreBlush("VeryHigh");
-        CharacterSetFacialExpression(Player, "Eyebrows", "Soft", this.passout1Timer / 1000);
-        CharacterSetFacialExpression(Player, "Eyes", "Lewd", this.passout1Timer / 1000);
-        this.setChokeTimeout(() => this.Passout1(reason, chokingMember), this.passout1Timer);
+        if (!stage)
+            this.eyesAtTimeOfPassout = WardrobeGetExpression(Player)?.Eyes ?? null;
+        const seconds = this.stageSeconds(.5);
+        this.setFace("Eyebrows", "Soft", seconds);
+        this.setFace("Eyes", "Lewd", seconds);
 
         if (reason == PassoutReason.COLLAR)
             SendAction("%NAME%'s eyes start to roll back, gasping and choking as %POSSESSIVE% collar presses in tightly and completely with a menacing hiss.");
@@ -935,17 +1335,22 @@ export class CollarModule extends BaseModule {
             SendAction("%NAME%'s eyes start to roll back with a groan as the spectral hand completely closes %POSSESSIVE% airway.");
         else if (reason == PassoutReason.HAND)
             SendAction("%NAME%'s eyes start to roll back with a groan as %OPP_NAME% completely closes %POSSESSIVE% airway with %OPP_POSSESSIVE% hand.", chokingMember);
-        else if (reason == PassoutReason.PLUGS || reason == PassoutReason.CHAIN)
+        else
             SendAction("%NAME%'s eyes flutter with a groan, unable to get any air to %POSSESSIVE% lungs.");
+        this.refreshBreath();
+    }
+
+    /** Roughly how long the passout stage covering this share of a full breath lasts. */
+    private stageSeconds(share: number): number {
+        return breathHoldSeconds(this.settings) * share;
     }
 
     Passout1(reason: PassoutReason = PassoutReason.COLLAR, chokingMember: Character | null = null) {
         this.IncreaseArousal();
-        setOrIgnoreBlush("Extreme");
-        CharacterSetFacialExpression(Player, "Eyebrows", "Soft", this.passout2Timer / 1000);
-        CharacterSetFacialExpression(Player, "Eyes", "Lewd", this.passout2Timer / 1000);
-        CharacterSetFacialExpression(Player, "Mouth", "HalfOpen", this.passout2Timer / 1000);
-        this.setChokeTimeout(() => this.Passout2(reason, chokingMember), this.passout2Timer);
+        const seconds = this.stageSeconds(.3);
+        this.setFace("Eyebrows", "Soft", seconds);
+        this.setFace("Eyes", "Lewd", seconds);
+        this.setFace("Mouth", "HalfOpen", seconds);
 
         if (reason == PassoutReason.COLLAR)
             SendAction("%NAME% chokes and spasms, %POSSESSIVE% collar holding tight.");
@@ -961,11 +1366,10 @@ export class CollarModule extends BaseModule {
 
     Passout2(reason: PassoutReason = PassoutReason.COLLAR, chokingMember: Character | null = null) {
         this.IncreaseArousal();
-        setOrIgnoreBlush("ShortBreath");
-        CharacterSetFacialExpression(Player, "Eyebrows", "Soft", this.passout3Timer / 1000);
-        CharacterSetFacialExpression(Player, "Eyes", "VeryLewd", this.passout3Timer / 1000);
-        CharacterSetFacialExpression(Player, "Mouth", "HalfOpen", this.passout3Timer / 1000);
-        this.setChokeTimeout(() => this.Passout3(reason, chokingMember), this.passout3Timer);
+        const seconds = this.stageSeconds(.2);
+        this.setFace("Eyebrows", "Soft", seconds);
+        this.setFace("Eyes", "VeryLewd", seconds);
+        this.setFace("Mouth", "HalfOpen", seconds);
 
         if (reason == PassoutReason.COLLAR) {
             SendAction("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as the collar hisses impossibly tighter.");
@@ -976,15 +1380,15 @@ export class CollarModule extends BaseModule {
             SendAction("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as the spectral hand clenches around %POSSESSIVE% throat even tighter.");
         else if (reason == PassoutReason.HAND)
             SendAction("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as %OPP_NAME% clenches around %POSSESSIVE% throat even tighter.", chokingMember);
-        else if (reason == PassoutReason.PLUGS || reason == PassoutReason.CHAIN)
+        else
             SendAction("%NAME% convulses weakly with a moan, %POSSESSIVE% eyes rolling back as %POSSESSIVE% lungs scream for air.");
     }
 
     Passout3(reason: PassoutReason = PassoutReason.COLLAR, chokingMember: Character | null = null) {
         this.IncreaseArousal();
-        this.isPassingOut = false;
-        CharacterSetFacialExpression(Player, "Blush", this.blushAtTimeOfPassout);
-        clearTimeout(this.chokeTimeout);
+        this.passout = null;
+        this.fainting = true;
+        this.blackedOut = true;
 
         if (reason == PassoutReason.COLLAR) {
             SendAction("As %NAME% collapses unconscious, %POSSESSIVE% collar releases all of its pressure with a long hiss.");
@@ -1016,6 +1420,7 @@ export class CollarModule extends BaseModule {
             }
             SendAction(`As %NAME% slumps into unconsciousness, %POSSESSIVE% ${name} releases.`);
             this.ForceReleasePlugs();
+            this.plugSuppressed = true;
             this.settings.stats.gagPassoutCount++;
         }
         else if (reason == PassoutReason.CHAIN)
@@ -1039,20 +1444,62 @@ export class CollarModule extends BaseModule {
             this.chainChokeModifier = 0;
             this.settings.stats.chainPassoutCount++;
         }
+        else if (reason == PassoutReason.MASK) {
+            const mask = this.AirMask(Player);
+            SendAction(`As %NAME% slumps into unconsciousness, %POSSESSIVE% ${mask ? GetItemName(mask) : "mask"} opens.`);
+            this.resetMask();
+            // Stats saved before masks existed have no count to add to
+            this.settings.stats.maskPassoutCount = (this.settings.stats.maskPassoutCount || 0) + 1;
+        }
+
+        // Nobody is left unconscious with something else still cutting off their air
+        if (this.totalChokeLevel >= 4)
+            this.releaseAirway();
+        this.fainting = false;
 
         if (this.settings.knockout)
             this.Knockout();
+        this.refreshBreath();
         settingsSave();
+    }
+
+    private releaseAirway(): void {
+        this.handChokeModifier = 0;
+        this.chainChokeModifier = 0;
+        this.resetMask();
+        if (this.isPluggedUp) {
+            this.isPluggedUp = false;
+            this.plugSuppressed = true;
+        }
+        if (this.settings.chokeLevel > 0)
+            this.ResetChoke();
     }
 
     Knockout() {
         const injector = getModule<InjectorModule>("InjectorModule");
         const sleepTime = 60000 * (this.settings.knockoutMinutes ?? 2);
+        // Asleep for some other reason: that sleep keeps its own length, and isn't ours to end
+        if (injector.asleep && !this.knockoutTimeout)
+            return;
+        this.cancelKnockoutWake();
+        // 0 minutes: no timer at all, they sleep until woken
+        if (sleepTime <= 0) {
+            injector.Sleep(false);
+            return;
+        }
         injector.Sleep(false, sleepTime + 1000); // Pass 1 extra second of duration just in case a relog occurs before the knockout timer recovers
-        setTimeout(() => {
+        this.knockoutTimeout = setTimeout(() => {
+            this.knockoutTimeout = 0;
             if (injector.sedativeLevel <= 0)
                 injector.Wake();
         }, sleepTime); // Sleep for 2 minutes after passout
+    }
+
+    private knockoutTimeout = 0;
+
+    private cancelKnockoutWake(): void {
+        clearTimeout(this.knockoutTimeout);
+        this.knockoutTimeout = 0;
     }
 
     ChokeEvent() {

@@ -29,6 +29,9 @@ function clamp01(n: number): number {
 
 // ---- Wave ----
 
+/** Who can ask for the sway. The strongest ask wins, so one stopping leaves the others'. */
+export type WaveSource = "drugs" | "breath";
+const waveLevels = new Map<WaveSource, number>();
 let waveSvg: SVGSVGElement | undefined;
 let waveCanvas: HTMLCanvasElement | undefined;
 let waveFilterBefore = "";
@@ -76,17 +79,22 @@ function ensureWaveFilter(): SVGSVGElement {
     return svg;
 }
 
-/** Warps the game canvas like a drunken sway. 0 removes it. */
-export function setWaveEffect(intensity: number): void {
-    const level = clamp01(intensity);
+/** Warps the game canvas like a drunken sway. 0 withdraws this source's ask. */
+export function setWaveEffect(intensity: number, source: WaveSource = "drugs"): void {
+    const asked = clamp01(intensity);
+    // Asked to stop what it never started: this can come every frame
+    if (asked === 0 && !waveLevels.get(source))
+        return;
+    waveLevels.set(source, asked);
+    const level = Math.max(0, ...waveLevels.values());
     const canvas = canvasEl();
     if (level <= 0 || !canvas) {
-        clearWaveEffect();
+        removeWaveFilter();
         return;
     }
     // A different canvas than last time (the game was reloaded): put the old one back before taking over the new one.
     if (waveCanvas !== canvas) {
-        clearWaveEffect();
+        removeWaveFilter();
         waveCanvas = canvas;
         waveFilterBefore = canvas.style.filter;
     }
@@ -97,6 +105,11 @@ export function setWaveEffect(intensity: number): void {
 }
 
 export function clearWaveEffect(): void {
+    waveLevels.clear();
+    removeWaveFilter();
+}
+
+function removeWaveFilter(): void {
     if (waveCanvas) {
         waveCanvas.style.filter = waveFilterBefore;
         waveCanvas = undefined;
@@ -252,6 +265,16 @@ export function clearSpiralEffect(): void {
 /** Removes every effect (for unload and the safeword). The spiral is dropped at once rather than faded, since nothing will draw it again. */
 export function clearScreenEffects(): void {
     clearWaveEffect();
+    dropSpiral();
+}
+
+/** The same, for the drugs and hypnosis alone. */
+export function clearDrugScreenEffects(): void {
+    setWaveEffect(0, "drugs");
+    dropSpiral();
+}
+
+function dropSpiral(): void {
     spiralState.target = 0;
     spiralState.alpha = 0;
     spiralState.lastDraw = 0;

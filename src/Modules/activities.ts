@@ -1,9 +1,10 @@
 import { BaseModule } from "base";
 import { ModuleCategory, Subscreen } from "Settings/setting_definitions";
 import { emit, hasListeners } from "api/events";
-import { OnActivity, SendAction, removeAllHooksByModule, hookFunction, ICONS, getCharacter, LSCG_SendLocal, GetTargetCharacter, GetActivityName, GetMetadata, GetActivityEntryFromContent, IsActivityAllowed, replace_template, sendLSCGMessage } from "../utils";
+import { OnActivity, OnAction, SendAction, removeAllHooksByModule, hookFunction, ICONS, getCharacter, LSCG_SendLocal, GetTargetCharacter, GetActivityName, GetMetadata, GetActivityEntryFromContent, IsActivityAllowed, replace_template, sendLSCGMessage, isAllowedMember } from "../utils";
 import { Consent, Core, getModule } from "modules";
 import { CollarModule } from "./collar";
+import type { InjectorModule } from "./injector";
 import { ActivitySettingsModel } from "Settings/Models/activities";
 import { GuiActivities } from "Settings/activities";
 import { GrabType, LeashingModule } from "./leashing";
@@ -14,6 +15,9 @@ import { ItemUseModule } from "./item-use";
 import { SplatterModule } from "./splatter";
 import { extensionActivities, extensionPrerequisites } from "api/activities";
 import { CommandListener } from "./core";
+
+/** Kisses that can be true love's, when they land on the lips. */
+const LOVERS_KISSES = ["Kiss", "PoliteKiss", "FrenchKiss", "GaggedKiss"];
 
 export interface ActivityTarget {
     Name: LSCGAssetGroupItemName;
@@ -84,6 +88,9 @@ export class ActivityModule extends BaseModule {
     get defaultSettings() {
 		return <ActivitySettingsModel>{
             enabled: true,
+            wakeOnSplash: true,
+            wakeOnLoversKiss: false,
+            wakeOnShock: true,
             activities: [
                 {
                     name: "Pet",
@@ -103,7 +110,38 @@ export class ActivityModule extends BaseModule {
 
     collarModule: CollarModule = getModule<CollarModule>("CollarModule");
 
+    /** Ways of being woken besides the awakener activities configured per zone. */
+    private HookWakers(): void {
+        OnActivity(1, ModuleCategory.Activities, (data, sender) => {
+            const [, group, activity] = /Chat(?:Other|Self)-(\S+)-(\S+)/.exec(data.Content) ?? [];
+            if (!sender || sender.IsPlayer() || GetTargetCharacter(data) !== Player.MemberNumber)
+                return;
+            if (activity === "LSCG_SplashFace" && this.settings.wakeOnSplash && isAllowedMember(sender))
+                this.WakeUp();
+            else if (activity === "ShockItem" && this.settings.wakeOnShock && isAllowedMember(sender))
+                this.WakeUp();
+            else if (group === "ItemMouth" && LOVERS_KISSES.includes(activity) && this.settings.wakeOnLoversKiss &&
+                Player.IsLoverOfMemberNumber(sender.MemberNumber!))
+                this.WakeUp();
+        });
+
+        // A shock item going off, whether someone presses the button or it fires by itself
+        OnAction(1, ModuleCategory.Activities, (data, sender, msg) => {
+            if (!/^TriggerShock\d$/.test(msg) || !this.settings.wakeOnShock || GetTargetCharacter(data) !== Player.MemberNumber)
+                return;
+            if (sender?.IsPlayer() || isAllowedMember(sender ?? undefined))
+                this.WakeUp();
+        });
+    }
+
+    private WakeUp(): void {
+        if (Player.LSCG.GlobalModule?.enabled)
+            getModule<StateModule>("StateModule")?.SleepState.Recover(true);
+    }
+
     load(): void {
+        this.HookWakers();
+
         hookFunction("ServerSend", 100, (args, next) => {
             const data = args[1] as ServerChatRoomMessage;
             if (args[0] !== "ChatRoomChat" || data?.Type !== "Activity")
@@ -328,6 +366,30 @@ export class ActivityModule extends BaseModule {
     }
 
     RegisterActivities(): void{
+        // Throw a held drink in someone's face
+        this.AddActivity({
+            Activity: {
+                Name: "SplashFace",
+                MaxProgress: 30,
+                MaxProgressSelf: 30,
+                Prerequisite: ["UseHands", "Needs-PourableItem"],
+            },
+            Targets: (["ItemMouth", "ItemHead"] as const).map(zone => ({
+                Name: zone,
+                SelfAllowed: true,
+                TargetLabel: "Splash in Face",
+                TargetAction: "SourceCharacter splashes PronounPossessive ActivityAsset in TargetCharacter's face.",
+                TargetSelfAction: "SourceCharacter splashes PronounPossessive ActivityAsset in PronounPossessive own face.",
+            })),
+            CustomAction: {
+                // The whole glass goes. Only a filled glass has an empty version; mugs and potion bottles stay as they are.
+                Func: () => {
+                    getModule<InjectorModule>("InjectorModule")?.ConsumeSip(true, false);
+                    return true;
+                },
+            },
+        });
+
         // Bap
         this.AddActivity({
             Activity: {

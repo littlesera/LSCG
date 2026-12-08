@@ -43,6 +43,11 @@ describe("CollarModule", () => {
 		makeAsset(neckGroup, { Name: "PlainCollar" });
 		collar.settings.enabled = true;
 		collar.settings.breathplayEnabled = true;
+		collar.handChokeModifier = 0;
+		collar.chainChokeModifier = 0;
+		collar.isPluggedUp = false;
+		collar.plugSuppressed = false;
+		collar.ResetBreath();
 	});
 
 	function emote(raw: string): string {

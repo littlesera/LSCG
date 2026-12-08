@@ -237,6 +237,14 @@ export class StateModule extends BaseModule {
             return next(args);
         }, ModuleCategory.States);
 
+        // Nothing opens a sleeper's eyes: not an earlier timed expression running out, nor anything done to them since
+        hookFunction("CharacterSetFacialExpression", 2, (args, next) => {
+            const [C, group, expression] = args as [Character, string, ExpressionName | null];
+            if (this.Enabled && this.SleepState.Active && C?.IsPlayer() && ["Eyes", "Eyes1", "Eyes2"].includes(group) && expression !== "Closed")
+                return;
+            return next(args);
+        }, ModuleCategory.States);
+
         hookFunction("TimerProcess", 10, (args, next) => {
             if (ActivityAllowed() && this.Enabled) {
                 const now = CommonTime();

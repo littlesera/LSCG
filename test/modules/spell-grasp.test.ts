@@ -43,6 +43,7 @@ describe("Grasping", () => {
 		states.init();
 		magic.init();
 		collar.settings.breathplayEnabled = true;
+		collar.ResetBreath();
 		leashing.Pairings = [];
 		addToRoom(player());
 		alice = addToRoom(makeCharacter({
@@ -169,10 +170,6 @@ describe("Grasping", () => {
 				cast(grasp("neck"));
 				expect(said()).toContain("a spectral hand wraps around");
 				collar.HandChoke(alice as never, true);
-				expect(said()).toContain("the spectral hand tightens its grip");
-				collar.HandChoke(alice as never, true);
-				expect(said()).toContain("the spectral hand presses firmly");
-				collar.HandChoke(alice as never, true);
 				expect(said()).toContain("the spectral hand completely closes");
 				vi.advanceTimersByTime(60_000);
 				expect(said()).toContain("the spectral hand gripping");
@@ -223,15 +220,13 @@ describe("Grasping", () => {
 				vi.clearAllTimers();
 			});
 
-			it("makes a hand on the neck squeeze harder, one step each time", () => {
+			it("makes a hand on the neck close fully", () => {
 				cast(grasp("neck"));
 				expect(collar.handChokeModifier).toBe(1);
 				const out = cast(tighten);
-				expect(collar.handChokeModifier).toBe(2);
-				expect(out.some(a => a.includes("the spectral hand tightens its grip"))).toBe(true);
+				expect(collar.handChokeModifier).toBe(4);
+				expect(out.some(a => a.includes("the spectral hand completely closes"))).toBe(true);
 				expect(out.some(a => a.includes("finds nothing it can tighten"))).toBe(false);
-				cast(tighten);
-				expect(collar.handChokeModifier).toBe(3);
 			});
 
 			it("keeps how tight the hand was after entering a room", () => {
@@ -240,7 +235,7 @@ describe("Grasping", () => {
 				states.SpellEffectsState.RoomSync();
 				collar.ReleaseHandChoke(null, false); // what collar.ts does on every room sync
 				vi.advanceTimersByTime(600);
-				expect(collar.handChokeModifier).toBe(2);
+				expect(collar.handChokeModifier).toBe(4);
 			});
 
 			it("does nothing to a hand that isn't on the neck", () => {
@@ -268,16 +263,16 @@ describe("Grasping", () => {
 			it("squeezes the hand already there harder, without a second hand", () => {
 				cast(grasp("neck"));
 				const out = cast(grasp("neck"));
-				expect(collar.handChokeModifier).toBe(2);
+				expect(collar.handChokeModifier).toBe(4);
 				expect(entries()).toHaveLength(1);
-				expect(out.some(a => a.includes("the spectral hand tightens its grip"))).toBe(true);
+				expect(out.some(a => a.includes("the spectral hand completely closes"))).toBe(true);
 				expect(out.some(a => a.includes("already holding all they can"))).toBe(false);
 			});
 
 			it("still takes the places that are free", () => {
 				cast(grasp("neck"));
 				cast(grasp("neck", "arms"));
-				expect(collar.handChokeModifier).toBe(2);
+				expect(collar.handChokeModifier).toBe(4);
 				expect(states.AnyRestrictions(r => r.Move)).toBe(true);
 			});
 
@@ -287,7 +282,7 @@ describe("Grasping", () => {
 				states.SpellEffectsState.RoomSync();
 				collar.ReleaseHandChoke(null, false);
 				vi.advanceTimersByTime(600);
-				expect(collar.handChokeModifier).toBe(2);
+				expect(collar.handChokeModifier).toBe(4);
 			});
 
 			it("a throat that hasn't allowed hand chokes is only told the hands are full", () => {
@@ -314,24 +309,22 @@ describe("Grasping", () => {
 				vi.clearAllTimers();
 			});
 
-			it("squeezes one step harder each interval", () => {
+			it("closes fully after an interval", () => {
 				magic.settings.limitedDuration = false;
 				cast(tightening());
 				expect(collar.handChokeModifier).toBe(1);
 				tick(SQUEEZE_INTERVAL - 5_000);
 				expect(collar.handChokeModifier).toBe(1);
 				tick(6_000);
-				expect(collar.handChokeModifier).toBe(2);
-				tick(SQUEEZE_INTERVAL);
-				expect(collar.handChokeModifier).toBe(3);
+				expect(collar.handChokeModifier).toBe(4);
 			});
 
 			it("chokes them out, and then the hand is gone", () => {
 				magic.settings.limitedDuration = false;
 				cast(tightening());
-				tick(3 * SQUEEZE_INTERVAL);
+				tick(SQUEEZE_INTERVAL + 1_000);
 				expect(collar.isPassingOut).toBe(true);
-				tick(31_000); // a hand passout takes 30 seconds
+				tick(61_000); // a passout takes 60 seconds
 				expect(collar.isPassingOut).toBe(false);
 				expect(collar.handChokeModifier).toBe(0);
 				expect(entries()).toHaveLength(0);
@@ -346,7 +339,7 @@ describe("Grasping", () => {
 				states.SpellEffectsState.RoomSync();
 				collar.ReleaseHandChoke(null, false);
 				vi.advanceTimersByTime(600);
-				expect(collar.handChokeModifier).toBe(2);
+				expect(collar.handChokeModifier).toBe(4);
 			});
 
 			it("without the option, the neck holds steady", () => {
@@ -360,7 +353,7 @@ describe("Grasping", () => {
 		describe("passing out", () => {
 			const chokeOut = () => {
 				for (let i = 0; i < 3; i++) collar.HandChoke(alice as never, true);
-				vi.advanceTimersByTime(31_000);
+				vi.advanceTimersByTime(61_000);
 			};
 
 			beforeEach(() => collar.ReleaseHandChoke(null, false));
@@ -391,7 +384,7 @@ describe("Grasping", () => {
 				vi.spyOn(leashing, "DoEscape").mockImplementation(() => {});
 				cast(grasp("arms"));
 				for (let i = 0; i < 4; i++) collar.HandChoke(alice as never);
-				vi.advanceTimersByTime(31_000);
+				vi.advanceTimersByTime(61_000);
 				expect(entries()).toHaveLength(1);
 			});
 		});
@@ -409,15 +402,12 @@ describe("Grasping", () => {
 				vi.clearAllTimers();
 			});
 
-			it("eases a hand on the neck one step, but never lets go", () => {
+			it("eases a closed hand back to resting on the neck, but never lets go", () => {
 				cast(grasp("neck"));
 				collar.HandChoke(alice as never, true);
-				collar.HandChoke(alice as never, true);
 				let out = cast(loosen);
-				expect(collar.handChokeModifier).toBe(2);
-				expect(out.some(a => a.includes("eases its grip"))).toBe(true);
-				cast(loosen);
 				expect(collar.handChokeModifier).toBe(1);
+				expect(out.some(a => a.includes("eases its grip"))).toBe(true);
 				out = cast(loosen);
 				expect(collar.handChokeModifier).toBe(1);
 				expect(out.some(a => a.includes("finds nothing it can loosen"))).toBe(true);
@@ -432,7 +422,7 @@ describe("Grasping", () => {
 				expect(collar.isPassingOut).toBe(false);
 				vi.advanceTimersByTime(60_000);
 				expect(entries()).toHaveLength(1);
-				expect(collar.handChokeModifier).toBe(3);
+				expect(collar.handChokeModifier).toBe(1);
 			});
 
 			it("takes back a Tighten, so a room change keeps the eased grip", () => {
@@ -449,7 +439,7 @@ describe("Grasping", () => {
 				collar.HandChoke(alice as never);
 				collar.HandChoke(alice as never);
 				cast(loosen);
-				expect(collar.handChokeModifier).toBe(2);
+				expect(collar.handChokeModifier).toBe(4);
 			});
 		});
 
@@ -575,7 +565,7 @@ describe("Grasping", () => {
 			collar.ReleaseHandChoke(null, false);
 			cast(grasp("neck", "arms"));
 			for (let i = 0; i < 3; i++) collar.HandChoke(alice as never, true);
-			vi.advanceTimersByTime(31_000);
+			vi.advanceTimersByTime(61_000);
 			expect(worn()).toEqual([`ItemArms:${GHOST_HAND}`]);
 			expect(entries()).toHaveLength(1);
 			expire();

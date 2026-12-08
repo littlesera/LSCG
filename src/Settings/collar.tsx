@@ -6,6 +6,7 @@ import { CollarModel, CollarPublicSettingsModel, CollarSettingsModel } from "./M
 import { GuiSubscreen, HelpInfo } from "./settingBase";
 import { getModule } from "modules";
 import { MiscModule } from "Modules/misc";
+import { BREATH_HOLD_SECONDS, BREATH_RECOVERY_SECONDS } from "Modules/breath";
 import { DomSettingsHost } from "./domSettingsHost";
 import { ButtonRow, CheckboxRow, KitContext, Notice, NumberRow, SectionLabel, Tabs, TextRow } from "Dom/kit";
 
@@ -78,6 +79,25 @@ export function collarRows(ctx: KitContext, s: CollarPublicSettingsModel, wearer
 	];
 }
 
+/** 8 hours; 0 sleeps until woken. */
+const MAX_KNOCKOUT_MINUTES = 8 * 60;
+
+/** How long a breath lasts and how fast it comes back, for the wearer and remote users alike. */
+export function breathRows(ctx: KitContext, s: CollarPublicSettingsModel): HTMLElement[] {
+	return [
+		NumberRow(ctx, {
+			label: "Breath holding (seconds)", description: "How long you last with your air cut off before passing out.",
+			min: BREATH_HOLD_SECONDS.MIN, max: BREATH_HOLD_SECONDS.MAX,
+			get: () => s.breathHoldSeconds ?? BREATH_HOLD_SECONDS.DEFAULT, set: v => s.breathHoldSeconds = v,
+		}),
+		NumberRow(ctx, {
+			label: "Breath recovery (seconds)", description: "How long it takes to get a full breath back.",
+			min: BREATH_RECOVERY_SECONDS.MIN, max: BREATH_RECOVERY_SECONDS.MAX,
+			get: () => s.breathRecoverySeconds ?? BREATH_RECOVERY_SECONDS.DEFAULT, set: v => s.breathRecoverySeconds = v,
+		}),
+	];
+}
+
 /** Switching breathplay on, like Magic's purple pulse and beeps: the screen pulses black to the collar's hydraulic tightening.
  *  Sound only plays when the player hasn't silenced it. */
 export function breathplayEnabledEffect(): void {
@@ -96,6 +116,7 @@ function breathplayLanding(enable: () => void): HTMLElement {
 			<ul class="lscg-kit-promo-list">
 				<li>Hands around the throat...</li>
 				<li>Thick gags and a plugged nose...</li>
+				<li>A gas mask with someone else's hand on the valve...</li>
 				<li>A collar that hisses tight on command...</li>
 			</ul>
 			<small class="lscg-kit-promo-fine">Breathe in... breathe out... good. Now don't.</small>
@@ -148,7 +169,7 @@ export class GuiCollar extends GuiSubscreen {
 						get: () => !!s.breathplayEnabled, set: v => s.breathplayEnabled = v,
 					}),
 					CheckboxRow(ctx, {
-						label: "Enable hand choking", description: "Enables breathplay using \"Choke Neck\" activity. If done repeatedly will cause blackout.",
+						label: "Enable hand choking", description: "Enables breathplay using \"Choke Neck\" activity. Once places a hand on your neck, twice cuts off your air.",
 						get: () => misc.handChokeEnabled ?? false, set: v => misc.handChokeEnabled = v,
 					}),
 					CheckboxRow(ctx, {
@@ -160,13 +181,26 @@ export class GuiCollar extends GuiSubscreen {
 						get: () => misc.chokeChainEnabled ?? false, set: v => misc.chokeChainEnabled = v,
 					}),
 					CheckboxRow(ctx, {
+						label: "Enable mask restriction", description: "Lets people who may use items on you close the air to a worn gas mask, snorkel or respirator. Crafts containing \"breathable\" are left alone.",
+						get: () => misc.maskChokeEnabled ?? false, set: v => misc.maskChokeEnabled = v,
+					}),
+					CheckboxRow(ctx, {
 						label: "Sleep on passout", description: "Will force sleep on passout.",
 						get: () => s.knockout ?? false, set: v => s.knockout = v,
 					}),
 					NumberRow(ctx, {
-						label: "Sleep time (minutes)", description: "How long you will sleep after passout if enabled.",
-						min: 1, max: 10, get: () => s.knockoutMinutes ?? 2, set: v => s.knockoutMinutes = v,
+						label: "Sleep time (minutes)", description: "How long you sleep after passing out. 0 means until someone wakes you (a nose boop by default) or you use /lscg wake.",
+						min: 0, max: MAX_KNOCKOUT_MINUTES, get: () => s.knockoutMinutes ?? 2, set: v => s.knockoutMinutes = v,
 						disabled: () => !s.knockout,
+					}),
+					...breathRows(ctx, s),
+					CheckboxRow(ctx, {
+						label: "Erratic when low on air", description: "Below 70% breath the screen starts to sway. Below 40% your eyes dart, you struggle visibly and your speech stutters.",
+						get: () => s.breathErratic ?? false, set: v => s.breathErratic = v,
+					}),
+					CheckboxRow(ctx, {
+						label: "Show breath bar to others", description: "Lets others see how much air you have left. You always see your own.",
+						get: () => s.showBreathBar ?? true, set: v => s.showBreathBar = v,
 					}),
 				],
 			},

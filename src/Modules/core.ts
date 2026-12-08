@@ -75,6 +75,9 @@ export class CoreModule extends BaseModule {
         }
         // Likewise the data extensions share with the room.
         settings.ExtensionData = publishedExtensionData();
+        // Likewise how much air is left.
+        if (settings.CollarModule)
+            settings.CollarModule.breath = getModule<CollarModule>("CollarModule")?.PublicBreath();
         // Likewise the extension drug bars: derived from the registry and current levels, never stored.
         if (settings.InjectorModule) {
             const injector = getModule<InjectorModule>("InjectorModule");
@@ -374,6 +377,8 @@ export class CoreModule extends BaseModule {
         // Their drug levels were current as of now: bars animate from here until the next sync.
         if (Sender.LSCG.InjectorModule)
             Sender.LSCG.InjectorModule.receivedAt = Date.now();
+        if (Sender.LSCG.CollarModule)
+            Sender.LSCG.CollarModule.breathReceivedAt = Date.now();
         CharacterRefresh(Sender, false);
         // An open spell menu shows what each spell can do to its target; keep that current.
         if (CurrentCharacter === Sender)
@@ -386,7 +391,7 @@ export class CoreModule extends BaseModule {
     // Commands that act on the Player. A hand-built packet can claim any of them, so each is held to the
     // same item permissions as the real interaction would have been.
     static readonly InteractionCommands: LSCGCommandName[] = [
-        "grab", "collar-tighten", "collar-loosen", "collar-stats", "photo", "spell", "pair", "spell-teach",
+        "grab", "collar-tighten", "collar-loosen", "collar-stats", "mask-tighten", "mask-loosen", "photo", "spell", "pair", "spell-teach",
         "swap-ask", "set-suggestions", "splat",
     ];
 
@@ -445,6 +450,10 @@ export class CoreModule extends BaseModule {
                 break;
             case "collar-stats":
                 if (Sender) getModule<CollarModule>("CollarModule")?.StatsButtonPress(Sender);
+                break;
+            case "mask-tighten":
+            case "mask-loosen":
+                if (Sender) getModule<CollarModule>("CollarModule")?.AdjustMask(Sender, msg.command.name == "mask-tighten");
                 break;
             case "photo":
                 if (Sender) DrawFlashScreen("#FFFFFF", 500, 1500);

@@ -3,7 +3,7 @@ import { GetDelimitedList, ICONS, getActivities, getActivityLabel } from "utils"
 import { GuiSubscreen, HelpInfo } from "./settingBase";
 import { ActivityEntryModel, ActivitySettingsModel } from "./Models/activities";
 import { DomSettingsHost } from "./domSettingsHost";
-import { ButtonRow, CheckboxRow, KitContext, Notice, NumberRow, Panel, SelectRow, TextRow, ZonePicker } from "Dom/kit";
+import { ButtonRow, CheckboxRow, KitContext, Notice, NumberRow, Panel, SectionLabel, SelectRow, TextRow, ZonePicker } from "Dom/kit";
 
 export class GuiActivities extends GuiSubscreen {
 	private _host = new DomSettingsHost("lscg-activity-settings", this, () => this.build());
@@ -60,7 +60,29 @@ export class GuiActivities extends GuiSubscreen {
 				})}
 				{options}
 			</div> as HTMLElement,
+			...this.buildWaking(),
 		]);
+	}
+
+	/** What wakes you from sleep, apart from the per-zone "Can awaken" above. */
+	private buildWaking(): HTMLElement[] {
+		const ctx = new KitContext();
+		const s = this.settings;
+		return [
+			SectionLabel("Waking up", "What else wakes you from sleep."),
+			CheckboxRow(ctx, {
+				label: "Cold water", description: "A held drink splashed in your face wakes you.",
+				get: () => s.wakeOnSplash ?? true, set: v => s.wakeOnSplash = v,
+			}),
+			CheckboxRow(ctx, {
+				label: "True love's kiss", description: "A kiss on the lips from one of your lovers wakes you.",
+				get: () => s.wakeOnLoversKiss ?? false, set: v => s.wakeOnLoversKiss = v,
+			}),
+			CheckboxRow(ctx, {
+				label: "Shocks", description: "An electric shock, from a shock item or a handheld, wakes you.",
+				get: () => s.wakeOnShock ?? true, set: v => s.wakeOnShock = v,
+			}),
+		];
 	}
 
 	/** The picked zone's activities and what each does. Rebuilt when the zone changes. */

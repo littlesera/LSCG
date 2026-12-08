@@ -161,7 +161,7 @@ const HYPNO_REMOTE_KEYS = [
 ];
 const COLLAR_REMOTE_KEYS = [
 	"allowSelfTightening", "allowSelfLoosening", "allowedMembers", "limitToCrafted", "tightTrigger", "looseTrigger",
-	"immersive", "allowButtons", "anyCollar", "collar",
+	"immersive", "allowButtons", "anyCollar", "collar", "breathHoldSeconds", "breathRecoverySeconds",
 ];
 const MAGIC_REMOTE_KEYS = [
 	"enableWildMagic", "forceWildMagic", "trueWildMagic", "blockXRay", "blockedSpellEffects", "bypassForSelfEffects", "lockedSpellEffects", "neverDefend",
