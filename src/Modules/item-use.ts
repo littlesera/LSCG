@@ -4,6 +4,7 @@ import { ModuleCategory } from "Settings/setting_definitions";
 import { escapeHtml, getCharacter, getDominance, GetItemNameAndDescriptionConcat, GetMetadata, getRandomInt, GetTargetCharacter, hookFunction, IsIncapacitated, isPhraseInString, LSCG_SendLocal, OnAction, OnActivity, removeAllHooksByModule, SendAction, sendLSCGCommand, sendLSCGMessage } from "../utils";
 import { ActivityBundle, ActivityModule, ActivityTarget } from "./activities";
 import { CollarModule } from "./collar";
+import { BREATH_MAX, breathImpairment, estimateBreath } from "./breath";
 import { InjectorModule } from "./injector";
 import { CommandListener } from "./core";
 import type { PhotoArtModule } from "./photo-art";
@@ -1629,8 +1630,12 @@ export class ItemUseModule extends BaseModule {
 		const edgingMod = C.IsEdged() ? (Math.floor((C.ArousalSettings?.Progress ?? 0) / 25) * -1) : 0;
 		// -5 if we're incapacitated, automatic failure if we're also defending
 		const incapacitatedMod = IsIncapacitated(C.IsPlayer() ? C as PlayerCharacter : C as OtherCharacter) ? (isAggressor ? 5 : 100) * -1 : 0;
-		// -2 for each level of choking
-		const breathMod = (C.IsPlayer() ? getModule<CollarModule>("CollarModule").totalChokeLevel : (C as OtherCharacter).LSCG?.CollarModule?.chokeLevel ?? 0) * -2;
+		// -2 for each level of choking, or of being short of breath
+		const collar = C.IsPlayer() ? getModule<CollarModule>("CollarModule") : null;
+		const theirs = collar ? undefined : (C as OtherCharacter).LSCG?.CollarModule;
+		const choke = collar ? collar.totalChokeLevel : theirs?.breath?.choke ?? theirs?.chokeLevel ?? 0;
+		const air = collar ? collar.breath : estimateBreath(theirs?.breath, theirs?.breathReceivedAt);
+		const breathMod = breathImpairment(choke, air ?? BREATH_MAX) * -2;
 		// +/- 5 for buff state
 		const buffMod = (!buffState || !buffState.active) ? 0 : ((buffState.extensions["negative"] ?? false) ? -5 : 5);
 		// +5 magic barrier

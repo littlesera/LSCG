@@ -641,13 +641,13 @@ describe("extension drugs", () => {
             api.drugs.register(euphoria({ name: "calm", label: "Calm", keywords: ["calm"] }));
             expect(injector.PublicExtensionBars()).toEqual([]);
             injector.SetExtensionLevel(id("euphoria"), 4);
-            expect(injector.PublicExtensionBars()).toEqual([{ id: id("euphoria"), level: 4, max: 8, color: "#ff00ff", decayPerSec: 1 / 60 }]);
+            expect(injector.PublicExtensionBars()).toEqual([{ id: id("euphoria"), label: "Euphoria", level: 4, max: 8, color: "#ff00ff", decayPerSec: 1 / 60 }]);
         });
 
         it("goes out in the public settings packet", () => {
             api.drugs.register(euphoria());
             injector.SetExtensionLevel(id("euphoria"), 4);
-            expect(core.publicSettings.InjectorModule.drugLevels).toEqual([{ id: id("euphoria"), level: 4, max: 10, color: DEFAULT_DRUG_COLOR, decayPerSec: 1 / 60 }]);
+            expect(core.publicSettings.InjectorModule.drugLevels).toEqual([{ id: id("euphoria"), label: "Euphoria", level: 4, max: 10, color: DEFAULT_DRUG_COLOR, decayPerSec: 1 / 60 }]);
             expect(injector.settings).not.toHaveProperty("drugLevels");
         });
 

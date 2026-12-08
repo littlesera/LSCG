@@ -19,6 +19,8 @@ export interface ExtensionDrugBar {
     level: number;
     max: number;
     color: string;
+    /** The drug's name, for viewers without its extension. Optional: older clients omit it. */
+    label?: string;
     /** Level units lost per second, so other clients can animate the bar between syncs. Optional: older clients omit it. */
     decayPerSec?: number;
 }
@@ -69,6 +71,9 @@ export interface InjectorSettingsModel extends InjectorPublicSettingsModel {
     soakedAt: Record<string, number>;
     stats: InjectorModuleStats;
     sipLimit: number;
+    /** A sleep from sedative lasts a random time between these, in minutes. It also ends when the sedative wears off. */
+    sleepMinMinutes: number;
+    sleepMaxMinutes: number;
     /** Extension drugs the player has opted in to (like enableSedative, but per drug). */
     enabledExtensionDrugs: string[];
     /** Current level of each extension drug, by id. */

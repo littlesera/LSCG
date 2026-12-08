@@ -1,4 +1,4 @@
-import { BaseSettingsModel, GlobalPublicSettingsModel, GlobalSettingsModel, LeashingPublicSettingsModel, LipstickSettingsModel, MapSettingsModel, MiscSettingsModel, OpacityPublicSettingsModel, OpacitySettingsModel, OutfitSettings, SplatterSettingsModel } from "./base";
+import { BaseSettingsModel, GlobalPublicSettingsModel, GlobalSettingsModel, LeashingPublicSettingsModel, LipstickSettingsModel, MapSettingsModel, MiscPublicSettingsModel, MiscSettingsModel, OpacityPublicSettingsModel, OpacitySettingsModel, OutfitSettings, SplatterSettingsModel } from "./base";
 import { CollarModel, CollarPublicSettingsModel, CollarSettingsModel } from "./collar";
 import { HypnoPublicSettingsModel, HypnoSettingsModel } from "./hypno";
 import { InjectorPublicSettingsModel, InjectorSettingsModel } from "./injector";
@@ -45,7 +45,7 @@ export interface IPublicSettingsModel extends BaseSettingsModel {
     BoopsModule: BaseSettingsModel;
     LipstickModule: LipstickSettingsModel;
     GlobalModule: GlobalPublicSettingsModel;
-    MiscModule: BaseSettingsModel;
+    MiscModule: MiscPublicSettingsModel;
     InjectorModule: InjectorPublicSettingsModel;
     StateModule: StatePublicSettingsModel;
     MagicModule: MagicPublicSettingsModel;
@@ -66,6 +66,7 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         enabled: false,
         breathplayEnabled: false,
         chokeLevel: 0,
+        maskChokeLevel: 0,
         allowedMembers: "",
         remoteAccess: false,
         remoteLevel: "Owner",
@@ -86,6 +87,10 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         anyCollar: false,
         knockout: false,
         knockoutMinutes: 2,
+        breathHoldSeconds: 60,
+        breathRecoverySeconds: 30,
+        showBreathBar: true,
+        breath: undefined,
     };
     HypnoModule: HypnoPublicSettingsModel = <HypnoPublicSettingsModel>{
         enabled: false,
@@ -135,7 +140,8 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         remoteLevel: "Owner",
         remoteMemberIds: "",
     };
-    MiscModule: BaseSettingsModel = <BaseSettingsModel>{enabled: false};
+    // Shared so others only offer to close a mask whose wearer opted in
+    MiscModule: MiscPublicSettingsModel = <MiscPublicSettingsModel>{enabled: false, maskChokeEnabled: false};
     InjectorModule: InjectorPublicSettingsModel = <InjectorPublicSettingsModel>{
         enabled: false, 
         sedativeLevel: 0,

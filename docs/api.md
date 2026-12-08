@@ -750,7 +750,7 @@ A `lscg:ready` event is also dispatched on `window` when LSCG becomes ready, wit
 | `drug.suggestionUrge` | `{ sender, phrase, level, max }`: someone asked a suggestible player to do something (`<name>, would you kindly <phrase>`) and the player felt the urge. They only get a prompt; nothing is forced. |
 | `drug.applied` | `{ types, method, sender?, location? }`: a dose took effect. `method` is `"drink"`, `"inject"` or `"breath"`. |
 | `collar.choke` | `{ level, previousLevel }`: the collar's choke level changed. |
-| `collar.passout` | `{ reason, by? }`: the player started passing out. `reason` is `"collar"`, `"hand"`, `"plugs"` or `"chain"`. |
+| `collar.passout` | `{ reason, by? }`: the player started passing out. `reason` is `"collar"`, `"hand"`, `"plugs"`, `"chain"` or `"mask"`. |
 | `command.received` | `{ sender, name }`: an LSCG player-to-player command for the player was handled. |
 | `settings.saved` | `{ published }`: LSCG saved the player's settings. `published` means they were also sent to the room. |
 | `safeword` | `{ kind }`: the player used BC's safeword (`"revert"` or `"release"`). LSCG has cleared its effects. |
