@@ -32,6 +32,7 @@ export enum ModuleCategory {
 	Map = 15,
 	SpeechAnalysis = 16,
 	Outfits = 17,
+	PhotoArt = 18,
 	RemoteUI = 98,
 	Misc = 99,
 	Commands = 100

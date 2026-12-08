@@ -105,12 +105,12 @@ export function InlineCheckbox(ctx: KitContext, props: RowProps<boolean>): HTMLE
     return el;
 }
 
-export function TextRow(ctx: KitContext, props: RowProps<string> & { placeholder?: string; maxLength?: number; multiline?: boolean }): HTMLElement {
+export function TextRow(ctx: KitContext, props: RowProps<string> & { placeholder?: string; maxLength?: number; multiline?: boolean; secret?: boolean }): HTMLElement {
     const id = uid("txt");
     const commit = () => { props.set(input.value); ctx.changed(); };
     const input = (props.multiline
         ? <textarea id={id} rows={3} placeholder={props.placeholder ?? ""} maxLength={props.maxLength ?? 1000} onChange={commit} />
-        : <input type="text" id={id} placeholder={props.placeholder ?? ""} maxLength={props.maxLength ?? 1000} onChange={commit} />
+        : <input type={props.secret ? "password" : "text"} autocomplete="off" id={id} placeholder={props.placeholder ?? ""} maxLength={props.maxLength ?? 1000} onChange={commit} />
     ) as HTMLInputElement | HTMLTextAreaElement;
     ctx.watch(() => { if (document.activeElement !== input) input.value = props.get() ?? ""; });
     bindDisabled(ctx, input, props.disabled);

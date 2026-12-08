@@ -479,3 +479,198 @@
 		cursor: pointer;
 	}
 }
+
+// The photo flyout and full-size view, drawn like BC's own panels and buttons. Sizes follow the game's scale, with
+// floors so they stay readable in a small window.
+.lscg-photo-panel,
+.lscg-photo-viewer {
+	--lscg-photo-gap: max(4px, min(1dvh, 0.5dvw));
+	--lscg-photo-icon-size: max(26px, min(5dvh, 2.5dvw));
+	background-color: var(--lscg-background-color);
+	border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+	box-shadow: var(--lscg-shadow);
+	color: var(--lscg-text-color);
+	font-family: var(--lscg-font-family);
+	font-size: max(13px, min(2.4dvh, 1.2dvw));
+	padding: var(--lscg-photo-gap);
+	text-align: center;
+
+	.lscg-photo-header {
+		display: flex;
+		align-items: center;
+		gap: var(--lscg-photo-gap);
+
+		b {
+			flex: 1;
+			overflow: hidden;
+			text-align: left;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+
+	.lscg-photo-button {
+		background-color: var(--lscg-button-color);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		box-sizing: border-box;
+		color: var(--lscg-text-color);
+		cursor: pointer;
+		font: inherit;
+		min-height: var(--lscg-photo-icon-size);
+		padding: 0.2em 0.6em;
+
+		&:hover:not(:disabled) {
+			background-color: var(--lscg-hover-color);
+		}
+
+		&:disabled {
+			background-color: color-mix(in srgb, var(--lscg-button-color) 60%, black 40%);
+			cursor: auto;
+		}
+	}
+
+	.lscg-photo-icon {
+		flex: none;
+		width: var(--lscg-photo-icon-size);
+		height: var(--lscg-photo-icon-size);
+		padding: 0;
+		background-position: center;
+		background-repeat: no-repeat;
+		background-size: contain;
+		// The text is only there to be read out.
+		font-size: 0;
+	}
+
+	.lscg-photo-icon-prev { background-image: url("Icons/Prev.png"); }
+	.lscg-photo-icon-next { background-image: url("Icons/Next.png"); }
+
+	// A plain cross, in the text colour.
+	.lscg-photo-icon-close,
+	.lscg-photo-icon-minimize { font-size: 1.3em; }
+}
+
+.lscg-photo-panel {
+	position: fixed;
+	right: 8px;
+	bottom: 8px;
+	z-index: 1000;
+	display: flex;
+	flex-direction: column;
+	gap: var(--lscg-photo-gap);
+	box-sizing: border-box;
+	width: min(max(260px, 22dvw), 92dvw);
+	max-height: 94dvh;
+	overflow: hidden auto;
+
+	> * {
+		flex: none;
+	}
+
+	&.lscg-photo-minimized {
+		flex-direction: row;
+		width: auto;
+		// Out of the way until wanted.
+		opacity: 0.35;
+
+		&:hover,
+		&:focus-within {
+			opacity: 1;
+		}
+	}
+
+	hr {
+		width: 100%;
+		margin: 0;
+		border: 0;
+		border-top: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+	}
+
+	.lscg-photo-picture {
+		align-self: center;
+		max-width: 100%;
+		max-height: 35dvh;
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		cursor: zoom-in;
+	}
+
+	// A hand-off adds a column of buttons below, so the picture gives them room.
+	&:has(hr) .lscg-photo-picture {
+		max-height: 22dvh;
+	}
+
+	.lscg-photo-pager {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: calc(2 * var(--lscg-photo-gap));
+	}
+
+	.lscg-photo-row {
+		display: grid;
+		grid-auto-columns: minmax(0, 1fr);
+		grid-auto-flow: column;
+		gap: var(--lscg-photo-gap);
+	}
+
+	// BC's tooltip yellow, for what just happened.
+	.lscg-photo-note,
+	.lscg-photo-warning {
+		background-color: var(--lscg-tooltip-color);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		padding: 0.3em 0.6em;
+
+		&:empty {
+			display: none;
+		}
+	}
+
+	.lscg-photo-warning {
+		background-color: #ffd199;
+		color: black;
+	}
+
+	.lscg-photo-menu {
+		summary {
+			list-style: none;
+
+			&::after {
+				content: " \25BE";
+			}
+		}
+
+		&[open] summary::after {
+			content: " \25B4";
+		}
+
+		> .lscg-photo-button {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 100%;
+			margin-top: var(--lscg-photo-gap);
+		}
+	}
+
+	input[type="file"] {
+		display: none;
+	}
+
+}
+
+.lscg-photo-viewer {
+	max-width: 96dvw;
+	max-height: 96dvh;
+	overflow: hidden;
+
+	&::backdrop {
+		background: rgb(0 0 0 / 70%);
+	}
+
+	img {
+		display: block;
+		max-width: 92dvw;
+		max-height: calc(90dvh - var(--lscg-photo-icon-size));
+		margin: var(--lscg-photo-gap) auto 0;
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+	}
+}

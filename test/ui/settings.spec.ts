@@ -4,11 +4,12 @@ import { sweepScreen } from "./sweep";
 /** Every LSCG settings screen. A new screen fails the list test below until it's added here. */
 const SCREENS = [
     "General", "Outfit Collection", "Triggered Hypnosis", "Breathplay", "Drug Enhancements", "Activities",
-    "Magic™", "Splatters", "Cursed Items", "Map Enhancements", "Speech Analysis",
+    "Magic™", "Splatters", "Cursed Items", "Map Enhancements", "Speech Analysis", "Photolab",
 ];
 
 /** Inputs that legitimately don't write settings ("tab/label"), and labels whose change closes their own screen. */
 const NOT_SAVED = new Set([
+    "Backend/Link to open", "Backend/Prompt override", "Backend/Send up to", // kept per browser in localStorage, not account settings
     "Tune/Line", "Effects/Sort effects", // the effects sort order is a view choice, kept in memory
     "(page)/Map statistics overlay (developer)", // a developer tool, remembered per browser in localStorage, not an account setting
 ]);

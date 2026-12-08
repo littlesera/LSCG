@@ -179,7 +179,7 @@
 		display: flex;
 		align-items: center;
 
-		input[type="text"], input[type="number"], select, textarea {
+		input[type="text"], input[type="password"], input[type="number"], select, textarea {
 			width: 100%;
 			min-height: min(6dvh, 3dvw);
 		}
@@ -224,6 +224,15 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: min(2dvh, 1dvw);
+	}
+
+	// A tag at the far end of a checkbox's row, passed as one of its `inline` elements.
+	.lscg-kit-inline-group:has(> .lscg-kit-chip-end) {
+		flex: 1;
+
+		> .lscg-kit-chip-end {
+			margin-left: auto;
+		}
 	}
 
 	// A sub-option: smaller than the row's checkbox, its label in small text.
