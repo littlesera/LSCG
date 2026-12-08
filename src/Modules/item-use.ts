@@ -7,6 +7,8 @@ import { CollarModule } from "./collar";
 import { InjectorModule } from "./injector";
 import { CommandListener } from "./core";
 import type { PhotoArtModule } from "./photo-art";
+import { distanceTo } from "PhotoArt/duo";
+import { heldCamera } from "PhotoArt/describe";
 import { ICONS } from "../utils";
 
 export const ScreenItems: string[] = [
@@ -1487,6 +1489,36 @@ export class ItemUseModule extends BaseModule {
             },
             CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
         });
+
+		this.activities.AddActivity({
+			Activity: <Activity>{
+				Name: "SelfieWith" as ActivityName,
+				MaxProgress: 50,
+				Prerequisite: ["UseHands", "Needs-CameraItem"],
+			},
+			Targets: [
+				<ActivityTarget>{
+					Name: "ItemArms",
+					TargetLabel: "Take Selfie With",
+					SelfAllowed: false,
+					TargetAction: "SourceCharacter takes a selfie with TargetCharacter.",
+				},
+			],
+			CustomAction: {
+				Func: (target) => {
+					this.TakeSelfieWith(target);
+				},
+			},
+			CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
+		});
+	}
+
+	TakeSelfieWith(C: Character | null) {
+		if (!C || C.IsPlayer()) return;
+		const distance = distanceTo(C);
+		const photo = this.RenderSelfie(C);
+		sendLSCGCommand(C, "photo");
+		getModule<PhotoArtModule>("PhotoArtModule")?.OnSelfieWith(C, photo, distance);
 	}
 
 	TakePhoto(C: Character | null) {
@@ -1504,10 +1536,34 @@ export class ItemUseModule extends BaseModule {
 	/** `C` in front of the room's blurred background, or alone on white, as a PNG data URL. Draws over MainCanvas, which
 	 *  BC redraws next frame. */
 	RenderPhoto(C: Character, backdrop = true): string {
+		return this.capture(500, [C], backdrop, () => DrawCharacter(C, 0, 0, 1));
+	}
+
+	/** You on the left and `other` on the right, both in full: how far apart they are is left to the prompt. */
+	RenderSelfie(other: Character): string {
+		return this.capture(1000, [Player, other], true, () => {
+			DrawCharacter(Player, 0, 0, 1);
+			DrawCharacter(other, 500, 0, 1);
+		});
+	}
+
+	private capture(width: number, characters: Character[], backdrop: boolean, draw: () => void): string {
+		// Your own camera is redrawn out of your hand, which it's only missing from while the picture is built.
+		const redrawn = characters.filter(c => c.Appearance.some(item => heldCamera(c, item)));
+		redrawn.forEach(c => {
+			const appearance = c.Appearance;
+			c.Appearance = appearance.filter(item => !heldCamera(c, item));
+			try {
+				CharacterLoadCanvas(c);
+			} finally {
+				c.Appearance = appearance;
+			}
+		});
+
 		CommonPhotoMode = true;
 
-		const temp = C.FocusGroup;
-		C.FocusGroup = null;
+		const focused = characters.map(c => c.FocusGroup);
+		characters.forEach(c => c.FocusGroup = null);
 
 		const tempIcons = ChatRoomHideIconState;
 		ChatRoomHideIconState = 3;
@@ -1529,19 +1585,20 @@ export class ItemUseModule extends BaseModule {
 			inverted: false,
 		});
 		//ChatRoomCharacterViewDrawBackground(ChatRoomData?.Background ?? "", 0, 1, 1, false);
-		DrawCharacter(C, 0, 0, 1);
+		draw();
 
 		// Capture screen as image URL
-		const ImgData = /** @type {HTMLCanvasElement} */ (<any>document?.getElementById("MainCanvas"))?.getContext("2d").getImageData(0, 0, 500, 1000);
+		const ImgData = /** @type {HTMLCanvasElement} */ (<any>document?.getElementById("MainCanvas"))?.getContext("2d").getImageData(0, 0, width, 1000);
 		const PhotoCanvas = document.createElement("canvas");
-		PhotoCanvas.width = 500;
+		PhotoCanvas.width = width;
 		PhotoCanvas.height = 1000;
 		PhotoCanvas?.getContext("2d")?.putImageData(ImgData, 0, 0);
 		const PhotoImg = PhotoCanvas.toDataURL("image/png");
 
 		CommonPhotoMode = false;
-		C.FocusGroup = temp;
+		characters.forEach((c, i) => c.FocusGroup = focused[i]);
 		ChatRoomHideIconState = tempIcons;
+		redrawn.forEach(c => CharacterLoadCanvas(c));
 
 		return PhotoImg;
 	}

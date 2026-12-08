@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { CoreModule } from "Modules/core";
 import { canSendPhotoOf, PhotoArtModule, PhotoJob } from "Modules/photo-art";
 import { colorName, contentCheck, ContentLevel, fillPrompt, promptValues } from "PhotoArt/describe";
+import { distanceTo, duoCaptions } from "PhotoArt/duo";
 import { backendConfig, contentLimit, setBackendValue } from "PhotoArt/localConfig";
 import { handOffPrompt, handOffUrl, photoPanel } from "PhotoArt/panel";
 import { BACKENDS, blobToDataUrl, dataUrlToBlob, fillTemplate, PhotoRequest, safeUrl, cameraAngle } from "PhotoArt/providers";
@@ -53,12 +54,22 @@ afterEach(() => {
 });
 
 const job = (extra: Partial<PhotoJob> = {}): PhotoJob =>
-	({ memberNumber: 1, level: ContentLevel.Clothed, values: { description: "shirt", tags: "shirt", pose: "standing", background: "plain", attitude: "relaxed", pronouns: "she/her", body: "", avoid: "", mood: "", held: "", scene: "" }, photo: dataUrlToBlob(PNG), ...extra });
+	({ memberNumber: 1, level: ContentLevel.Clothed, values: { description: "shirt", tags: "shirt", pose: "standing", background: "plain", attitude: "relaxed", pronouns: "she/her", body: "", avoid: "", mood: "", held: "", scene: "", selfie: "" }, photo: dataUrlToBlob(PNG), ...extra });
 
 describe("content level", () => {
 	it("covered is clothed, and items BC doesn't call restraints don't count", () => {
 		const C = put(put(dressed(makeCharacter()), "ItemHandheld", "Camera1"), "ItemMisc", "BountySuitcase");
 		expect(level(C)).toBe(ContentLevel.Clothed);
+		expect(JSON.stringify(promptValues(C as unknown as Character))).not.toMatch(/suitcase/i);
+	});
+
+	it("leaves your own camera out of your selfie, but not one someone else is holding", () => {
+		const phone = (C: FixtureCharacter) => promptValues(put(C, "ItemHandheld", "Phone1") as unknown as Character);
+		const mine = phone(dressed(Object.assign(makeCharacter(), { IsPlayer: () => true })));
+		expect(mine.description + mine.tags).not.toMatch(/phone/i);
+		expect(mine.selfie).toContain("Never draw a phone or camera in the hand");
+		expect(mine.avoid).toContain("holding phone");
+		expect(phone(dressed(makeCharacter())).description).toMatch(/Phone1/);
 	});
 
 	it("a restraint is restrained", () => {
@@ -392,8 +403,9 @@ describe("manual hand-off", () => {
 		setBackendValue("manual", "prompt", "run my workflow for an adult character: {{pose}}");
 		take();
 		button(OPEN).click();
-		await vi.waitFor(() => expect(note()).toContain("Photo copied"));
+		await vi.waitFor(() => expect(open).toHaveBeenCalled());
 		expect(write).toHaveBeenCalledOnce();
+		expect(note()).toBe(""); // nothing left to say
 		const url = new URL(open.mock.calls[0][0]);
 		expect(url.pathname).toBe("/g/g-abc-redraw");
 		const filled = url.searchParams.get("prompt")!;
@@ -501,7 +513,9 @@ describe("manual hand-off", () => {
 		expect(built).toContain("choose a setting");
 		expect(built).toContain("Keep the source pose");
 		photos.settings.promptTemplate = "my adult brief";
-		expect(await copied()).toContain("my adult brief\n\nFrom this photo:\nCharacter: ");
+		const own = await copied();
+		expect(own).toContain("my adult brief\n\nThis is a selfie");
+		expect(own).toContain("\n\nFrom this photo:\nCharacter: ");
 	});
 });
 
@@ -747,5 +761,66 @@ describe("backends", () => {
 		expect(() => safeUrl("http://192.168.0.5:8188")).toThrow("https");
 		expect(() => safeUrl("javascript:alert(1)")).toThrow();
 		expect(safeUrl("http://localhost:8188")).toBe("http://localhost:8188/");
+	});
+});
+
+describe("selfie with someone", () => {
+	const friend = (extra: Record<string, unknown> = {}) => {
+		const C = dressed(makeCharacter({ MemberNumber: 2, Nickname: "Mira", LSCG: { PhotoArtModule: { enabled: true, allowance: "Public" } } } as never));
+		addToRoom(C);
+		return C as unknown as Character;
+	};
+
+	it("judges how far off they are by their place in the room, or by map tiles in the map view", () => {
+		const C = friend();
+		vi.stubGlobal("ChatRoomMapViewIsActive", () => false);
+		vi.stubGlobal("ChatRoomCharacter", [player(), C]);
+		expect(distanceTo(C)).toBe("close");
+		vi.stubGlobal("ChatRoomCharacter", [player(), {}, {}, C]);
+		expect(distanceTo(C)).toBe("near");
+		vi.stubGlobal("ChatRoomCharacter", [player(), {}, {}, {}, C]);
+		expect(distanceTo(C)).toBe("far");
+
+		vi.stubGlobal("ChatRoomMapViewIsActive", () => true);
+		Object.assign(player(), { MapData: { Pos: { X: 5, Y: 5 } } });
+		Object.assign(C, { MapData: { Pos: { X: 6, Y: 4 } } });
+		expect(distanceTo(C)).toBe("close");
+		Object.assign(C, { MapData: { Pos: { X: 20, Y: 5 } } });
+		expect(distanceTo(C)).toBe("far");
+	});
+
+	it("is judged by the stricter of the two, and needs the other's say-so", () => {
+		const C = friend();
+		put(C as unknown as FixtureCharacter, "ItemArms", "HempRope");
+		const duo = photos.createDuoJob(C, PNG, "near");
+		expect(duo.level).toBe(ContentLevel.Restrained);
+		expect(duo.memberNumber).toBe(2);
+		expect(canSendPhotoOf(C)).toBe(true);
+		Object.assign(C, { LSCG: {} });
+		expect(canSendPhotoOf(C)).toBe(false);
+	});
+
+	it("asks a drawing model for both, telling them apart by side and not by name", () => {
+		photos.settings.backend = "manual";
+		const job = photos.createDuoJob(friend(), PNG, "far");
+		const prompt = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, "manual");
+		expect(prompt).toContain("selfie of two adults");
+		expect(prompt).toContain("Left, taking the selfie:");
+		expect(prompt).toContain("it is not the layout of the shot");
+		expect(prompt).toContain("the character on the right of the reference is well back across the room");
+		expect(prompt).toContain("No mirror.");
+		expect(prompt).not.toMatch(/Mira|Sera|the character looking into the lens/);
+	});
+
+	it("gives NovelAI each one's tags apart", () => {
+		const job = photos.createDuoJob(friend(), PNG, "close");
+		const prompt = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, "novelai");
+		expect(prompt).toMatch(/^duo, /);
+		expect(prompt).not.toMatch(/solo|full body|shirt|, ,/i);
+		const [mine, theirs] = duoCaptions(job.values, job.duo!);
+		expect(mine.prompt).toContain("taking selfie");
+		expect(theirs.prompt).toContain("close together");
+		expect(theirs.prompt).toContain("shirt");
+		expect(mine.x).toBeLessThan(theirs.x);
 	});
 });

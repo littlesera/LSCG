@@ -1,6 +1,6 @@
 // Photo Art's content check against real BC clothing, since what covers what comes from BC's asset data.
 import { describe, expect, it } from "vitest";
-import { contentCheck, ContentLevel, promptValues } from "PhotoArt/describe";
+import { colorName, contentCheck, ContentLevel, promptValues } from "PhotoArt/describe";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const g = globalThis as any;
@@ -107,6 +107,65 @@ describe("photo content level (real BC data)", () => {
 		const free = promptValues(dressed(["Bra", "Bra1"], ["ItemNeck", "SlaveCollar"]));
 		expect(free.tags).toContain("standing, natural pose");
 		expect(free.tags).not.toContain("bondage");
+	});
+
+	it("leaves out what's been made invisible, and doesn't count it as covering", () => {
+		g.ChatRoomData = null;
+		const C = dressed(["Cloth", "OffTheShoulderTop"], ["ClothLower", "Skirt1"], ["Shoes", "Shoes1"]);
+		C.Appearance[2].Property = { Opacity: 0 };
+		expect(promptValues(C).description).not.toContain("Shoes1");
+		expect(contentCheck(C).level).toBe(ContentLevel.Clothed);
+		// Invisible clothes leave the picture exposed, whatever is "worn".
+		for (const item of C.Appearance) item.Property = { Opacity: item.Asset.Layer.map(() => 0) };
+		expect(contentCheck(C).level).toBe(ContentLevel.Exposed);
+	});
+
+	it("names eyeshadow as makeup, so its \"Wings\" style isn't drawn as wings", () => {
+		g.ChatRoomData = null;
+		const C = dressed(["EyeShadow", "Wings"]);
+		C.Appearance[0].Color = ["#4D1D70", "#131313"];
+		expect(promptValues(C).description).toContain("Winged eyeshadow");
+		expect(promptValues(C).description).not.toMatch(/; Wings|^Wings/);
+		expect(promptValues(C).tags).toContain("winged eyeshadow");
+	});
+
+	it("says what kind of thing each name is, unless the name already does", () => {
+		g.ChatRoomData = null;
+		const { description } = promptValues(dressed(["Hat", "Bandana"], ["ClothLower", "Skirt1"], ["Shoes", "Shoes1"]));
+		expect(description).toContain("Hat: Bandana");
+		expect(description).toMatch(/Lower Clothing: Skirt1|ClothLower: Skirt1/);
+		expect(description).not.toMatch(/Shoes: Shoes1/);
+	});
+
+	it("calls a deep red red, and near-black black", () => {
+		expect(["#450202", "#222222", "#131313", "#150a0a"].map(c => colorName(c))).toEqual(["dark red", "black", "black", "black"]);
+	});
+
+	it("says which garment a decal is printed on, without its name", () => {
+		g.ChatRoomData = null;
+		const values = promptValues(dressed(["Cloth", "OffTheShoulderTop"], ["ClothLower", "Skirt1"], ["Decals", "Hogtied"]));
+		expect(values.description).toContain("Printed logo on the chest of the OffTheShoulderTop");
+		expect(values.description).not.toContain("Hogtied");
+		expect(values.tags).toContain("print shirt");
+		expect(values.tags).not.toContain("hogtied");
+	});
+
+	it("asks for a selfie of yourself, unless your arms were tied", () => {
+		g.ChatRoomData = null;
+		const mine = (...items: [string, string][]) => Object.assign(dressed(...items), { IsPlayer: () => true });
+		expect(promptValues(mine(["Bra", "Bra1"], ["ItemMouth", "BallGag"])).selfie).toContain("selfie");
+		expect(promptValues(mine(["ItemArms", "HempRope"])).selfie).toBe("");
+		expect(promptValues(dressed(["Bra", "Bra1"])).selfie).toBe("");
+	});
+
+	it("only offers a mirror selfie where there'd be a mirror", () => {
+		const selfieIn = (Background: string) => {
+			g.ChatRoomData = { Background };
+			return promptValues(Object.assign(dressed(["Bra", "Bra1"]), { IsPlayer: () => true })).selfie;
+		};
+		for (const room of ["FancyBathroom1", "Bedroom3", "DressingRoom1", "BoutiqueMain", "LockerRoom"]) expect(selfieIn(room), room).toContain("in a mirror");
+		for (const room of ["Office1", "Beach", "Dungeon", "AsylumBedroom", "MainHall"]) expect(selfieIn(room), room).toContain("with no mirror");
+		g.ChatRoomData = null;
 	});
 
 	it("leaves out what clothing is drawn over, such as a piercing under a skirt", () => {

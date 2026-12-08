@@ -5,20 +5,23 @@ import { PhotoArtSettingsModel, PhotoBackend } from "Settings/Models/photoArt";
 import { GuiPhotoArt } from "Settings/photoArt";
 import { getCharacter, hasRemotePermission, LSCG_SendLocal } from "../utils";
 import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, PromptValues, promptValues, youthWord } from "PhotoArt/describe";
-import { BACKENDS, cameraAngle, dataUrlToBlob, PhotoError } from "PhotoArt/providers";
+import { BACKENDS, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE } from "PhotoArt/providers";
 import { backendConfig, contentLimit } from "PhotoArt/localConfig";
 import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, NATURAL_POSE, PhotoEntry, photoPanel } from "PhotoArt/panel";
 import type { ItemUseModule } from "./item-use";
+import { Distance, DISTANCES, Duo, duoCaptions, duoDetails, duoPrompt } from "PhotoArt/duo";
 
 export const DEFAULT_PHOTO_PROMPT = "Redraw the supplied reference as one finished, high-quality semi-realistic painterly illustration. "
     + "The character is a fictional adult.\n"
     + "Treat the reference as authoritative for who the character is and what they wear: keep the same face, hairstyle, hair colour, eye colour, skin tone, distinctive features, "
-    + "proportions, clothing, accessories, gear and colours. Do not redesign, replace, omit or add details.\n"
+    + "proportions, clothing, accessories, gear and colours. Do not redesign, replace, omit or add details. "
+    + "Every print, logo, lettering and rip stays on the same garment, in the same place, as shown.\n"
     + "{{body}}\n"
     + `${NATURAL_POSE}\n`
+    + "{{selfie}}\n"
     + "Improve materials, textures, lighting, atmospheric depth and cinematic composition, with natural, coherent anatomy and hands. "
     + "A new camera angle is welcome if the character stays clearly recognisable.\n"
-    + "Exactly one standalone image: no collage, no panels, no extra characters, no text.\n"
+    + "Exactly one standalone image: no collage, no panels, no extra characters, no new text (keep what is printed on the clothing).\n"
     + "Pronouns: {{pronouns}}\nCharacter: {{description}}\nPosition: {{pose}}\nSetting: {{background}}\n"
     + "Demeanour, shown in expression and body language: {{attitude}}";
 
@@ -40,7 +43,7 @@ function withDetails(template: string, tagged?: boolean): string {
         has("background") ? "" : "Setting: {{background}}",
         has("pronouns") ? "" : "Pronouns: {{pronouns}}",
     ].filter(l => !!l);
-    const body = has("body") ? "" : "\n\n{{body}}";
+    const body = `${has("body") ? "" : "\n\n{{body}}"}${has("selfie") ? "" : "\n\n{{selfie}}"}`;
     return `${template}${body}${lines.length ? `\n\nFrom this photo:\n${lines.join("\n")}` : ""}`;
 }
 
@@ -61,6 +64,8 @@ export interface PhotoJob {
     photo: Blob;
     /** The character alone on white, for backends that take a character reference. */
     character?: Blob;
+    /** A "selfie with": `values` is then you, and this is the other, whose number is `memberNumber`. */
+    duo?: Duo;
 }
 
 /** Whether a photo of `target` may leave the game: yourself always; others only if they've allowed it. Without LSCG,
@@ -121,6 +126,36 @@ export class PhotoArtModule extends BaseModule {
         };
     }
 
+    /** Both are in it, so the stricter of the two decides what may be done with it. */
+    createDuoJob(other: Character, photoDataUrl: string, distance: Distance): PhotoJob {
+        const mine = contentCheck(Player);
+        const theirs = contentCheck(other);
+        const higher = theirs.level > mine.level ? theirs : mine;
+        return {
+            memberNumber: other.MemberNumber!,
+            level: higher.level,
+            why: higher.why,
+            barred: mine.barred ?? theirs.barred,
+            values: promptValues(Player, this.settings.craftText),
+            photo: dataUrlToBlob(photoDataUrl),
+            duo: { values: promptValues(other, this.settings.craftText), distance },
+        };
+    }
+
+    OnSelfieWith(other: Character, photoDataUrl: string, distance: Distance): void {
+        try {
+            const photo = dataUrlToBlob(photoDataUrl);
+            if (!photo.size) {
+                LSCG_SendLocal("The picture came out empty. Take it again.");
+                return;
+            }
+            const entry = photoPanel.add(photo, `Selfie with ${CharacterNickname(other)}`);
+            if (this.Enabled) this.offer(entry, this.createDuoJob(other, photoDataUrl, distance), this.settings.backend);
+        } catch (error) {
+            console.warn("LSCG: Photo Art failed", error);
+        }
+    }
+
     /** The backend's own template if it has one, else the account's. The character is always stated to be an adult, and
      *  a prompt with words for a child is never sent. */
     private promptFor(job: PhotoJob, backend: PhotoBackend, angle = ""): string {
@@ -128,19 +163,36 @@ export class PhotoArtModule extends BaseModule {
         const own = backendConfig(backend).prompt || s.promptTemplate;
         const word = youthWord(own || s.handOffStyle || "");
         if (word) throw new PhotoError(`Your prompt says "${word}". Photo Art doesn't send words for children; take it out.`);
+        const options = { style: s.handOffStyle, keepDesign: s.keepDesign, keepBackground: s.keepBackground, creative: s.creative };
+        if (job.duo && !BACKENDS[backend].tagged) {
+            // Your own prompt is likely written for one, so it gets who's who added.
+            const prompt = own ? `${own}\n\n${duoDetails(job.values, job.duo)}` : duoPrompt(options, job.values, job.duo);
+            const filled = fillPrompt(prompt, { ...job.values, selfie: "" }).replace(/\n{3,}/g, "\n\n"); // that sentence is for one
+            return /\badults?\b/i.test(filled) ? filled : `${filled}\nThe characters are adults.`;
+        }
         if (backend === "manual" && !own)
-            return handOffPrompt({ style: s.handOffStyle, keepDesign: s.keepDesign, keepBackground: s.keepBackground, creative: s.creative }, job.values);
+            return handOffPrompt(options, job.values);
         let template = own && (s.addDetails ?? true) ? withDetails(own, BACKENDS[backend].tagged) : own || DEFAULT_PHOTO_PROMPT;
         // Crafted names and descriptions are only in the long description; the tags cover the rest.
-        if (backend === "novelai" && backendConfig(backend).mode === "text" && s.craftText && !template.includes("{{description}}"))
+        if (backend === "novelai" && !job.duo && backendConfig(backend).mode === "text" && s.craftText && !template.includes("{{description}}"))
             template += ". In detail: {{description}}";
+        // A selfie isn't a full-length shot.
+        if ((job.values.selfie || job.duo) && BACKENDS[backend].tagged) template = template.replace("full body, ", "");
         if (angle && !template.includes("{{angle}}")) template = `{{angle}}, ${template}`;
         template = angle ? template.replaceAll("{{angle}}", angle) : template.replaceAll("{{angle}}, ", "").replaceAll("{{angle}}", "");
         let values = job.values;
         if (BACKENDS[backend].tagged) values = { ...values, attitude: values.mood };
+        if (job.duo) {
+            // The shared prompt keeps the style and setting; each one's own tags go separately.
+            template = `duo, ${template.replace("solo, ", "")}`;
+            values = {
+                ...values, tags: "", held: "", attitude: "", pose: "", pronouns: "", description: "", body: "", selfie: "",
+                scene: `A selfie of two adults, the one on the right ${DISTANCES[job.duo.distance].words}.`,
+            };
+        }
         // NovelAI's weighting syntax: how they're held is what gets lost first.
         if (backend === "novelai" && values.held) values = { ...values, tags: values.tags.replace(values.held, `1.2::${values.held} ::`) };
-        const prompt = fillPrompt(template, values).replace(/\n{3,}/g, "\n\n").trim(); // an empty {{body}} leaves a gap
+        const prompt = fillPrompt(template, values).replace(/\n{3,}/g, "\n\n").replace(/(, ){2,}/g, ", ").replace(/, $/, "").trim(); // empty values leave gaps
         return BACKENDS[backend].statesAdult || /\badults?\b/i.test(prompt) ? prompt : `${prompt}\nThe character is an adult.`;
     }
 
@@ -247,12 +299,15 @@ export class PhotoArtModule extends BaseModule {
             onStart?.();
             const config = backendConfig(backend);
             // A redraw paints over the photo, so it can't change where the camera is.
-            const angle = backend === "novelai" && config.mode !== "redraw" ? cameraAngle(config.angle) : undefined;
+            const angle = backend === "novelai" && (job.duo || config.mode !== "redraw")
+                ? job.values.selfie || job.duo ? SELFIE_ANGLE : cameraAngle(config.angle) : undefined;
             const image = await info.generate({
                 prompt: this.promptFor(job, backend, angle?.tags),
                 photo: job.photo,
                 character: job.character,
-                avoid: [job.values.avoid, angle?.avoid].filter(v => !!v).join(", "),
+                // With two, what to keep out differs between them.
+                avoid: job.duo ? angle?.avoid ?? "" : [job.values.avoid, angle?.avoid].filter(v => !!v).join(", "),
+                characters: job.duo && duoCaptions(job.values, job.duo),
             }, config, running.signal);
             this._refusals[backend] = 0;
             return image;

@@ -11,6 +11,8 @@ export interface PhotoRequest {
     character?: Blob;
     /** What this picture should leave out, for backends with a separate field for it. */
     avoid?: string;
+    /** For a picture of two: each one's own tags and place across it, for backends that take them apart. */
+    characters?: { prompt: string; avoid: string; x: number }[];
 }
 
 export interface BackendConfig {
@@ -104,6 +106,8 @@ export const CAMERA_ANGLES: Record<string, string> = {
     "behind": "from behind, looking back",
     "front": "straight-on",
 };
+/** A selfie is held its own way, whatever angle is chosen. */
+export const SELFIE_ANGLE = { tags: "selfie, outstretched arm, from above", avoid: "" };
 /** What "varied" picks from. Not from behind, which hides most of an outfit. */
 const VARIED_ANGLES = ["three-quarter", "side", "above", "below"];
 
@@ -480,20 +484,27 @@ const novelai: Generate = async (req, cfg, signal) => {
     const negative = [NEVER_DRAW, req.avoid, cfg.negative].filter(v => !!v).join(", ");
     const strength = Number(cfg.strength);
     const seed = Math.floor(Math.random() * (2 ** 32 - 8)) + 1;
-    const redraw = cfg.mode === "redraw";
+    // A picture of two is always drawn from words: the photo modes are built around one character.
+    const two = req.characters;
+    const redraw = !two && cfg.mode === "redraw";
+    const people = (two ?? []).map(c => ({
+        prompt: `${NOVELAI_ADULT_TAG}, ${c.prompt}`, uc: c.avoid, center: { x: c.x, y: 0.5 }, enabled: true,
+    }));
+    const captions = (text: "prompt" | "uc") => people.map(c => ({ char_caption: c[text], centers: [c.center] }));
     const sizes = NOVELAI_SIZES[cfg.size === "large" ? "large" : "normal"];
     const guidance = Number(cfg.guidance);
     const parameters = {
         params_version: 4, ...(redraw ? sizes.photo : sizes.portrait), n_samples: 1, seed,
+        ...(two ? { width: sizes.portrait.height, height: sizes.portrait.width } : {}), // wide, for two
         scale: guidance > 0 && guidance <= 10 ? guidance : 5, steps: 28, sampler: "k_euler_ancestral", noise_schedule: "karras", image_format: "png",
         ucPresetId: "heavy", qualityPresetId: "standard", tag_hint_qt: 1, tag_hint_uc_preset: 2,
         autoSmea: false, dynamic_thresholding: false, controlnet_strength: 1, cfg_rescale: 0, skip_cfg_above_sigma: null,
         legacy: false, legacy_v3_extend: false, legacy_uc: false, add_original_image: true, straight_alpha: true,
-        use_coords: false, characterPrompts: [], normalize_reference_strength_multiple: true, inpaintImg2ImgStrength: 1,
+        use_coords: !!two, characterPrompts: people, normalize_reference_strength_multiple: true, inpaintImg2ImgStrength: 1,
         deliberate_euler_ancestral_bug: false, prefer_brownian: true,
         negative_prompt: negative,
-        v4_prompt: { caption: { base_caption: prompt, char_captions: [] }, use_coords: false, use_order: true, legacy_uc: false },
-        v4_negative_prompt: { caption: { base_caption: negative, char_captions: [] }, legacy_uc: false },
+        v4_prompt: { caption: { base_caption: prompt, char_captions: captions("prompt") }, use_coords: !!two, use_order: true, legacy_uc: false },
+        v4_negative_prompt: { caption: { base_caption: negative, char_captions: captions("uc") }, legacy_uc: false },
     };
     // Image fields name a part of the form, not the data.
     const form = new FormData();
@@ -508,7 +519,7 @@ const novelai: Generate = async (req, cfg, signal) => {
             noise: 0,
             extra_noise_seed: seed,
         });
-    } else if (cfg.mode === "reference") {
+    } else if (!two && cfg.mode === "reference") {
         // Precise Reference: the same character and outfit drawn in a new picture, and optionally another's style.
         const wanted = Number(cfg.refStrength);
         const references = [{

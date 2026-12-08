@@ -29,7 +29,9 @@ export function handOffPrompt(options: HandOffPromptOptions, values: PromptValue
         options.keepDesign
             ? "Use the supplied image as the authoritative reference for the character's identity and design. Preserve the distinctive "
                 + "facial features, hairstyle, hair colour, skin tone, body proportions, clothing design, colour palette, accessories "
-                + "and other identifying details. Do not redesign, simplify, replace or omit distinctive elements."
+                + "and other identifying details. Do not redesign, simplify, replace or omit distinctive elements. Copy the clothing "
+                + "exactly: each garment's cut, neckline, length and fit, and every print, logo, lettering, patch, rip and trim. Each "
+                + "stays on the same garment, in the same place, spelled as shown. Never move, repeat or invent one."
             : "Use the supplied image as a guide to the character; you may reinterpret the design.",
         values.body,
         options.keepBackground
@@ -40,9 +42,12 @@ export function handOffPrompt(options: HandOffPromptOptions, values: PromptValue
             ? `${NATURAL_POSE} Use a more deliberate composition and camera angle, richer materials, refined textures and dimensional `
                 + "lighting, while the character stays clearly recognisable."
             : "Keep the source pose and camera framing. Improve only materials, textures and lighting.",
+        values.selfie, // after the framing advice, which it overrides
         "Depict the character as an adult, with natural, believable proportions and expression. Keep the depiction non-explicit.",
-        "Leave out captions, speech bubbles, interface elements, borders, logos and watermarks, and add no text.",
+        "Add no captions, speech bubbles, interface elements, borders, watermarks, or any new text or logos. Prints and lettering "
+            + "already on the clothing are part of the design: keep them.",
         "Produce exactly one standalone image: no collage, contact sheet, multi-panel layout or grid.",
+        "The list below only names what is in the picture. Where they differ the picture is right: add nothing you can't see in it.",
         `For reference, the character: ${values.description}. Position: ${values.pose}. Setting: ${values.background}.`,
         `The character's pronouns are ${values.pronouns}. Let the expression and body language show their demeanour: ${values.attitude}.`,
     ].filter(line => !!line).join("\n\n");
@@ -204,10 +209,10 @@ class PhotoPanel {
         const tab = window.open(target, "_blank");
         if (!tab) return this.say(entry, "The browser blocked the new tab. Allow popups for the game, then try again.");
         tab.opener = null;
-        this.say(entry, [
-            copied ? "Photo copied: press Ctrl+V there to attach it." : "The browser wouldn't copy the photo: save it and attach it.",
-            target === handOff.link ? "Then paste the prompt." : "The prompt should already be filled in.",
-        ].join(" "));
+        // Only say something when there's more to do than attach the photo.
+        const filled = target !== handOff.link;
+        if (!copied) return this.say(entry, "The browser wouldn't copy the photo: save it and attach it.");
+        this.say(entry, filled ? "" : "Photo copied: press Ctrl+V there to attach it. Then paste the prompt.");
     }
 
     /** Comes up from below like a print out of an instant camera. */

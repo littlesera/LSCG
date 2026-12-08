@@ -41,6 +41,15 @@ const UNDER_CLOTHES = [
     },
 ];
 
+/** Whether every layer is set to (all but) invisible, by the same rules BC draws with. */
+function seeThrough(item: Item): boolean {
+    const set = item.Property?.Opacity as number | number[] | undefined;
+    return !!item.Asset.Layer?.length && item.Asset.Layer.every((layer, i) => {
+        const own = typeof set === "number" ? set : typeof set?.[i] === "number" ? set[i] : layer.Opacity;
+        return Math.min(layer.MaxOpacity ?? 1, Math.max(layer.MinOpacity ?? 0, own ?? 1)) < 0.05;
+    });
+}
+
 /** How high the item's top layer is drawn. */
 const drawnAt = (item: Item) => typeof item.Property?.OverridePriority === "number"
     ? item.Property.OverridePriority
@@ -50,13 +59,20 @@ const drawnAt = (item: Item) => typeof item.Property?.OverridePriority === "numb
 function underClothes(C: Character, item: Item): boolean {
     if (/tail/i.test(item.Asset.Name)) return false; // hangs out from underneath
     const region = UNDER_CLOTHES.find(r => r.under.includes(slotOf(item)));
-    return !!region && C.Appearance.some(other => other !== item && region.covers(other) && drawnAt(other) > drawnAt(item)
+    return !!region && C.Appearance.some(other => other !== item && region.covers(other) && drawnAt(other) > drawnAt(item) && !seeThrough(other)
         && !CharacterAppearanceItemIsHidden(other.Asset.Name, other.Asset.Group.Name));
 }
 
+/** The Secret Suitcase of BC's bounty game, locked or opened: a game token BC draws nothing for, so never mentioned. */
+const ignoredItem = (item: Item) => /^BountySuitcase/.test(item.Asset.Name);
+
+/** What you hold to take a picture of yourself is the camera, so it's left out of that picture and its words. */
+export const heldCamera = (C: Character, item: Item) =>
+    !!C.IsPlayer?.() && item.Asset.Group.Name === "ItemHandheld" && /^(Camera1|Phone\d|PortalTablet|Smartphone)$/.test(item.Asset.Name);
+
 /** Whether the item shows in the picture: not hidden by BC's rules or by you, nor under clothing. */
 const shows = (C: Character, item: Item) =>
-    item.Asset.Visible !== false && CharacterAppearanceVisible(C, item.Asset.Name, item.Asset.Group.Name) && !underClothes(C, item);
+    !ignoredItem(item) && !heldCamera(C, item) && item.Asset.Visible !== false && !seeThrough(item) && CharacterAppearanceVisible(C, item.Asset.Name, item.Asset.Group.Name) && !underClothes(C, item);
 
 export interface ContentCheck {
     level: ContentLevel;
@@ -82,7 +98,7 @@ export function contentCheck(C: Character): ContentCheck {
 
 function levelOf(C: Character): ContentCheck {
     // Covering is judged on what's worn (a garment under another still covers), except what you've chosen to hide.
-    const worn = C.Appearance.filter(item => !CharacterAppearanceItemIsHidden(item.Asset.Name, item.Asset.Group.Name));
+    const worn = C.Appearance.filter(item => !seeThrough(item) && !CharacterAppearanceItemIsHidden(item.Asset.Name, item.Asset.Group.Name));
     if (!worn.some(item => CHEST_SLOTS.includes(slotOf(item))))
         return { level: ContentLevel.Exposed, why: "nothing is worn over the chest" };
     if (!worn.some(item => CROTCH_SLOTS.includes(slotOf(item)) || (CHEST_SLOTS.includes(slotOf(item)) && ONE_PIECE.test(item.Asset.Name))))
@@ -100,6 +116,26 @@ const UNDESCRIBED_SLOTS = ["Emoticon", "Blush", "Fluids", "ItemScript"];
 /** Body parts (which can't be removed) that are still worth telling an artist about. */
 const DESCRIBED_BODY_SLOTS = ["HairFront", "HairBack", "Eyes"];
 
+/** Names that mean something else without their slot: eyeshadow styles are called things like "Wings" and "Tanuki". */
+function slotName(item: Item, name: string): string {
+    const slot = item.Asset.Group.Name;
+    if (slot === "EyeShadow") return /^wings$/i.test(name) ? "Winged eyeshadow" : /^cat eye/i.test(name) ? "Cat-eye eyeshadow" : "Eyeshadow";
+    if (slot === "Eyes") return "Eyes"; // BC calls it "Left eye"
+    if (slot === "Wings" && !/wing/i.test(name)) return `${name} wings`;
+    return name;
+}
+
+/** "Hat: Bandana", so a name is never read without knowing what kind of thing it is. Left off where the name already
+ *  says ("Mary Jane Shoes"), and for items, which are listed with where they are. */
+function withSlot(item: Item, name: string): string {
+    const group = item.Asset.Group;
+    if (group.Category === "Item") return name;
+    const slot = grownUp((group.Description ?? "").replace(/\s*\(.*\)/, ""));
+    const plain = (text: string) => text.toLowerCase().replace(/\s/g, "");
+    const said = slot.split(" ").some(word => plain(name).includes(plain(word).replace(/s$/, "")));
+    return !slot || said ? name : `${slot}: ${name}`;
+}
+
 /** A plain word for a colour, since tag-based models can't read codes. */
 export function colorName(color: string, hair = false): string | undefined {
     const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color)?.[1];
@@ -109,7 +145,7 @@ export function colorName(color: string, hair = false): string | undefined {
     const min = Math.min(r, g, b);
     const light = (max + min) / 2;
     const saturation = max === min ? 0 : (max - min) / (1 - Math.abs(2 * light - 1));
-    if (light < 0.15) return "black";
+    if (light < 0.08 || (light < 0.15 && max - min < 0.2)) return "black"; // a deep, pure colour still reads as one
     if (light > 0.9) return "white";
     if (saturation < 0.15) return light < 0.3 ? "black" : light < 0.7 ? "grey" : hair ? "silver" : "white";
     const sector = max === r ? (g - b) / (max - min) : max === g ? 2 + (b - r) / (max - min) : 4 + (r - g) / (max - min);
@@ -265,7 +301,29 @@ function build(C: Character): { words: string; tags: string; avoid: string; noun
     return { noun, words: "", tags: noun ? "mature female" : "", avoid: "" };
 }
 
+/** BC backgrounds where there'd be a mirror to take a selfie in. Custom ones can't be judged, so get none. */
+const MIRROR_ROOM = /^(?!asylum).*(bathroom|bedroom|boudoir|dressing|boutique|lingerie|salon|lockerroom|shower|gymnasium|ballet)/i;
+
+export const mirrorRoom = () => MIRROR_ROOM.test(ChatRoomData?.Background ?? "");
+
+export const NO_PHONE = "Never draw a phone or camera in the hand of whoever is taking it, not even in a mirror.";
+
+/** A photo of yourself is a selfie, if your arms were free to take one. */
+function selfie(C: Character, items: Item[]): string {
+    const tied = items.some(item => ["ItemArms", "ItemHands"].includes(slotOf(item)) && item.Asset.IsRestraint)
+        || posesOf(C).some(pose => ["BackBoxTie", "BackCuffs", "BackElbowTouch", "Yoked", "OverTheHead", "Hogtied", "AllFours"].includes(pose));
+    if (!C.IsPlayer?.() || tied) return "";
+    const armsLength = "held at arm's length, from the phone's own point of view";
+    return "This is a selfie, taken by the character: frame it as one, "
+        + (mirrorRoom()
+            ? `either ${armsLength}, or in a mirror where more of the outfit shows (then keep part of the mirror's frame or edge in view, so it clearly reads as a reflection), `
+            : `${armsLength}, with no mirror, `)
+        + `with the character looking into the lens. ${NO_PHONE}`;
+}
+
 export interface PromptValues {
+    /** An instruction to frame it as a selfie, if it was one. */
+    selfie: string;
     description: string;
     tags: string;
     pose: string;
@@ -290,20 +348,27 @@ export function promptValues(C: Character, includeCraft = false): PromptValues {
     const items = worn(C);
     const isBody = (item: Item) => DESCRIBED_BODY_SLOTS.includes(item.Asset.Group.Name);
     // Hair, eyes and some shoes are only numbered ("Style 1"), so they go by their slot's name.
-    const name = (item: Item) => grownUp(isBody(item) || /^style ?\d+$/i.test(item.Asset.Description) ? item.Asset.Group.Description : item.Asset.Description);
+    const name = (item: Item) => grownUp(slotName(item,
+        isBody(item) || /^style ?\d+$/i.test(item.Asset.Description) ? item.Asset.Group.Description : item.Asset.Description));
     const colorOf = (item: Item) => colorsOf(item).map(c => colorName(c, item.Asset.Group.Name.startsWith("Hair"))).find(c => !!c);
+    // A decal's name isn't sent: models letter it wherever they like, and "Hogtied" as a tag would pose them so.
+    const isDecal = (item: Item) => slotOf(item) === "Decals";
+    const top = items.filter(item => CHEST_SLOTS.includes(slotOf(item))).sort((a, b) => drawnAt(b) - drawnAt(a))[0];
     const state = stateTags(items.map(item => ({ item, color: colorOf(item), variant: variant(item) })), posesOf(C));
     const demeanour = attitude(getDominance(C));
     const pose = state.pet?.pose ?? poseText(C);
     const background = grownUp(words(ChatRoomData?.Background ?? "plain"));
     const { noun } = build(C);
     const placed = state.placed.length > 1 ? `${state.placed.slice(0, -1).join(", ")} and ${state.placed.at(-1)}` : state.placed[0];
+    const selfieText = selfie(C, items);
     return {
+        selfie: selfieText,
         mood: moodTags(getDominance(C), !!state.pet, state.gagged),
         held: state.held ? state.tags.join(", ") : "",
         scene: `An adult${noun ? ` ${noun}` : ""}, ${pose}${placed ? `, with ${placed}` : ""}. The setting is the ${background}.`,
-        // "Hemp Rope (box tie, on arms, white)"
+        // "Hemp Rope (box tie, on arms, white); Hat: Bandana (white)"
         description: [skinTone(C), ...items.map(item => {
+            if (isDecal(item)) return `Printed logo on the chest${top ? ` of the ${name(top)}` : ""} (copy it from the picture)`;
             const group = item.Asset.Group;
             const hair = group.Name.startsWith("Hair");
             const colors = [...new Set(colorsOf(item).map(c => colorName(c, hair)).filter(c => !!c))].slice(0, 3);
@@ -313,11 +378,13 @@ export function promptValues(C: Character, includeCraft = false): PromptValues {
                 colors.join(" and "),
                 includeCraft ? craftText(item) : "",
             ].filter(v => !!v);
-            return details.length ? `${name(item)} (${details.join(", ")})` : name(item);
+            const label = withSlot(item, name(item));
+            return details.length ? `${label} (${details.join(", ")})` : label;
         })].filter(v => !!v).join("; "),
         // For tag-based models: pose and restraints first, then "blonde hair, blue eyes, black skirt". Hair styles are
         // only numbered, so their shape can't be put into words.
         tags: [...new Set([build(C).tags, ...state.tags, skinTone(C), ...items.filter(item => !state.handled.has(item)).map(item => {
+            if (isDecal(item)) return top ? "print shirt" : "";
             const color = colorOf(item);
             if (isBody(item)) return color ? `${color} ${item.Asset.Group.Name.startsWith("Hair") ? "hair" : "eyes"}` : "";
             const tag = [color, name(item).toLowerCase().replace(/ ?\d+$/, "")].filter(v => !!v).join(" ");
@@ -328,10 +395,10 @@ export function promptValues(C: Character, includeCraft = false): PromptValues {
         attitude: state.pet ? "playful, pet-like body language, looking up at the viewer" : state.gagged ? demeanour.replace(", knowing smile", "") : demeanour,
         pronouns: pronounsOf(C).words,
         body: [build(C).words, state.pet?.words].filter(v => !!v).join("\n\n"),
-        avoid: [build(C).avoid, ...state.avoid].filter(v => !!v).join(", "),
+        avoid: [build(C).avoid, ...state.avoid, selfieText ? "holding phone, phone, smartphone, camera" : ""].filter(v => !!v).join(", "),
     };
 }
 
 export function fillPrompt(template: string, values: PromptValues): string {
-    return template.replace(/\{\{(description|tags|pose|background|attitude|pronouns|body|scene)\}\}/g, (_, name: keyof PromptValues) => values[name]);
+    return template.replace(/\{\{(description|tags|pose|background|attitude|pronouns|body|scene|selfie)\}\}/g, (_, name: keyof PromptValues) => values[name]);
 }
