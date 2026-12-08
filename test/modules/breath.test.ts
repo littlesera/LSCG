@@ -321,12 +321,17 @@ describe("CollarModule breath", () => {
 		expect([80, 70, 40, 10, 0].map(breathWobble)).toEqual([0, 0, 0.5, 1, 1]);
 	});
 
-	it("pushes face changes to the room, several at once", () => {
-		(collar as never as { faceSync: number }).faceSync = 0; // left over from an earlier test's timers
+	it("pushes face changes to the room together, and never close behind one another", () => {
+		Object.assign(collar, { faceSync: 0, faceSharedAt: 0 }); // left over from an earlier test's timers
 		handChoke(1);
 		g.ChatRoomCharacterUpdate.mockClear();
 		seconds(1);
 		expect(g.ChatRoomCharacterUpdate).toHaveBeenCalledTimes(1);
+		handChoke(1);
+		seconds(1);
+		expect(g.ChatRoomCharacterUpdate).toHaveBeenCalledTimes(1);
+		seconds(4);
+		expect(g.ChatRoomCharacterUpdate).toHaveBeenCalledTimes(2);
 	});
 
 	describe("erratic behaviour", () => {

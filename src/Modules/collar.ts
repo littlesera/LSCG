@@ -27,11 +27,13 @@ enum PassoutReason {
 /** The longest gap one update counts, so a sleeping tab doesn't empty or refill breath in one jump. */
 const BREATH_MAX_STEP_MS = 60000;
 const BREATH_TICK_MS = 1000;
-const ERRATIC_EYES_MS = 4000;
+const ERRATIC_EYES_MS = 8000;
 const ERRATIC_EMOTE_MS = 20000;
 /** How strong the sway gets with no air at all. */
-/** How long after a face change before pushing it to the room, so several changes go out as one. */
-const FACE_SYNC_MS = 500;
+/** Just long enough after a face change for the rest of it to be made, so the whole face goes to the room as one. */
+const FACE_SYNC_MS = 50;
+/** The least time between those pushes: each one is the whole appearance, so they mustn't add up. */
+const FACE_SYNC_GAP_MS = 5000;
 const ERRATIC_EYES: ExpressionName[] = ["Dazed", "Surprised", "Scared", "Lewd", "Sad"];
 const ERRATIC_EMOTES = [
     "%NAME%'s eyes dart around, unable to settle on anything.",
@@ -678,25 +680,25 @@ export class CollarModule extends BaseModule {
     private erraticEyesAt = 0;
     private erraticEmoteAt = 0;
     private faceSync = 0;
+    private faceSharedAt = 0;
 
-    /** BC sends each expression change to the room itself, but others weren't seeing ours, so push the whole look too. */
+    /** Expression changes go to the room a part at a time, and others weren't always seeing ours, so push the whole look too. */
     private setFace(group: Parameters<typeof CharacterSetFacialExpression>[1], expression: ExpressionName | null, seconds?: number): void {
         if (seconds === undefined)
             CharacterSetFacialExpression(Player, group, expression);
-        else {
+        else
             CharacterSetFacialExpression(Player, group, expression, seconds);
-            // Again once BC has taken a timed one back off
-            setTimeout(() => this.shareFace(), (seconds + 1) * 1000);
-        }
         this.shareFace();
     }
 
+    /** One push soon after a change; changes close behind it wait their turn and go together. */
     private shareFace(): void {
         this.faceSync ||= window.setTimeout(() => {
             this.faceSync = 0;
+            this.faceSharedAt = Date.now();
             if (ServerPlayerIsInChatRoom())
                 ChatRoomCharacterUpdate(Player);
-        }, FACE_SYNC_MS);
+        }, Math.max(FACE_SYNC_MS, this.faceSharedAt + FACE_SYNC_GAP_MS - Date.now()));
     }
 
     /** Awake and opted into showing that they're short of air. */
@@ -718,7 +720,8 @@ export class CollarModule extends BaseModule {
             return;
         if (now - this.erraticEyesAt >= ERRATIC_EYES_MS) {
             this.erraticEyesAt = now;
-            this.setFace("Eyes", ERRATIC_EYES[getRandomInt(ERRATIC_EYES.length)], ERRATIC_EYES_MS / 1000);
+            // Not setFace: these keep changing, so they aren't worth a full push each
+            CharacterSetFacialExpression(Player, "Eyes", ERRATIC_EYES[getRandomInt(ERRATIC_EYES.length)], ERRATIC_EYES_MS / 1000);
         }
         if (now - this.erraticEmoteAt >= ERRATIC_EMOTE_MS) {
             this.erraticEmoteAt = now;
@@ -795,7 +798,11 @@ export class CollarModule extends BaseModule {
         if (!this.blushShown)
             this.blushBefore = WardrobeGetExpression(Player)?.Blush ?? null;
         this.blushShown = wanted;
-        this.setFace("Blush", deeperBlush(wanted, this.blushBefore));
+        // Steps on the way back down aren't worth a full push each: only the face they end on is
+        if (wanted && this.flow.target > this.breath)
+            CharacterSetFacialExpression(Player, "Blush", deeperBlush(wanted, this.blushBefore));
+        else
+            this.setFace("Blush", deeperBlush(wanted, this.blushBefore));
     }
 
     private get blockingReason(): PassoutReason {
