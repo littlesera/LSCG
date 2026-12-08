@@ -1,0 +1,29 @@
+import type { BaseSettingsModel } from "./base";
+
+/** Who may send a photo of you outside the game (to an AI or an artist). */
+export type PhotoAllowance = "Nobody" | "Lovers" | "Whitelist" | "Public";
+
+export type PhotoBackend = "manual" | "openai" | "gemini" | "openrouter" | "pixai" | "novelai" | "custom" | "comfyui";
+
+export interface PhotoArtPublicSettingsModel extends BaseSettingsModel {
+    /** Not sent by older versions: treat that as "Nobody". */
+    allowance?: PhotoAllowance;
+}
+
+/** API keys, endpoints and workflows are not here: they stay in this browser (see PhotoArt/localConfig). */
+export interface PhotoArtSettingsModel extends PhotoArtPublicSettingsModel {
+    backend: PhotoBackend;
+    promptTemplate: string;
+    confirm: boolean;
+    /** Manual hand-off's prompt options, used while no prompt of your own is written. */
+    handOffStyle: string;
+    keepDesign: boolean;
+    keepBackground: boolean;
+    creative: boolean;
+    /** Whether what's in the photo is added to a prompt the player wrote. */
+    addDetails: boolean;
+    /** Whether crafted item names and descriptions go in the prompt. */
+    craftText: boolean;
+    /** Whether a ChatGPT hand-off link carries the prompt. */
+    fillChat: boolean;
+}

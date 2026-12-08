@@ -374,7 +374,11 @@ export function downloadText(text: string, filename?: string | undefined): strin
 		filename = `Export-${Player.MemberNumber}-${Date.now()}.lscg`;
 	}
 
-	const blob = new Blob([text], { type: "text/plain" });
+	downloadBlob(new Blob([text], { type: "text/plain" }), filename);
+	return filename;
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
 	const url = window.URL.createObjectURL(blob);
 	const link = document.createElement("a");
 	link.href = url;
@@ -385,7 +389,6 @@ export function downloadText(text: string, filename?: string | undefined): strin
 	document.body.removeChild(link);
 
 	window.URL.revokeObjectURL(url);
-	return filename;
 }
 
 export function parseFromBase64<T>(data: string): T | undefined {

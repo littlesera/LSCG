@@ -8,6 +8,7 @@ import { MagicPublicSettingsModel, MagicSettingsModel } from "./magic";
 import { CursedItemSettingsModel } from "./cursed-item";
 import { SpeechAnalysisPublicSettingsModel, SpeechAnalysisSettingsModel, defaultSpeechPublicSettings } from "./speech-analysis";
 import type { ExtensionStorageEntry } from "api/storage";
+import type { PhotoArtPublicSettingsModel, PhotoArtSettingsModel } from "./photoArt";
 
 export interface SettingsModel {
     Version: string;
@@ -30,6 +31,7 @@ export interface SettingsModel {
     SplatterModule: SplatterSettingsModel;
     MapModule: MapSettingsModel;
     SpeechAnalysisModule: SpeechAnalysisSettingsModel;
+    PhotoArtModule: PhotoArtSettingsModel;
     /** Data extensions saved, by extension id (see api/storage). Part of exports; only the public part is shared. */
     Extensions?: Record<string, ExtensionStorageEntry>;
 }
@@ -53,6 +55,7 @@ export interface IPublicSettingsModel extends BaseSettingsModel {
     ChaoticItemModule: BaseSettingsModel;
     SplatterModule: SplatterSettingsModel;
     SpeechAnalysisModule: SpeechAnalysisPublicSettingsModel;
+    PhotoArtModule: PhotoArtPublicSettingsModel;
 }
 
 export class PublicSettingsModel implements IPublicSettingsModel {
@@ -195,6 +198,8 @@ export class PublicSettingsModel implements IPublicSettingsModel {
     };
     ChaoticItemModule: BaseSettingsModel = <BaseSettingsModel>{enabled: false};
     SpeechAnalysisModule: SpeechAnalysisPublicSettingsModel = defaultSpeechPublicSettings();
+    // Only these keys are shared with the room; backend, prompt and the rest stay private.
+    PhotoArtModule: PhotoArtPublicSettingsModel = <PhotoArtPublicSettingsModel>{enabled: false, allowance: "Nobody"};
     SplatterModule: SplatterSettingsModel = <SplatterSettingsModel>{
         enabled: false,
         giver: false,

@@ -37,3 +37,7 @@ declare module "node:url" {
 declare module "node:child_process" {
 	export function execFileSync(command: string, args: string[], options?: { encoding?: string }): string;
 }
+
+declare module "node:zlib" {
+	export function deflateRawSync(data: Uint8Array): Uint8Array;
+}

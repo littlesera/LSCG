@@ -1,0 +1,298 @@
+// The photo flyout: what Take Photo shows, in a corner of the game instead of a new tab. With photo art on it also
+// holds that photo's send button or hand-off. Photos live in memory, so a reload drops them.
+//
+// Hand-off: you attach, submit and save in ChatGPT (or send to an artist) yourself. Nothing here touches the other
+// site beyond opening a tab, whose link can carry the prompt.
+import { h } from "tsx-dom";
+import { downloadBlob } from "utils";
+import type { PromptValues } from "./describe";
+
+export interface HandOffPromptOptions {
+    style: string;
+    keepDesign: boolean;
+    keepBackground: boolean;
+    creative: boolean;
+}
+
+export const DEFAULT_HANDOFF_STYLE = "semi-realistic painterly";
+
+/** Without this, models copy the game render's stance and draw a posed figurine. */
+export const NATURAL_POSE = "The reference is a flat game render: its stiff, front-on stance is a placeholder, not the pose to draw. "
+    + "Give the character a natural, lived-in pose that suits their build, outfit and demeanour: balanced and grounded, doing "
+    + "something with intent, with life in the face and gaze. Not a mannequin or figurine, and not a coy fashion-model pose. "
+    + "Where the outfit or position holds part of the body in place (such as kneeling, or arms behind the back), keep that, "
+    + "drawn as a living person holding it.";
+
+export function handOffPrompt(options: HandOffPromptOptions, values: PromptValues): string {
+    return [
+        `Redraw the supplied reference image as one finished, high-quality ${options.style.trim() || DEFAULT_HANDOFF_STYLE} illustration.`,
+        options.keepDesign
+            ? "Use the supplied image as the authoritative reference for the character's identity and design. Preserve the distinctive "
+                + "facial features, hairstyle, hair colour, skin tone, body proportions, clothing design, colour palette, accessories "
+                + "and other identifying details. Do not redesign, simplify, replace or omit distinctive elements."
+            : "Use the supplied image as a guide to the character; you may reinterpret the design.",
+        values.body,
+        options.keepBackground
+            ? "Keep the recognisable setting and atmosphere of the source, with more environmental detail and depth."
+            : "The background is not part of the subject: choose a setting that suits the character.",
+        "Keep the same number of characters. Do not introduce unrelated characters, props or story elements.",
+        options.creative
+            ? `${NATURAL_POSE} Use a more deliberate composition and camera angle, richer materials, refined textures and dimensional `
+                + "lighting, while the character stays clearly recognisable."
+            : "Keep the source pose and camera framing. Improve only materials, textures and lighting.",
+        "Depict the character as an adult, with natural, believable proportions and expression. Keep the depiction non-explicit.",
+        "Leave out captions, speech bubbles, interface elements, borders, logos and watermarks, and add no text.",
+        "Produce exactly one standalone image: no collage, contact sheet, multi-panel layout or grid.",
+        `For reference, the character: ${values.description}. Position: ${values.pose}. Setting: ${values.background}.`,
+        `The character's pronouns are ${values.pronouns}. Let the expression and body language show their demeanour: ${values.attitude}.`,
+    ].filter(line => !!line).join("\n\n");
+}
+
+export interface HandOff {
+    prompt: string;
+    /** Where the open button goes; no button unless it's https. */
+    link: string;
+    /** Whether a ChatGPT link carries the prompt, to fill in its message box. */
+    fill: boolean;
+    warning?: string;
+    /** Why this photo may no longer be handed over, asked each time it's shown or used. */
+    blocked: () => string | null;
+}
+
+export function isChatGpt(link: string): boolean {
+    return /^https:\/\/chatgpt\.com(\/|\?|#|$)/i.test(link);
+}
+
+/** ChatGPT reads ?prompt= into its message box. It isn't a documented feature, and a link can't carry the picture. */
+export function handOffUrl({ link, prompt, fill }: HandOff): string {
+    if (!fill || !isChatGpt(link)) return link;
+    const url = new URL(link);
+    url.searchParams.set("prompt", prompt);
+    return url.href.length > 8000 ? link : url.href; // longer addresses get rejected
+}
+
+export interface PanelAction {
+    label: string;
+    run: () => void;
+}
+
+export interface PhotoEntry {
+    readonly photo: Blob;
+    readonly url: string;
+    readonly title: string;
+    note: string;
+    actions: PanelAction[];
+    handOff?: HandOff;
+}
+
+/** The oldest photos are dropped past this many. */
+const MAX_PHOTOS = 10;
+
+/** A square button showing one of the game's icons. Any text is kept for screen readers, but not drawn. */
+function iconButton(icon: "Close" | "Minimize" | "Prev" | "Next", label: string, onClick: () => void, text = ""): HTMLButtonElement {
+    return <button type="button" class={`lscg-photo-button lscg-photo-icon lscg-photo-icon-${icon.toLowerCase()}`}
+        aria-label={label} title={label} onClick={onClick}>{text}</button> as HTMLButtonElement;
+}
+
+export function viewImage(url: string, title = "Photo"): void {
+    const dialog = <dialog class="lscg-photo-viewer" aria-label="Photo" /> as HTMLDialogElement;
+    dialog.append(
+        <div class="lscg-photo-header"><b>{title}</b>{iconButton("Close", "Close", () => dialog.close(), "\u2715")}</div> as HTMLElement,
+        <img src={url} alt="Photo" /> as HTMLElement,
+    );
+    // A click on the dimmed game behind it closes too.
+    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener("close", () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
+}
+
+class PhotoPanel {
+    private _entries: PhotoEntry[] = [];
+    private _index = 0;
+    private _minimized = false;
+    private _root: HTMLElement | null = null;
+
+    get current(): PhotoEntry | undefined {
+        return this._entries[this._index];
+    }
+
+    get count(): number {
+        return this._entries.length;
+    }
+
+    add(photo: Blob, title: string): PhotoEntry {
+        const entry: PhotoEntry = { photo, url: URL.createObjectURL(photo), title, note: "", actions: [] };
+        this._entries.push(entry);
+        while (this._entries.length > MAX_PHOTOS) URL.revokeObjectURL(this._entries.shift()!.url);
+        this._index = this._entries.length - 1;
+        this._minimized = false;
+        this.render();
+        this.slideUp();
+        return entry;
+    }
+
+    update(entry: PhotoEntry, changes: Partial<Pick<PhotoEntry, "note" | "actions" | "handOff">>): void {
+        Object.assign(entry, changes);
+        if (this._root) this.render(); // not reopened if you've closed it
+    }
+
+    /** Shrinks the flyout to a tab that opens it again. */
+    private minimize(): void {
+        this._minimized = true;
+        this.render();
+    }
+
+    /** Hides it altogether. The photos are kept, and come back with the next one taken. */
+    private dismiss(): void {
+        window.removeEventListener("keydown", this.onKey, true);
+        this._root?.remove();
+        this._root = null;
+    }
+
+    /** Puts it away and forgets the photos. */
+    close(): void {
+        this.dismiss();
+        this._entries.forEach(entry => URL.revokeObjectURL(entry.url));
+        this._entries = [];
+        this._index = 0;
+    }
+
+    /** Esc closes what's on top: the full-size view, then an open menu, then the flyout, down to its tab. The game
+     *  doesn't also get it. */
+    private readonly onKey = (event: KeyboardEvent): void => {
+        if (event.key !== "Escape" || event.repeat || this._minimized || !this._root?.isConnected) return;
+        const viewer = document.querySelector<HTMLDialogElement>(".lscg-photo-viewer");
+        const menu = this._root.querySelector<HTMLDetailsElement>("details[open]");
+        // Another dialog over the game has the first claim on it.
+        if (!viewer && document.querySelector("dialog[open]")) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (viewer) viewer.close();
+        else if (menu) menu.open = false;
+        else this.minimize();
+    };
+
+    /** Drops the hand-off if the photo may no longer leave the game. */
+    private allowed(entry: PhotoEntry): boolean {
+        const reason = entry.handOff?.blocked();
+        if (!reason) return true;
+        entry.handOff = undefined;
+        entry.note = reason;
+        return false;
+    }
+
+    private say(entry: PhotoEntry, note: string): void {
+        this.update(entry, { note });
+    }
+
+    /** Resolves to whether it worked. Called straight from a click, as the browser requires. */
+    private copy(write: () => Promise<void>): Promise<boolean> {
+        return new Promise<void>(resolve => resolve(write())).then(() => true, () => false);
+    }
+
+    private copyPhoto(entry: PhotoEntry): Promise<boolean> {
+        return this.copy(() => navigator.clipboard.write([new ClipboardItem({ [entry.photo.type]: entry.photo })]));
+    }
+
+    private async open(entry: PhotoEntry, handOff: HandOff): Promise<void> {
+        if (!this.allowed(entry)) return this.render();
+        // Copied before the tab opens: the browser only lets the focused page write the clipboard.
+        const copied = await this.copyPhoto(entry);
+        const target = handOffUrl(handOff);
+        // Not "noopener": then a blocked popup looks the same as an opened one.
+        const tab = window.open(target, "_blank");
+        if (!tab) return this.say(entry, "The browser blocked the new tab. Allow popups for the game, then try again.");
+        tab.opener = null;
+        this.say(entry, [
+            copied ? "Photo copied: press Ctrl+V there to attach it." : "The browser wouldn't copy the photo: save it and attach it.",
+            target === handOff.link ? "Then paste the prompt." : "The prompt should already be filled in.",
+        ].join(" "));
+    }
+
+    /** Comes up from below like a print out of an instant camera. */
+    private slideUp(): void {
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+        this._root?.animate?.([{ transform: "translateY(calc(100% + 8px))" }, { transform: "none" }],
+            { duration: 900, easing: "ease-out" });
+    }
+
+    private render(): void {
+        if (!this._root?.isConnected) {
+            this._root = <div role="dialog" aria-label="Photos" class="lscg-photo-panel" /> as HTMLElement;
+            document.body.append(this._root);
+            window.addEventListener("keydown", this.onKey, true); // ahead of the game's own keys
+        }
+        this._root.classList.toggle("lscg-photo-minimized", this._minimized);
+        this._root.replaceChildren(...this.content());
+    }
+
+    private content(): HTMLElement[] {
+        const button = (label: string, onClick: () => void) =>
+            <button type="button" class="lscg-photo-button" onClick={onClick}>{label}</button> as HTMLButtonElement;
+        const row = (...children: HTMLElement[]) => <div class="lscg-photo-row">{children}</div> as HTMLElement;
+        if (this._minimized)
+            return [
+                button(`Show photos (${this.count})`, () => { this._minimized = false; this.render(); }),
+                iconButton("Close", "Close", () => this.dismiss(), "\u2715"),
+            ];
+
+        const entry = this.current!;
+        this.allowed(entry);
+        const parts: HTMLElement[] = [
+            <div class="lscg-photo-header">
+                <b>{entry.title}</b>
+                {iconButton("Minimize", "Minimize", () => this.minimize(), "\u2013")}
+                {iconButton("Close", "Close until the next photo", () => this.dismiss(), "\u2715")}
+            </div> as HTMLElement,
+            <img class="lscg-photo-picture" src={entry.url} alt={entry.title} title="View full size"
+                onClick={() => viewImage(entry.url, entry.title)} /> as HTMLElement,
+        ];
+        if (this.count > 1) {
+            const step = (by: number) => () => { this._index = (this._index + by + this.count) % this.count; this.render(); };
+            parts.push(<div class="lscg-photo-pager">
+                {iconButton("Prev", "Previous photo", step(-1), "‹")}
+                <span>{`${this._index + 1} of ${this.count}`}</span>
+                {iconButton("Next", "Next photo", step(1), "›")}
+            </div> as HTMLElement);
+        }
+        parts.push(row(
+            button("Save", () => {
+                downloadBlob(entry.photo, `lscg-photo-${Date.now()}.${entry.photo.type.split("/")[1] || "png"}`);
+                this.say(entry, "Download started.");
+            }),
+            button("Copy", () => {
+                void this.copyPhoto(entry).then(ok => this.say(entry, ok ? "Photo copied." : "The browser wouldn't copy the photo."));
+            }),
+        ));
+        parts.push(<div class="lscg-photo-note" role="status">{entry.note}</div> as HTMLElement,
+            ...entry.actions.map(action => button(action.label, action.run)));
+        if (entry.handOff) parts.push(...this.handOffContent(entry, entry.handOff, button));
+        return parts;
+    }
+
+    private handOffContent(entry: PhotoEntry, handOff: HandOff, button: (label: string, onClick: () => void) => HTMLButtonElement): HTMLElement[] {
+        const parts: HTMLElement[] = [<hr /> as HTMLElement];
+        if (handOff.warning) parts.push(<div class="lscg-photo-warning">{handOff.warning}</div> as HTMLElement);
+        if (/^https:\/\//i.test(handOff.link))
+            parts.push(button(`Copy photo and open ${isChatGpt(handOff.link) ? "ChatGPT" : "link"}`, () => { void this.open(entry, handOff); }));
+        const picker = <input type="file" accept="image/*" aria-label="Add my saved result" onChange={() => {
+            const file = picker.files?.[0];
+            if (file) this.add(file, "Your saved result");
+        }} /> as HTMLInputElement;
+        // What's only needed now and then.
+        parts.push(<details class="lscg-photo-menu">
+            <summary class="lscg-photo-button">More</summary>
+            {button("Copy prompt", () => {
+                if (!this.allowed(entry)) return this.render();
+                void this.copy(() => navigator.clipboard.writeText(handOff.prompt))
+                    .then(ok => this.say(entry, ok ? "Prompt copied." : "The browser wouldn't copy the prompt. Save it as text instead."));
+            })}
+            {button("Save prompt as text", () => downloadBlob(new Blob([handOff.prompt], { type: "text/plain" }), `lscg-brief-${Date.now()}.txt`))}
+            <label class="lscg-photo-button">Add a saved result{picker}</label>
+        </details> as HTMLElement);
+        return parts;
+    }
+}
+
+export const photoPanel = new PhotoPanel();

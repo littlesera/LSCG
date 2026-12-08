@@ -6,6 +6,7 @@ import { ActivityBundle, ActivityModule, ActivityTarget } from "./activities";
 import { CollarModule } from "./collar";
 import { InjectorModule } from "./injector";
 import { CommandListener } from "./core";
+import type { PhotoArtModule } from "./photo-art";
 import { ICONS } from "../utils";
 
 export const ScreenItems: string[] = [
@@ -1493,6 +1494,16 @@ export class ItemUseModule extends BaseModule {
 			return;
 		}
 
+		const PhotoImg = this.RenderPhoto(C);
+
+		sendLSCGCommand(C, "photo");
+		// Shows the photo in a flyout, with the photo art options if those are on.
+		getModule<PhotoArtModule>("PhotoArtModule")?.OnPhoto(C, PhotoImg, this.RenderPhoto(C, false));
+	}
+
+	/** `C` in front of the room's blurred background, or alone on white, as a PNG data URL. Draws over MainCanvas, which
+	 *  BC redraws next frame. */
+	RenderPhoto(C: Character, backdrop = true): string {
 		CommonPhotoMode = true;
 
 		const temp = C.FocusGroup;
@@ -1512,7 +1523,7 @@ export class ItemUseModule extends BaseModule {
 		}
 
 		DrawRect(0, 0, 1000, 1000, "White");
-		DrawRoomBackground(backgroundURL, bgRect, {
+		if (backdrop) DrawRoomBackground(backgroundURL, bgRect, {
 			blur: 4,
 			darken: .8,
 			inverted: false,
@@ -1528,21 +1539,11 @@ export class ItemUseModule extends BaseModule {
 		PhotoCanvas?.getContext("2d")?.putImageData(ImgData, 0, 0);
 		const PhotoImg = PhotoCanvas.toDataURL("image/png");
 
-		// Open the image in a new window
-		const newWindow = window.open("about:blank", "_blank");
-		if (newWindow) {
-			newWindow.document.write("<img src='" + PhotoImg + "' alt='from canvas'/>");
-			newWindow.document.title = CharacterNickname(C);
-			newWindow.document.close();
-		} else {
-			console.warn("Popups blocked: Cannot open photo in new tab.");
-		}
-
 		CommonPhotoMode = false;
 		C.FocusGroup = temp;
 		ChatRoomHideIconState = tempIcons;
 
-		sendLSCGCommand(C, "photo");
+		return PhotoImg;
 	}
 
     unload(): void {

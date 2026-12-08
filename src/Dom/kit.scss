@@ -179,7 +179,7 @@
 		display: flex;
 		align-items: center;
 
-		input[type="text"], input[type="number"], select, textarea {
+		input[type="text"], input[type="password"], input[type="number"], select, textarea {
 			width: 100%;
 			min-height: min(6dvh, 3dvw);
 		}
