@@ -107,7 +107,8 @@ export const CAMERA_ANGLES: Record<string, string> = {
     "front": "straight-on",
 };
 /** A selfie is held its own way, whatever angle is chosen. */
-export const SELFIE_ANGLE = { tags: "selfie, outstretched arm, from above", avoid: "" };
+export const SELFIE_ANGLE = { tags: "selfie, outstretched arm, from above", avoid: "holding phone, phone, smartphone" };
+export const MIRROR_ANGLE = { tags: "mirror selfie, holding phone, mirror, reflection", avoid: "" };
 /** What "varied" picks from. Not from behind, which hides most of an outfit. */
 const VARIED_ANGLES = ["three-quarter", "side", "above", "below"];
 

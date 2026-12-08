@@ -66,9 +66,19 @@ function underClothes(C: Character, item: Item): boolean {
 /** The Secret Suitcase of BC's bounty game, locked or opened: a game token BC draws nothing for, so never mentioned. */
 const ignoredItem = (item: Item) => /^BountySuitcase/.test(item.Asset.Name);
 
-/** What you hold to take a picture of yourself is the camera, so it's left out of that picture and its words. */
-export const heldCamera = (C: Character, item: Item) =>
+const ownCamera = (C: Character, item: Item) =>
     !!C.IsPlayer?.() && item.Asset.Group.Name === "ItemHandheld" && /^(Camera1|Phone\d|PortalTablet|Smartphone)$/.test(item.Asset.Name);
+
+let mirrorShot = false;
+
+/** Settles how the next picture of yourself is taken, before it's drawn, so the picture and the words agree: at arm's
+ *  length, or sometimes in a mirror where there'd be one. */
+export function frameSelfie(): void {
+    mirrorShot = MIRROR_ROOM.test(ChatRoomData?.Background ?? "") && Math.random() < 0.5;
+}
+
+/** At arm's length your phone is what's taking the picture, so it can't be in it. A mirror shows it. */
+export const heldCamera = (C: Character, item: Item) => ownCamera(C, item) && !mirrorShot;
 
 /** Whether the item shows in the picture: not hidden by BC's rules or by you, nor under clothing. */
 const shows = (C: Character, item: Item) =>
@@ -301,27 +311,28 @@ function build(C: Character): { words: string; tags: string; avoid: string; noun
     return { noun, words: "", tags: noun ? "mature female" : "", avoid: "" };
 }
 
-/** BC backgrounds where there'd be a mirror to take a selfie in. Custom ones can't be judged, so get none. */
+/** BC backgrounds where there'd be a mirror to take a selfie in, judged by name. A room with a custom picture is judged
+ *  by the BC background under it, which is also what the photo shows. */
 const MIRROR_ROOM = /^(?!asylum).*(bathroom|bedroom|boudoir|dressing|boutique|lingerie|salon|lockerroom|shower|gymnasium|ballet)/i;
 
-export const mirrorRoom = () => MIRROR_ROOM.test(ChatRoomData?.Background ?? "");
-
-export const NO_PHONE = "Never draw a phone or camera in the hand of whoever is taking it, not even in a mirror.";
+export const ARMS_LENGTH = "The view is from the phone itself: it is taking the picture, so it can't be seen. No mirror, and no "
+    + "phone or camera in any hand of whoever is taking it.";
+export const IN_A_MIRROR = "Show it as a reflection, with the phone in the taker's hand and part of the mirror's frame or edge in view, "
+    + "so it clearly reads as one.";
 
 /** A photo of yourself is a selfie, if your arms were free to take one. */
 function selfie(C: Character, items: Item[]): string {
     const tied = items.some(item => ["ItemArms", "ItemHands"].includes(slotOf(item)) && item.Asset.IsRestraint)
         || posesOf(C).some(pose => ["BackBoxTie", "BackCuffs", "BackElbowTouch", "Yoked", "OverTheHead", "Hogtied", "AllFours"].includes(pose));
     if (!C.IsPlayer?.() || tied) return "";
-    const armsLength = "held at arm's length, from the phone's own point of view";
-    return "This is a selfie, taken by the character: frame it as one, "
-        + (mirrorRoom()
-            ? `either ${armsLength}, or in a mirror where more of the outfit shows (then keep part of the mirror's frame or edge in view, so it clearly reads as a reflection), `
-            : `${armsLength}, with no mirror, `)
-        + `with the character looking into the lens. ${NO_PHONE}`;
+    return mirrorShot
+        ? `This is a mirror selfie, taken by the character. ${IN_A_MIRROR} The character looks at the phone or into the mirror.`
+        : `This is a selfie, taken by the character at arm's length. ${ARMS_LENGTH} The character looks into the lens.`;
 }
 
 export interface PromptValues {
+    /** Whether a picture of yourself is in a mirror, rather than at arm's length. */
+    mirror?: boolean;
     /** An instruction to frame it as a selfie, if it was one. */
     selfie: string;
     description: string;
@@ -362,6 +373,7 @@ export function promptValues(C: Character, includeCraft = false): PromptValues {
     const placed = state.placed.length > 1 ? `${state.placed.slice(0, -1).join(", ")} and ${state.placed.at(-1)}` : state.placed[0];
     const selfieText = selfie(C, items);
     return {
+        mirror: mirrorShot,
         selfie: selfieText,
         mood: moodTags(getDominance(C), !!state.pet, state.gagged),
         held: state.held ? state.tags.join(", ") : "",
@@ -395,10 +407,10 @@ export function promptValues(C: Character, includeCraft = false): PromptValues {
         attitude: state.pet ? "playful, pet-like body language, looking up at the viewer" : state.gagged ? demeanour.replace(", knowing smile", "") : demeanour,
         pronouns: pronounsOf(C).words,
         body: [build(C).words, state.pet?.words].filter(v => !!v).join("\n\n"),
-        avoid: [build(C).avoid, ...state.avoid, selfieText ? "holding phone, phone, smartphone, camera" : ""].filter(v => !!v).join(", "),
+        avoid: [build(C).avoid, ...state.avoid, selfieText && !mirrorShot ? "holding phone, phone, smartphone, camera" : ""].filter(v => !!v).join(", "),
     };
 }
 
 export function fillPrompt(template: string, values: PromptValues): string {
-    return template.replace(/\{\{(description|tags|pose|background|attitude|pronouns|body|scene|selfie)\}\}/g, (_, name: keyof PromptValues) => values[name]);
+    return template.replace(/\{\{(description|tags|pose|background|attitude|pronouns|body|scene|selfie)\}\}/g, (_, name: Exclude<keyof PromptValues, "mirror">) => values[name]);
 }

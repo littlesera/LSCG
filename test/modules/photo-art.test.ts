@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreModule } from "Modules/core";
 import { canSendPhotoOf, PhotoArtModule, PhotoJob } from "Modules/photo-art";
-import { colorName, contentCheck, ContentLevel, fillPrompt, promptValues } from "PhotoArt/describe";
+import { colorName, contentCheck, ContentLevel, fillPrompt, frameSelfie, promptValues } from "PhotoArt/describe";
 import { distanceTo, duoCaptions } from "PhotoArt/duo";
 import { backendConfig, contentLimit, setBackendValue } from "PhotoArt/localConfig";
 import { handOffPrompt, handOffUrl, photoPanel } from "PhotoArt/panel";
@@ -67,9 +67,25 @@ describe("content level", () => {
 		const phone = (C: FixtureCharacter) => promptValues(put(C, "ItemHandheld", "Phone1") as unknown as Character);
 		const mine = phone(dressed(Object.assign(makeCharacter(), { IsPlayer: () => true })));
 		expect(mine.description + mine.tags).not.toMatch(/phone/i);
-		expect(mine.selfie).toContain("Never draw a phone or camera in the hand");
+		expect(mine.selfie).toContain("it can't be seen");
 		expect(mine.avoid).toContain("holding phone");
 		expect(phone(dressed(makeCharacter())).description).toMatch(/Phone1/);
+
+		// A mirror shows it. Where there is one, the shot is settled either way before the picture is drawn.
+		vi.stubGlobal("ChatRoomData", { Background: "DressingRoom1" });
+		const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+		frameSelfie();
+		expect(phone(dressed(Object.assign(makeCharacter(), { IsPlayer: () => true }))).description).not.toMatch(/phone/i);
+		random.mockReturnValue(0.1);
+		frameSelfie();
+		random.mockRestore();
+		const mirrored = phone(dressed(Object.assign(makeCharacter(), { IsPlayer: () => true })));
+		expect(mirrored.description).toMatch(/Phone1/);
+		expect(mirrored.selfie).toContain("with the phone in the taker's hand");
+		expect(mirrored.tags).toMatch(/phone/i);
+		expect(mirrored.avoid).not.toMatch(/phone/);
+		vi.stubGlobal("ChatRoomData", { Background: "MainHall" });
+		frameSelfie();
 	});
 
 	it("a restraint is restrained", () => {
@@ -808,7 +824,7 @@ describe("selfie with someone", () => {
 		expect(prompt).toContain("Left, taking the selfie:");
 		expect(prompt).toContain("it is not the layout of the shot");
 		expect(prompt).toContain("the character on the right of the reference is well back across the room");
-		expect(prompt).toContain("No mirror.");
+		expect(prompt).toContain("No mirror");
 		expect(prompt).not.toMatch(/Mira|Sera|the character looking into the lens/);
 	});
 

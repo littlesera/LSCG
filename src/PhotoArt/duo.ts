@@ -1,7 +1,7 @@
 // "Selfie with": a picture of two, you taking it and someone else in it. The photo shows both in full, for the model to
 // copy from; how far they stand from you in the room is only said in the prompt. No names are sent: the two are told
 // apart by side.
-import { mirrorRoom, NO_PHONE, PromptValues } from "./describe";
+import { ARMS_LENGTH, IN_A_MIRROR, PromptValues } from "./describe";
 import { DEFAULT_HANDOFF_STYLE, HandOffPromptOptions, NATURAL_POSE } from "./panel";
 
 export type Distance = "close" | "near" | "far";
@@ -37,12 +37,10 @@ export function duoDetails(mine: PromptValues, { values: theirs, distance }: Duo
         `${who}: ${v.description}. Position: ${v.pose}. Pronouns: ${v.pronouns}. Demeanour: ${v.attitude}.`,
         v.body,
     ].filter(line => !!line).join(" ");
-    const mirror = mirrorRoom()
-        ? " It may instead be taken in a mirror, with part of the mirror's frame in view so it clearly reads as a reflection."
-        : " No mirror.";
     return [
-        `This is a selfie of two adults, taken by the character on the left at arm's length, from the phone's own point of view.${mirror} `
-            + NO_PHONE,
+        mine.mirror
+            ? `This is a mirror selfie of two adults, taken by the character on the left. ${IN_A_MIRROR}`
+            : `This is a selfie of two adults, taken by the character on the left at arm's length. ${ARMS_LENGTH}`,
         "The reference image shows the two side by side at one size only so both can be seen in full: it is not the layout of the shot.",
         `In the shot, the character on the right of the reference is ${DISTANCES[distance].words}. Wherever they are, keep all of their `
             + "outfit and features from the reference.",
@@ -71,7 +69,7 @@ export function duoCaptions(mine: PromptValues, { values: theirs, distance }: Du
     const caption = (first: string, v: PromptValues) =>
         [first, v.held ? v.tags.replace(v.held, `1.2::${v.held} ::`) : v.tags, v.mood].filter(part => !!part).join(", ");
     return [
-        { prompt: caption("taking selfie, outstretched arm", mine), avoid: mine.avoid, x: 0.3 },
+        { prompt: caption(mine.mirror ? "taking selfie, holding phone" : "taking selfie, outstretched arm", mine), avoid: mine.avoid, x: 0.3 },
         { prompt: caption(DISTANCES[distance].tags, theirs), avoid: theirs.avoid, x: 0.7 },
     ];
 }

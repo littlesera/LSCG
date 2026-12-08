@@ -1,6 +1,6 @@
 // Photo Art's content check against real BC clothing, since what covers what comes from BC's asset data.
 import { describe, expect, it } from "vitest";
-import { colorName, contentCheck, ContentLevel, promptValues } from "PhotoArt/describe";
+import { colorName, contentCheck, ContentLevel, frameSelfie, promptValues } from "PhotoArt/describe";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const g = globalThis as any;
@@ -158,13 +158,17 @@ describe("photo content level (real BC data)", () => {
 		expect(promptValues(dressed(["Bra", "Bra1"])).selfie).toBe("");
 	});
 
-	it("only offers a mirror selfie where there'd be a mirror", () => {
+	it("only takes a mirror selfie where there'd be a mirror", () => {
+		const random = Math.random;
+		Math.random = () => 0; // the mirror, wherever there is one
 		const selfieIn = (Background: string) => {
 			g.ChatRoomData = { Background };
+			frameSelfie();
 			return promptValues(Object.assign(dressed(["Bra", "Bra1"]), { IsPlayer: () => true })).selfie;
 		};
-		for (const room of ["FancyBathroom1", "Bedroom3", "DressingRoom1", "BoutiqueMain", "LockerRoom"]) expect(selfieIn(room), room).toContain("in a mirror");
-		for (const room of ["Office1", "Beach", "Dungeon", "AsylumBedroom", "MainHall"]) expect(selfieIn(room), room).toContain("with no mirror");
+		for (const room of ["FancyBathroom1", "Bedroom3", "DressingRoom1", "BoutiqueMain", "LockerRoom"]) expect(selfieIn(room), room).toContain("mirror selfie");
+		for (const room of ["Office1", "Beach", "Dungeon", "AsylumBedroom", "MainHall"]) expect(selfieIn(room), room).toContain("No mirror");
+		Math.random = random;
 		g.ChatRoomData = null;
 	});
 

@@ -8,7 +8,7 @@ import { InjectorModule } from "./injector";
 import { CommandListener } from "./core";
 import type { PhotoArtModule } from "./photo-art";
 import { distanceTo } from "PhotoArt/duo";
-import { heldCamera } from "PhotoArt/describe";
+import { frameSelfie, heldCamera } from "PhotoArt/describe";
 import { ICONS } from "../utils";
 
 export const ScreenItems: string[] = [
@@ -1516,6 +1516,7 @@ export class ItemUseModule extends BaseModule {
 	TakeSelfieWith(C: Character | null) {
 		if (!C || C.IsPlayer()) return;
 		const distance = distanceTo(C);
+		frameSelfie();
 		const photo = this.RenderSelfie(C);
 		sendLSCGCommand(C, "photo");
 		getModule<PhotoArtModule>("PhotoArtModule")?.OnSelfieWith(C, photo, distance);
@@ -1526,6 +1527,7 @@ export class ItemUseModule extends BaseModule {
 			return;
 		}
 
+		frameSelfie();
 		const PhotoImg = this.RenderPhoto(C);
 
 		sendLSCGCommand(C, "photo");

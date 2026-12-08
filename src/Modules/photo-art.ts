@@ -4,8 +4,8 @@ import { Subscreen } from "Settings/setting_definitions";
 import { PhotoArtSettingsModel, PhotoBackend } from "Settings/Models/photoArt";
 import { GuiPhotoArt } from "Settings/photoArt";
 import { getCharacter, hasRemotePermission, LSCG_SendLocal } from "../utils";
-import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, PromptValues, promptValues, youthWord } from "PhotoArt/describe";
-import { BACKENDS, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE } from "PhotoArt/providers";
+import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, PromptValues, promptValues, youthWord, frameSelfie } from "PhotoArt/describe";
+import { BACKENDS, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
 import { backendConfig, contentLimit } from "PhotoArt/localConfig";
 import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, NATURAL_POSE, PhotoEntry, photoPanel } from "PhotoArt/panel";
 import type { ItemUseModule } from "./item-use";
@@ -176,8 +176,8 @@ export class PhotoArtModule extends BaseModule {
         // Crafted names and descriptions are only in the long description; the tags cover the rest.
         if (backend === "novelai" && !job.duo && backendConfig(backend).mode === "text" && s.craftText && !template.includes("{{description}}"))
             template += ". In detail: {{description}}";
-        // A selfie isn't a full-length shot.
-        if ((job.values.selfie || job.duo) && BACKENDS[backend].tagged) template = template.replace("full body, ", "");
+        // A selfie at arm's length isn't a full-length shot.
+        if ((job.values.selfie || job.duo) && !job.values.mirror && BACKENDS[backend].tagged) template = template.replace("full body, ", "");
         if (angle && !template.includes("{{angle}}")) template = `{{angle}}, ${template}`;
         template = angle ? template.replaceAll("{{angle}}", angle) : template.replaceAll("{{angle}}, ", "").replaceAll("{{angle}}", "");
         let values = job.values;
@@ -300,7 +300,7 @@ export class PhotoArtModule extends BaseModule {
             const config = backendConfig(backend);
             // A redraw paints over the photo, so it can't change where the camera is.
             const angle = backend === "novelai" && (job.duo || config.mode !== "redraw")
-                ? job.values.selfie || job.duo ? SELFIE_ANGLE : cameraAngle(config.angle) : undefined;
+                ? job.values.selfie || job.duo ? job.values.mirror ? MIRROR_ANGLE : SELFIE_ANGLE : cameraAngle(config.angle) : undefined;
             const image = await info.generate({
                 prompt: this.promptFor(job, backend, angle?.tags),
                 photo: job.photo,
@@ -323,6 +323,7 @@ export class PhotoArtModule extends BaseModule {
     /** The settings screen's test: a selfie to the chosen backend. Costs the same as a real photo. */
     TestSelfie(): Promise<Blob | null> {
         const camera = getModule<ItemUseModule>("ItemUseModule");
+        frameSelfie();
         const job = this.createJob(Player, camera.RenderPhoto(Player), camera.RenderPhoto(Player, false));
         return this.send(job, this.settings.backend);
     }
