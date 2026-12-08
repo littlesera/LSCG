@@ -21,7 +21,7 @@ const CROTCH_SLOTS = ["ClothLower", "Panties", "SuitLower"];
 /** One-piece garments worn in a top slot. BC's data doesn't say they reach the crotch, so they're known by name. */
 const ONE_PIECE = /dress|gown|robe|qipao|leotard|swimsuit|bodysuit|catsuit|nightgown/i;
 const INTIMATE_SLOTS = ["ItemVulva", "ItemVulvaPiercings", "ItemButt", "ItemNipples", "ItemNipplesPiercings"];
-/** Age-play and school themes. Photos with any of these are never sent: some backends draw explicit art. "College" is
+/** Age-play and school themes. Photos with any of these are never sent: some backends draw explicit pictures. "College" is
  *  not among them, being the game's own adult setting. */
 const AGE_THEMED_ITEM = /adultbaby|diaper|pacifier|pacigag|babypowder|regressed|^(bib|crib|rattle|potty|stroller|highchair|milkbottle)$/i;
 const AGE_THEMED_ROOM = /nursery|school|classroom/i;
@@ -123,7 +123,7 @@ function levelOf(C: Character): ContentCheck {
 }
 
 const UNDESCRIBED_SLOTS = ["Emoticon", "Blush", "Fluids", "ItemScript"];
-/** Body parts (which can't be removed) that are still worth telling an artist about. */
+/** Body parts (which can't be removed) that are still worth describing. */
 const DESCRIBED_BODY_SLOTS = ["HairFront", "HairBack", "Eyes"];
 
 /** Names that mean something else without their slot: eyeshadow styles are called things like "Wings" and "Tanuki". */

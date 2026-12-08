@@ -1,7 +1,7 @@
-// The photo flyout: what Take Photo shows, in a corner of the game instead of a new tab. With photo art on it also
+// The photo flyout: what Take Photo shows, in a corner of the game instead of a new tab. With external processing on it also
 // holds that photo's send button or hand-off. Photos live in memory, so a reload drops them.
 //
-// Hand-off: you attach, submit and save in ChatGPT (or send to an artist) yourself. Nothing here touches the other
+// Hand-off: you attach, submit and save in ChatGPT (or send it to someone) yourself. Nothing here touches the other
 // site beyond opening a tab, whose link can carry the prompt.
 import { h } from "tsx-dom";
 import { downloadBlob } from "utils";

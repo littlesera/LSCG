@@ -11,7 +11,7 @@ import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, NATURAL_POSE,
 import type { ItemUseModule } from "./item-use";
 import { Distance, DISTANCES, Duo, duoCaptions, duoDetails, duoPrompt } from "PhotoArt/duo";
 
-export const DEFAULT_PHOTO_PROMPT = "Redraw the supplied reference as one finished, high-quality semi-realistic painterly illustration. "
+export const DEFAULT_PHOTO_PROMPT = "Redraw the supplied reference as one finished, high-quality {{style}} illustration. "
     + "The character is a fictional adult.\n"
     + "Treat the reference as authoritative for who the character is and what they wear: keep the same face, hairstyle, hair colour, eye colour, skin tone, distinctive features, "
     + "proportions, clothing, accessories, gear and colours. Do not redesign, replace, omit or add details. "
@@ -47,9 +47,9 @@ function withDetails(template: string, tagged?: boolean): string {
     return `${template}${body}${lines.length ? `\n\nFrom this photo:\n${lines.join("\n")}` : ""}`;
 }
 
-const barredReason = (what: string) => `Photo Art doesn't send photos with age-play or school themes (${what}).`;
+const barredReason = (what: string) => `Photolab doesn't send photos with age-play or school themes (${what}).`;
 
-const TIMEOUT_MS = 3 * 60 * 1000;
+const DEFAULT_TIMEOUT_MINUTES = 3;
 /** After this many refusals in a row, a backend is left alone until reload, to spare the account. */
 const MAX_REFUSALS = 3;
 
@@ -152,7 +152,7 @@ export class PhotoArtModule extends BaseModule {
             const entry = photoPanel.add(photo, `Selfie with ${CharacterNickname(other)}`);
             if (this.Enabled) this.offer(entry, this.createDuoJob(other, photoDataUrl, distance), this.settings.backend);
         } catch (error) {
-            console.warn("LSCG: Photo Art failed", error);
+            console.warn("LSCG: Photolab failed", error);
         }
     }
 
@@ -160,9 +160,12 @@ export class PhotoArtModule extends BaseModule {
      *  a prompt with words for a child is never sent. */
     private promptFor(job: PhotoJob, backend: PhotoBackend, angle = ""): string {
         const s = this.settings;
-        const own = backendConfig(backend).prompt || s.promptTemplate;
-        const word = youthWord(own || s.handOffStyle || "");
-        if (word) throw new PhotoError(`Your prompt says "${word}". Photo Art doesn't send words for children; take it out.`);
+        const written = backendConfig(backend).prompt || s.promptTemplate;
+        const style = s.handOffStyle?.trim() || DEFAULT_HANDOFF_STYLE;
+        const word = youthWord(`${written ?? ""}\n${style}`);
+        if (word) throw new PhotoError(`Your prompt or picture style says "${word}". Photolab doesn't send words for children; take it out.`);
+        const styled = (text: string) => text.replaceAll("{{style}}", style);
+        const own = written && styled(written);
         const options = { style: s.handOffStyle, keepDesign: s.keepDesign, keepBackground: s.keepBackground, creative: s.creative };
         if (job.duo && !BACKENDS[backend].tagged) {
             // Your own prompt is likely written for one, so it gets who's who added.
@@ -172,7 +175,7 @@ export class PhotoArtModule extends BaseModule {
         }
         if (backend === "manual" && !own)
             return handOffPrompt(options, job.values);
-        let template = own && (s.addDetails ?? true) ? withDetails(own, BACKENDS[backend].tagged) : own || DEFAULT_PHOTO_PROMPT;
+        let template = own && (s.addDetails ?? true) ? withDetails(own, BACKENDS[backend].tagged) : own || styled(DEFAULT_PHOTO_PROMPT);
         // Crafted names and descriptions are only in the long description; the tags cover the rest.
         if (backend === "novelai" && !job.duo && backendConfig(backend).mode === "text" && s.craftText && !template.includes("{{description}}"))
             template += ". In detail: {{description}}";
@@ -197,7 +200,7 @@ export class PhotoArtModule extends BaseModule {
     }
 
     /** Called by the Take Photo activity, from inside a ServerSend hook: it must not throw or wait. Every photo is shown
-     *  in the flyout; sending it anywhere is only offered with photo art on. */
+     *  in the flyout; sending it anywhere is only offered with external processing on. */
     OnPhoto(C: Character, photoDataUrl: string, characterDataUrl?: string): void {
         try {
             const photo = dataUrlToBlob(photoDataUrl);
@@ -208,7 +211,7 @@ export class PhotoArtModule extends BaseModule {
             const entry = photoPanel.add(photo, C.IsPlayer() ? "Your photo" : `Photo of ${CharacterNickname(C)}`);
             if (this.Enabled) this.offer(entry, this.createJob(C, photoDataUrl, characterDataUrl), this.settings.backend);
         } catch (error) {
-            console.warn("LSCG: Photo Art failed", error);
+            console.warn("LSCG: Photolab failed", error);
         }
     }
 
@@ -233,7 +236,7 @@ export class PhotoArtModule extends BaseModule {
                 .filter(id => id !== backend && job.level <= contentLimit(id) && BACKENDS[id].configured(backendConfig(id)));
             photoPanel.update(entry, {
                 note: `Not sent to ${info.label}: this photo is "${CONTENT_LEVEL_NAMES[job.level]}"${job.why ? ` (${job.why})` : ""}, `
-                    + `over its limit of "${CONTENT_LEVEL_NAMES[contentLimit(backend)]}". The limit is "Send up to" on Photo Art's Backend tab.`,
+                    + `over its limit of "${CONTENT_LEVEL_NAMES[contentLimit(backend)]}". The limit is "Send up to" on Photolab's Backend tab.`,
                 actions: others.map(id => action(`Use ${BACKENDS[id].label}`, id)),
             });
         } else if (info.generate && (this.settings.confirm || info.alwaysAsk)) {
@@ -261,10 +264,10 @@ export class PhotoArtModule extends BaseModule {
                 if (image) photoPanel.add(image, `Your picture from ${info.label}`);
             }
         } catch (error) {
-            console.warn("LSCG: Photo Art failed", error);
+            console.warn("LSCG: Photolab failed", error);
             const refused = error instanceof PhotoError && error.refused;
             photoPanel.update(entry, {
-                note: `Photo Art: ${error instanceof Error ? error.message : "something went wrong."}`,
+                note: `Photolab: ${error instanceof Error ? error.message : "something went wrong."}`,
                 actions: refused ? [] : [{ label: `Send to ${info.label}`, run: () => { void this.deliver(entry, job, backend); } }],
             });
         }
@@ -294,7 +297,8 @@ export class PhotoArtModule extends BaseModule {
         if (this._running) throw new PhotoError("Still working on the last photo.");
 
         const running = this._running = new AbortController();
-        const timeout = setTimeout(() => running.abort(), TIMEOUT_MS);
+        const wait = Number(backendConfig(backend).timeout);
+        const timeout = setTimeout(() => running.abort(), (wait > 0 && wait <= 60 ? wait : DEFAULT_TIMEOUT_MINUTES) * 60_000);
         try {
             onStart?.();
             const config = backendConfig(backend);

@@ -1,4 +1,4 @@
-// Photo Art: who may be photographed, what may be sent where, what each backend is sent, and where keys are kept.
+// Photolab: who may be photographed, what may be sent where, what each backend is sent, and where keys are kept.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreModule } from "Modules/core";
 import { canSendPhotoOf, PhotoArtModule, PhotoJob } from "Modules/photo-art";
@@ -504,12 +504,12 @@ describe("manual hand-off", () => {
 		await vi.waitFor(() => expect(panel().textContent).toContain("blocked the new tab"));
 	});
 
-	it("warns before an exposed photo goes to ChatGPT, but not to an artist", () => {
+	it("warns before an exposed photo goes to ChatGPT, but not to a commission page", () => {
 		player().Appearance = [];
 		take();
 		expect(panel().textContent).toContain("likely to refuse");
 		photoPanel.close();
-		setBackendValue("manual", "url", "https://artist.example/commissions");
+		setBackendValue("manual", "url", "https://commissions.example/order");
 		take();
 		expect(panel().textContent).not.toContain("likely to refuse");
 		expect(button("Copy photo and open link")).toBeTruthy();
@@ -838,5 +838,37 @@ describe("selfie with someone", () => {
 		expect(theirs.prompt).toContain("close together");
 		expect(theirs.prompt).toContain("shirt");
 		expect(mine.x).toBeLessThan(theirs.x);
+	});
+});
+
+describe("settings every service shares", () => {
+	const promptFor = (backend: string) => (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job(), backend);
+
+	it("asks every written prompt for your picture style", () => {
+		photos.settings.handOffStyle = "watercolour";
+		for (const backend of ["manual", "openai", "comfyui"]) expect(promptFor(backend), backend).toContain("high-quality watercolour illustration");
+		photos.settings.promptTemplate = "My {{style}} workflow";
+		expect(promptFor("openai")).toContain("My watercolour workflow");
+		photos.settings.handOffStyle = "loli";
+		expect(() => promptFor("openai")).toThrow(/picture style/);
+	});
+
+	it("tells ComfyUI and custom endpoints what to keep out, wherever they ask", async () => {
+		const req = { prompt: "p", photo: dataUrlToBlob(PNG), avoid: "wide hips" };
+		fetchMock.mockResolvedValue(json({}));
+		const cfg = { url: "https://example.com/draw", response: "none" as const, body: '{ "no": "{{negative}}" }' };
+		await BACKENDS.custom.generate!(req, cfg, new AbortController().signal);
+		expect((JSON.parse(fetchMock.mock.calls[0][1]!.body as string) as { no: string }).no).toBe("child, loli, shota, young, underage, wide hips");
+	});
+
+	it("sends OpenAI a quality only if one is chosen", async () => {
+		const send = async (quality?: string) => {
+			fetchMock.mockReset();
+			fetchMock.mockResolvedValue(json({ data: [{ b64_json: "aGVsbG8=" }] }));
+			await BACKENDS.openai.generate!({ prompt: "p", photo: dataUrlToBlob(PNG) }, { key: "k", model: "m", quality }, new AbortController().signal);
+			return (fetchMock.mock.calls[0][1]!.body as FormData).get("quality");
+		};
+		expect(await send()).toBeNull();
+		expect(await send("low")).toBe("low");
 	});
 });

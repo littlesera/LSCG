@@ -1,5 +1,5 @@
 // One function per image backend. Each takes the prompt and photo and returns the drawing, or null when the
-// backend only receives (a webhook to an artist). Error messages reach the chat log, so they never contain the key
+// backend only receives (a webhook, say). Error messages reach the chat log, so they never contain the key
 // or the full URL (a webhook's URL is itself a secret).
 import type { PhotoBackend } from "Settings/Models/photoArt";
 import { ContentLevel } from "./describe";
@@ -46,6 +46,10 @@ export interface BackendConfig {
     styleImage?: string;
     /** PixAI's style preset, or "none". */
     style?: string;
+    /** OpenAI's image quality; empty leaves it to OpenAI. */
+    quality?: string;
+    /** Minutes to wait for the picture. */
+    timeout?: string;
 }
 
 export class PhotoError extends Error {
@@ -97,6 +101,9 @@ const REFUSAL = /moderation|content.?policy|safety|prohibited|flagged|nsfw_promp
 /** Always sent to the anime-style models that can draw explicit pictures, whatever the templates say. */
 const NEVER_DRAW = "child, loli, shota, young, underage";
 
+/** Everything to keep out of one picture. */
+const unwanted = (req: PhotoRequest, cfg: BackendConfig) => [NEVER_DRAW, req.avoid, cfg.negative].filter(v => !!v).join(", ");
+
 /** Camera angles for a tag-based model, which otherwise draws everything front on, like the game does. */
 export const CAMERA_ANGLES: Record<string, string> = {
     "three-quarter": "three-quarter view",
@@ -142,7 +149,7 @@ async function request(url: string, init: RequestInit, cfg: BackendConfig): Prom
 const readJson = (res: Response) => res.json() as Promise<any>;
 
 function need(value: string | undefined, what: string): string {
-    if (!value?.trim()) throw new PhotoError(`Set the ${what} in the Photo Art settings first.`);
+    if (!value?.trim()) throw new PhotoError(`Set the ${what} in the Photolab settings first.`);
     return value.trim();
 }
 
@@ -197,6 +204,7 @@ const openai: Generate = async (req, cfg, signal) => {
     form.append("image[]", req.photo, "photo.png");
     form.append("prompt", req.prompt);
     if (cfg.size) form.append("size", cfg.size);
+    if (cfg.quality) form.append("quality", cfg.quality);
     const res = await request("https://api.openai.com/v1/images/edits", {
         method: "POST", headers: { Authorization: `Bearer ${need(cfg.key, "API key")}` }, body: form, signal,
     }, cfg);
@@ -246,7 +254,9 @@ const openrouter: Generate = async (req, cfg, signal) => {
 const custom: Generate = async (req, cfg, signal) => {
     const url = safeUrl(need(cfg.url, "URL"));
     const dataUrl = await blobToDataUrl(req.photo);
-    const values = { prompt: req.prompt, image_data_url: dataUrl, image_base64: dataUrl.split(",")[1], key: cfg.key ?? "" };
+    const values = {
+        prompt: req.prompt, negative: unwanted(req, cfg), image_data_url: dataUrl, image_base64: dataUrl.split(",")[1], key: cfg.key ?? "",
+    };
     const headers = new Headers(fillTemplate(parseObject(cfg.headers || "{}", "headers"), values) as Record<string, string>);
     const template = parseObject(need(cfg.body, "request body"), "request body");
     let body: BodyInit;
@@ -297,7 +307,7 @@ const comfyui: Generate = async (req, cfg, signal) => {
     const upload = await readJson(await request(`${base}/upload/image`, { method: "POST", body: form, signal }, cfg));
     const image = upload.subfolder ? `${upload.subfolder}/${upload.name}` : upload.name;
 
-    const prompt = fillTemplate(workflow, { prompt: req.prompt, image, seed: Math.floor(Math.random() * 2 ** 32) });
+    const prompt = fillTemplate(workflow, { prompt: req.prompt, negative: unwanted(req, cfg), image, seed: Math.floor(Math.random() * 2 ** 32) });
     const queued = await readJson(await request(`${base}/prompt`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }), signal,
     }, cfg));
@@ -335,7 +345,7 @@ const pixai: Generate = async (req, cfg, signal) => {
     const task = await call("/image/create", {
         modelVersionId: need(cfg.model, "model"),
         prompt: req.prompt,
-        negativePrompt: [NEVER_DRAW, req.avoid, cfg.negative].filter(v => !!v).join(", "),
+        negativePrompt: unwanted(req, cfg),
         contextImages: [media.id],
         aspectRatio: cfg.size,
         batchSize: 1,
@@ -370,7 +380,7 @@ const pixai: Generate = async (req, cfg, signal) => {
             return await (await request(safeUrl(url), { signal }, cfg)).blob();
         } catch (error) {
             // Paid for already, so hand over the link rather than lose it.
-            throw new PhotoError(`PixAI drew the picture, but the browser couldn't download it. Copy this link: ${url}`);
+            throw new PhotoError(`PixAI processed the picture, but the browser couldn't download it. Copy this link: ${url}`);
         }
     }
 };
@@ -482,7 +492,7 @@ const novelai: Generate = async (req, cfg, signal) => {
     const key = need(cfg.key, "API token");
     const model = need(cfg.model, "model");
     const prompt = `${NOVELAI_ADULT_TAG}, ${req.prompt}`;
-    const negative = [NEVER_DRAW, req.avoid, cfg.negative].filter(v => !!v).join(", ");
+    const negative = unwanted(req, cfg);
     const strength = Number(cfg.strength);
     const seed = Math.floor(Math.random() * (2 ** 32 - 8)) + 1;
     // A picture of two is always drawn from words: the photo modes are built around one character.
@@ -581,7 +591,7 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
             prompt: "solo, full body, anime coloring, clean lineart, cel shading, vivid colors, {{angle}}, {{tags}}, {{attitude}}, {{background}}, detailed background, "
                 + "high complexity, {{scene}} very aesthetic, masterpiece, no text",
             // NovelAI's "human focus" list for V5, plus what makes characters look like toys.
-            negative: "lowres, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, "
+            negative: "lowres, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, "
                 + "dithering, halftone, screentone, multiple views, logo, too many watermarks, negative space, blank page, mismatched pupils, bad anatomy, "
                 + "bad hands, blurry background, simple background, mannequin, figurine, photorealistic, realistic, 3d",
             mode: "text",

@@ -226,6 +226,15 @@
 		gap: min(2dvh, 1dvw);
 	}
 
+	// A tag at the far end of a checkbox's row, passed as one of its `inline` elements.
+	.lscg-kit-inline-group:has(> .lscg-kit-chip-end) {
+		flex: 1;
+
+		> .lscg-kit-chip-end {
+			margin-left: auto;
+		}
+	}
+
 	// A sub-option: smaller than the row's checkbox, its label in small text.
 	.lscg-kit-row .lscg-kit-inline-check {
 		display: inline-flex;

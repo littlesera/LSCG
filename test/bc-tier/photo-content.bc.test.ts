@@ -1,4 +1,4 @@
-// Photo Art's content check against real BC clothing, since what covers what comes from BC's asset data.
+// Photolab's content check against real BC clothing, since what covers what comes from BC's asset data.
 import { describe, expect, it } from "vitest";
 import { colorName, contentCheck, ContentLevel, frameSelfie, promptValues } from "PhotoArt/describe";
 

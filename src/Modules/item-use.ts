@@ -1477,6 +1477,7 @@ export class ItemUseModule extends BaseModule {
                 <ActivityTarget>{
                     Name: "ItemArms",
 					TargetLabel: "Take Photo",
+					TargetSelfLabel: "Take Selfie",
                     SelfAllowed: true,
                     TargetAction: "SourceCharacter snaps a photo of TargetCharacter.",
                     TargetSelfAction: "SourceCharacter takes a selfie.",
@@ -1531,7 +1532,7 @@ export class ItemUseModule extends BaseModule {
 		const PhotoImg = this.RenderPhoto(C);
 
 		sendLSCGCommand(C, "photo");
-		// Shows the photo in a flyout, with the photo art options if those are on.
+		// Shows the photo in a flyout, with the options to send it out if those are on.
 		getModule<PhotoArtModule>("PhotoArtModule")?.OnPhoto(C, PhotoImg, this.RenderPhoto(C, false));
 	}
 

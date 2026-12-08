@@ -1,6 +1,6 @@
 import type { BaseSettingsModel } from "./base";
 
-/** Who may send a photo of you outside the game (to an AI or an artist). */
+/** Who may send a photo of you outside the game (to an outside service or person). */
 export type PhotoAllowance = "Nobody" | "Lovers" | "Whitelist" | "Public";
 
 export type PhotoBackend = "manual" | "openai" | "gemini" | "openrouter" | "pixai" | "novelai" | "custom" | "comfyui";
