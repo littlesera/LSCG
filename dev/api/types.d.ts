@@ -645,7 +645,7 @@ export interface LSCGHypnoInstructionInfo {
     readonly installedBy: number;
 }
 export type LSCGHypnoAwakenMethod = "word" | "boop" | "snap" | "timeout" | "other";
-export type LSCGPassoutReason = "collar" | "hand" | "plugs" | "chain";
+export type LSCGPassoutReason = "collar" | "hand" | "plugs" | "chain" | "mask";
 /** Observe-only events. Payloads are frozen snapshots; listeners can't change what LSCG does. */
 export interface LSCGEventMap {
     /** LSCG finished initializing with the player's settings. */
