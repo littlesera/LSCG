@@ -409,6 +409,26 @@ export class ActivityModule extends BaseModule {
             CustomImage: "Icons/Activity/Slap.png",
         });
 
+        // Ruffle Hair
+        this.AddActivity({
+            Activity: {
+                Name: "RuffleHair",
+                MaxProgress: 20,
+                MaxProgressSelf: 20,
+                Prerequisite: ["UseHands", "ZoneAccessible"],
+            },
+            Targets: [
+                <ActivityTarget>{
+                    Name: "ItemHead",
+                    SelfAllowed: true,
+                    TargetLabel: "Ruffle Hair",
+                    TargetAction: "SourceCharacter ruffles TargetCharacter's hair.",
+                    TargetSelfAction: "SourceCharacter ruffles PronounPossessive own hair.",
+                },
+            ],
+            CustomImage: "Icons/Activity/Pet.png",
+        });
+
         // Headbutt
         this.AddActivity({
             Activity: {
