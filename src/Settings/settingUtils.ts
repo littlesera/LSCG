@@ -8,6 +8,7 @@ import { GlobalSettingsModel } from "./Models/base";
 import { ICONS } from "utils";
 import { DEFAULT_REMOTE_LEVEL } from "Modules/remoteAccess";
 import { GuiExtensions } from "./extensions";
+import { GuiWhatsNew } from "./whatsNew";
 
 export class GUI extends BaseModule {
 	static instance: GUI | null = null;
@@ -15,6 +16,8 @@ export class GUI extends BaseModule {
 	private _subscreens: GuiSubscreen[];
 	private _mainMenu: MainMenu;
 	private _currentSubscreen: GuiSubscreen | null = null;
+	/** Where the next step back to the main menu goes instead, once. */
+	returnTo: string | null = null;
 
 	get subscreens() : GuiSubscreen[] { return this._subscreens; }
 
@@ -29,6 +32,10 @@ export class GUI extends BaseModule {
 	set currentSubscreen(subscreen: GuiSubscreen | string | null) {
 		if (this._currentSubscreen) {
 			this._currentSubscreen.Unload();
+		}
+		if (subscreen === "MainMenu" && this.returnTo) {
+			subscreen = this.returnTo;
+			this.returnTo = null;
 		}
 		if (typeof subscreen === "string") {
 			const scr = this._subscreens?.find(s => s.name === subscreen);
@@ -106,6 +113,7 @@ export class GUI extends BaseModule {
 
 		// One page for every extension's screens; it hides itself until some extension has one.
 		this._subscreens.push(new GuiExtensions(this));
+		this._subscreens.push(new GuiWhatsNew(this));
 
 		this._mainMenu.subscreens = this._subscreens;
 
@@ -114,6 +122,7 @@ export class GUI extends BaseModule {
 			ButtonText: "LSCG Settings",
 			Image: ICONS.BOUND_GIRL,
 			load: () => {
+				this.returnTo = null;
 				setSubscreen(new MainMenu(this));
 			},
 			run: () => {

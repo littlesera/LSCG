@@ -284,6 +284,82 @@
 }
 
 /* Add a minor background discoloration in order to subtely increase the contrast w.r.t. the other crafting modes */
+// The update notice's button: BC's toast buttons are 1.2em tall at 0.6em text, with the label laid over them.
+.toast[data-category="lscg-update"] .toast-button {
+	display: flex;
+	justify-content: center;
+	height: auto;
+	padding: 0.3em 0.6em;
+	font-size: 0.9em;
+	border: 1px solid currentColor;
+
+	.button-label {
+		position: static;
+		transform: none;
+		width: auto;
+		max-height: none;
+		overflow: visible;
+	}
+}
+
+// The guided tour (src/Tour): an outline around what it points at, with the rest dimmed, and its card.
+.lscg-tour {
+	color: var(--lscg-text-color);
+	font-family: var(--lscg-font-family);
+	font-size: var(--lscg-font-small);
+	text-align: left;
+	z-index: 20;
+
+	.lscg-tour-spot {
+		position: absolute;
+		box-sizing: border-box;
+		border: min(0.5dvh, 0.25dvw) solid #00d5d5;
+		box-shadow: 0 0 0 200dvmax rgb(0 0 0 / 35%);
+		// Only an outline: what is under it stays usable.
+		pointer-events: none;
+	}
+
+	// The dimming stops at the game's edges.
+	overflow: hidden;
+
+	.lscg-tour-card {
+		position: absolute;
+		box-sizing: border-box;
+		width: min(75dvh, 37.5dvw);
+		padding: min(2dvh, 1dvw);
+		background-color: var(--lscg-background-color);
+		border: var(--lscg-border-width) solid var(--lscg-border-color);
+		box-shadow: var(--lscg-shadow);
+
+		h2 {
+			margin: 0;
+			font-size: calc(var(--lscg-font-small) * 1.1);
+		}
+
+		p {
+			margin: min(1dvh, 0.5dvw) 0 min(1.5dvh, 0.75dvw);
+			font-size: calc(var(--lscg-font-small) * 0.85);
+		}
+	}
+
+	.lscg-tour-actions {
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
+		gap: min(1dvh, 0.5dvw);
+		font-size: calc(var(--lscg-font-small) * 0.85);
+
+		small {
+			margin-right: auto;
+		}
+
+		.lscg-button {
+			width: auto;
+			height: min(5.5dvh, 2.75dvw);
+		}
+	}
+}
+
 #crafting-slot-screen[data-mode="LSCGShare"] {
 	background-color: rgba(0, 255, 255, 0.06);
 }

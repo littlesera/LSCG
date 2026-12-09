@@ -14,6 +14,9 @@ function chrome(screen: GuiSubscreen, content: Node | Node[]): HTMLElement {
     return <div class="lscg-kit-screen">
         <h1 class="lscg-kit-screen-title">{`- LSCG ${screen.name} -`}</h1>
         {IconButton("./Icons/Exit.png", "Back", () => screen.Exit(), { class: "lscg-kit-screen-exit", tooltipPosition: "left" })}
+        {GuiSubscreen.tour?.has(screen.name)
+            ? IconButton("./Icons/Question.png", "Take a tour of this screen", () => GuiSubscreen.tour?.start(screen.name), { class: "lscg-kit-screen-tour", tooltipPosition: "left" })
+            : null}
         {body}
         {IconButton("./Icons/Introduction.png", help.label, () => window.open(help.link, "_blank"), { class: "lscg-kit-screen-help", tooltipPosition: "left" })}
     </div> as HTMLElement;

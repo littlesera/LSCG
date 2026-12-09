@@ -3,7 +3,7 @@ import { getModule, modules } from "modules";
 import { BaseSettingsModel, GlobalSettingsModel } from "Settings/Models/base";
 import { IPublicSettingsModel, PublicSettingsModel, SettingsModel } from "Settings/Models/settings";
 import { ModuleCategory } from "Settings/setting_definitions";
-import { removeAllHooksByModule, hookFunction, getCharacter, drawSvg, SVG_ICONS, sendLSCGMessage, settingsSave, LSCG_CHANGES, LSCG_SendLocal, mouseTooltip, IsBlockedSender, isAllowedMember } from "../utils";
+import { removeAllHooksByModule, hookFunction, getCharacter, drawSvg, SVG_ICONS, sendLSCGMessage, settingsSave, LSCG_SendLocal, mouseTooltip, IsBlockedSender, isAllowedMember } from "../utils";
 import { HypnoModule } from "./hypno";
 import { CollarModule } from "./collar";
 
@@ -24,6 +24,7 @@ import { advertisedEffectIds } from "./Magic/spellEffects";
 import type { InjectorModule } from "./injector";
 import { publishedExtensionData } from "api/publish";
 import { dispatchExtensionCommand } from "api/network";
+import { initGuideState } from "changelog/updateState";
 import { DEFAULT_REMOTE_LEVEL, canRemoteCollar, canRemoteHypno, canRemoteMagic, remoteCollarChanges, remoteHypnoChanges, remoteMagicChanges } from "./remoteAccess";
 
 /** State extension keys holding compressed outfit snapshots (cursed outfits, redress slots, polymorph/redress originals). */
@@ -288,14 +289,15 @@ export class CoreModule extends BaseModule {
         const previousVersion = Player.LSCG?.Version;
         let saveRequired = false;
         if (!previousVersion || previousVersion != LSCG_VERSION) {
-            this.ShowChangelog();
             if (!Player.LSCG) {
                 Player.LSCG = <SettingsModel>{};
                 this.registerDefaultSettings();
             }
+            console.info(`LSCG updated: ${previousVersion ?? "new install"} -> ${LSCG_VERSION}`);
             Player.LSCG.Version = LSCG_VERSION;
             saveRequired = true;
         }
+        saveRequired = initGuideState(previousVersion) || saveRequired;
         saveRequired = this.CheckForMigrations(previousVersion) || saveRequired;
         if (saveRequired) settingsSave();
     }
@@ -507,22 +509,6 @@ export class CoreModule extends BaseModule {
         if (!msg.command || !CoreModule.BroadcastCommands.includes(msg.command.name))
             return;
         this.CommandListeners.filter(com => com.command == msg.command!.name).forEach(command => command.func(senderNumber, msg));
-    }
-
-    ShowChangelog(): void {
-        const message = `New LSCG version: ${LSCG_VERSION}
-See below for the latest changes:
-${LSCG_CHANGES}`;
-        ServerAccountBeep({
-            MemberNumber: Player.MemberNumber || -1,
-            MemberName: "LSCG",
-            ChatRoomName: "LSCG Update",
-            Private: true,
-            Message: message,
-            ChatRoomSpace: "",
-            BeepType: "",
-        });
-        console.info(`LSCG Updated:${LSCG_CHANGES}`);
     }
 
     CommandListeners: CommandListener[] = [];

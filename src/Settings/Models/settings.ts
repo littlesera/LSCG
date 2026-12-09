@@ -9,6 +9,7 @@ import { CursedItemSettingsModel } from "./cursed-item";
 import { SpeechAnalysisPublicSettingsModel, SpeechAnalysisSettingsModel, defaultSpeechPublicSettings } from "./speech-analysis";
 import type { ExtensionStorageEntry } from "api/storage";
 import type { PhotoArtPublicSettingsModel, PhotoArtSettingsModel } from "./photoArt";
+import type { GuideState } from "changelog/updateState";
 
 export interface SettingsModel {
     Version: string;
@@ -34,6 +35,8 @@ export interface SettingsModel {
     PhotoArtModule: PhotoArtSettingsModel;
     /** Data extensions saved, by extension id (see api/storage). Part of exports; only the public part is shared. */
     Extensions?: Record<string, ExtensionStorageEntry>;
+    /** What the player has been told about updates. Never shared with others. */
+    Guide?: GuideState;
 }
 
 export interface IPublicSettingsModel extends BaseSettingsModel {
