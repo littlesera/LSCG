@@ -33,6 +33,7 @@ import { PhotoArtModule } from "Modules/photo-art";
 import { announceReady, apiCapabilities, apiVersion, exposeIsReady, extensions, getModApi, installLoadQueue, onReady } from "api";
 import { installLoginBadge, removeLoginBadge } from "api/loginBadge";
 import { emit } from "api/events";
+import { announceLoaded } from "changelog/updateToast";
 
 export { 
 	DrugKeywords, 
@@ -156,8 +157,7 @@ function init() {
 	removeLoginBadge();
 	announceReady();
 	const extCount = extensions.all().length;
-	if (typeof ToastManager !== "undefined")
-		ToastManager.success(`LSCG ${LSCG_VERSION} loaded` + (extCount > 0 ? ` with ${extCount} extension(s)` : ""));
+	announceLoaded(extCount);
 }
 
 function init_modules(): boolean {

@@ -1,0 +1,97 @@
+[
+    {
+        "version": "0.9.23",
+        "date": "2026-12-08",
+        "items": [
+            {
+                "kind": "new",
+                "title": "What's New",
+                "summary": "Updates are now listed here, with shortcuts to the settings they add. The old update message in your beep log is gone."
+            },
+            {
+                "kind": "new",
+                "title": "Guided tour",
+                "summary": "A short walk through LSCG's settings, from the Tour button on the main menu. Some updates have their own guide too.",
+                "tour": "welcome"
+            },
+            {
+                "kind": "changed",
+                "title": "Wake settings moved",
+                "summary": "What wakes you from sleep (cold water, true love's kiss, shocks) is now under General, in the Waking up tab. True love's kiss also works through a gag.",
+                "setting": {
+                    "screen": "General",
+                    "reveal": "Waking up"
+                },
+                "tour": "waking"
+            },
+            {
+                "kind": "opt-in",
+                "title": "Collar reminders can be private",
+                "summary": "The coughs and struggles a tight collar causes are now only shown to you, unless you let others see them.",
+                "setting": {
+                    "screen": "Breathplay",
+                    "reveal": "Show collar reminders to others"
+                },
+                "enabledBy": "CollarModule.publicReminders"
+            },
+            {
+                "kind": "new",
+                "title": "Ruffle hair",
+                "summary": "A new activity on the head."
+            }
+        ]
+    },
+    {
+        "version": "0.9.22",
+        "date": "2026-12-08",
+        "items": [
+            {
+                "kind": "changed",
+                "title": "Breathplay has a breath bar",
+                "summary": "Air is now a bar that drains and recovers, with your own timings for how long you can hold your breath and how fast it comes back.",
+                "setting": {
+                    "screen": "Breathplay",
+                    "reveal": "Breath holding (seconds)"
+                },
+                "enabledBy": "CollarModule.breathplayEnabled"
+            },
+            {
+                "kind": "opt-in",
+                "title": "Mask restriction",
+                "summary": "People who may use items on you can close the air to a worn gas mask, snorkel or respirator.",
+                "setting": {
+                    "screen": "Breathplay",
+                    "reveal": "Enable mask restriction"
+                },
+                "enabledBy": "MiscModule.maskChokeEnabled"
+            }
+        ]
+    },
+    {
+        "version": "0.9.21",
+        "date": "2026-12-08",
+        "items": [
+            {
+                "kind": "opt-in",
+                "title": "Turn photos into pictures",
+                "summary": "After Take Photo, send the picture to an outside service or person to be made into artwork. Nobody can send photos of you until you allow it.",
+                "setting": {
+                    "screen": "Photolab",
+                    "reveal": "Enable external image processing"
+                },
+                "enabledBy": "PhotoArtModule.enabled",
+                "tour": "photolab"
+            },
+            {
+                "kind": "new",
+                "title": "Selfie together",
+                "summary": "A new activity that takes one photo of you with someone else."
+            }
+        ]
+    },
+    {
+        "version": "0.9.20",
+        "date": "2026-11-23",
+        "items": []
+    }
+]

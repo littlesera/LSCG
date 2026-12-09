@@ -455,6 +455,33 @@ export function Tabs(tabs: KitTab[]): HTMLElement {
     ) as HTMLElement;
 }
 
+/** The tab button, row or heading under `root` that reads `text`, with its tab selected and anything folded around it
+ *  opened, scrolled into view and flashed. Undefined if there is none showing (a setting hidden by another, say). */
+export function revealSetting(root: ParentNode, text: string): HTMLElement | undefined {
+    const matches = (selector: string) => Array.from(root.querySelectorAll<HTMLElement>(selector))
+        .filter(el => el.textContent?.trim() === text)
+        // A tab that isn't selected is hidden too, but can be selected; anything else hidden can't be shown.
+        .filter(el => !el.closest("[hidden]:not([role=tabpanel])"));
+    const found = matches(".lscg-kit-tab")[0] ?? matches(".lscg-kit-label")[0] ?? matches(".lscg-kit-section > h2")[0];
+    if (!found) return undefined;
+
+    const panel = found.closest<HTMLElement>("[role=tabpanel]");
+    if (panel) {
+        const index = Array.from(panel.parentElement!.children).indexOf(panel);
+        panel.closest(".lscg-kit-tabs")?.querySelectorAll<HTMLElement>(".lscg-kit-tab")[index]?.click();
+    } else if (found.classList.contains("lscg-kit-tab")) {
+        found.click();
+    }
+    for (let el = found.parentElement; el; el = el.parentElement)
+        if (el instanceof HTMLDetailsElement) el.open = true;
+
+    const target = found.closest<HTMLElement>(".lscg-kit-row, .lscg-kit-section") ?? found;
+    target.scrollIntoView?.({ block: "center" });
+    target.classList.add("lscg-kit-flash");
+    setTimeout(() => target.classList.remove("lscg-kit-flash"), 4000);
+    return target;
+}
+
 export interface RuleColumn<R> {
     header: string;
     kind: "checkbox" | "select" | "number" | "text" | "custom";

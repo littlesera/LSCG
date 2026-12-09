@@ -49,3 +49,18 @@ jobs:
         else
           npm publish ./build/types-package --access public --provenance
         fi
+
+    # The GitHub release (and its v-tag) comes from the same notes the game shows under What's New, written by
+    # `npm run release:prepare`. Last, so a problem here never holds up the deploy or the typings. A version that
+    # already has a release is left alone.
+    - name: Create the GitHub release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        VERSION=$(node -p "require('./package.json').version")
+        if gh release view "v$VERSION" >/dev/null 2>&1; then
+          echo "v$VERSION already has a release; nothing to do."
+        else
+          node scripts/release-body.mjs "$VERSION" > "$RUNNER_TEMP/release-body.md"
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/release-body.md"
+        fi

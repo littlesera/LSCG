@@ -458,6 +458,7 @@ export function handleImportString(val: string): boolean {
 			}
 			Player.LSCG = parsed; //Object.assign(Player.LSCG, parsed);
 			Player.LSCG.Version = oldSettings.Version;
+			Player.LSCG.Guide = oldSettings.Guide;
 			Player.LSCG.ActivityModule.stats = Object.assign({}, oldSettings.ActivityModule.stats);
 			Player.LSCG.CollarModule.stats = Object.assign({}, oldSettings.CollarModule.stats);
 			Player.LSCG.HypnoModule.stats = Object.assign({}, oldSettings.HypnoModule.stats);

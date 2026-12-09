@@ -130,7 +130,7 @@ export function buildInjectorTabs(ctx: KitContext, s: InjectorSettingsModel, mis
             ],
         },
         {
-            label: "Gases & chloroform",
+            label: "Gases & soaked items",
             render: () => [
                 SectionLabel("Gases", "Respirators can deliver a continuous supply of drugged gas."),
                 CheckboxRow(ctx, {
