@@ -212,33 +212,42 @@ describe("CollarModule breathplay", () => {
 		it("fire every time at level 3, and only sometimes lower", () => {
 			collar.settings.chokeLevel = 3;
 			collar.ChokeEvent();
-			expect(sent.actions()).toHaveLength(1);
+			expect(sent.local()).toHaveLength(1); // only the wearer sees these
+			expect(sent.actions()).toHaveLength(0);
 
 			collar.settings.chokeLevel = 2;
 			seedRandom([0.5]);
 			collar.ChokeEvent();
-			expect(sent.actions()).toHaveLength(1);
+			expect(sent.local()).toHaveLength(1);
 			seedRandom([0, 0]);
 			collar.ChokeEvent();
-			expect(sent.actions()).toHaveLength(2);
+			expect(sent.local()).toHaveLength(2);
 
 			collar.settings.chokeLevel = 1;
 			seedRandom([0, 0]);
 			collar.ChokeEvent();
-			expect(sent.actions()).toHaveLength(3);
+			expect(sent.local()).toHaveLength(3);
+		});
+
+		it("go to the room only if the wearer wants them there", () => {
+			collar.settings.chokeLevel = 3;
+			collar.settings.publicReminders = true;
+			collar.ChokeEvent();
+			expect([sent.actions().length, sent.local().length]).toEqual([1, 0]);
+			collar.settings.publicReminders = false;
 		});
 
 		it("never fire without the collar", () => {
 			player().Appearance = [];
 			collar.settings.chokeLevel = 3;
 			collar.ChokeEvent();
-			expect(sent.actions()).toEqual([]);
+			expect(sent.local()).toEqual([]);
 		});
 
 		it("say nothing at level 0", () => {
 			collar.settings.chokeLevel = 0;
 			collar.ActivateChokeEvent();
-			expect(sent.actions()).toEqual([]);
+			expect(sent.local()).toEqual([]);
 		});
 	});
 

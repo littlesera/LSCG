@@ -164,7 +164,7 @@ describe("Grasping", () => {
 		});
 
 		describe("the choke's wording", () => {
-			const said = () => sent.actions().join("\n");
+			const said = () => [...sent.actions(), ...sent.local()].join("\n");
 
 			it("is the spell's spectral hand, never the caster's own hand, at every stage", () => {
 				cast(grasp("neck"));

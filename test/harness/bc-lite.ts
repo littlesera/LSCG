@@ -40,7 +40,7 @@ const HOOK_TARGETS = [
 	"CharacterAppearanceSortLayers", "ActivityOrgasmStart", "ChatRoomDrawArousalOverlay",
 	"ChatRoomClick", "CraftingModeSet", "CraftingResize", "AnimationRequestDraw",
 	"CommonDrawResolveLayerExpression", "CommonCallFunctionByName", "PoseSetActive", "PoseAvailable",
-	"PoseCanChangeUnaidedStatus", "ActivityAllowedForGroup", "CommonSetScreen", "ActivityBuildChatTag",
+	"PoseCanChangeUnaidedStatus", "ChatRoomMapViewMove", "ActivityAllowedForGroup", "CommonSetScreen", "ActivityBuildChatTag",
 	"SpeechTransformProcess", "CharacterSetFacialExpression", "CharacterAppearanceGetCurrentValue",
 	"DrawCharacter", "CharacterGetCurrent", "CharacterRefresh", "ChatRoomGenerateChatRoomChatMessage",
 	"InventoryGroupIsBlockedForCharacter", "ChatRoomCanAttemptStand", "ChatRoomCanAttemptKneel",

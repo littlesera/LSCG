@@ -204,6 +204,27 @@ describe("CollarModule breath", () => {
 		expect(blush()).toBeNull(); // BC's default face
 	});
 
+	it("keeps a sleeper from standing back up", () => {
+		vi.unstubAllGlobals();
+		g.PoseAllStanding = ["BaseLower"];
+		g.PoseAllKneeling = ["Kneel"];
+		g.PoseChangeStatus = { NEVER: 0, ALWAYS: 3 };
+		const status = rawStub("PoseCanChangeUnaidedStatus")!.mockReturnValue(3);
+		const ask = (pose: string) => (window as any).PoseCanChangeUnaidedStatus(player(), pose);
+		expect(ask("BaseLower")).toBe(3);
+		states.SleepState.Activate();
+		expect(ask("BaseLower")).toBe(0);
+		expect(ask("Kneel")).toBe(3);
+		expect(player().CanWalk()).toBe(false);
+		const move = rawStub("ChatRoomMapViewMove")!;
+		move.mockClear();
+		(window as any).ChatRoomMapViewMove("North");
+		expect(move).not.toHaveBeenCalled();
+		(window as any).ChatRoomMapViewMove("North", true); // dragged
+		expect(move).toHaveBeenCalledTimes(1);
+		status.mockReset();
+	});
+
 	it("keeps a sleeper's eyes shut, and lets them open on waking", () => {
 		vi.unstubAllGlobals(); // back to the hooked function, which the plain stub stands in front of
 		const eyes = rawStub("CharacterSetFacialExpression")!;
@@ -335,7 +356,7 @@ describe("CollarModule breath", () => {
 	});
 
 	describe("erratic behaviour", () => {
-		const struggles = () => sent.actions().filter(a => /dart around|head swimming|fighting for air|chest heaving|keep track/.test(a));
+		const struggles = () => sent.local().filter(a => /dart around|head swimming|fighting for air|chest heaving|keep track/.test(a));
 
 		it("needs opting in", () => {
 			handChoke();
@@ -358,10 +379,10 @@ describe("CollarModule breath", () => {
 			collar.settings.breathErratic = true;
 			handChoke();
 			seconds(60);
-			sent.raw().length = 0;
+			const before = struggles().length;
 			seconds(5);
 			expect(collar.erratic).toBe(false);
-			expect(struggles()).toHaveLength(0);
+			expect(struggles()).toHaveLength(before);
 		});
 	});
 

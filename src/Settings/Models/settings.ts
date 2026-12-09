@@ -90,6 +90,7 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         breathHoldSeconds: 60,
         breathRecoverySeconds: 30,
         showBreathBar: true,
+        publicReminders: false,
         breath: undefined,
     };
     HypnoModule: HypnoPublicSettingsModel = <HypnoPublicSettingsModel>{

@@ -145,6 +145,7 @@ type LSCGActivityName = ActivityName
     | "ReleaseFootGrabbedTongue"
     | "ReleaseHand"
     | "ReleaseMouth"
+    | "RuffleHair"
     | "ReleaseNeck"
     | "ReleaseTongue"
     | "RopeCoil"

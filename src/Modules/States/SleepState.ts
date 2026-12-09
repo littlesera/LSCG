@@ -16,7 +16,7 @@ export class SleepState extends BaseState {
 
     constructor(state: StateModule) {
         super(state);
-        this.Restrictions.Walk = "whenImmersive";
+        this.Restrictions.Walk = "true";
         this.Restrictions.Move = "true";
         this.Restrictions.Wardrobe = "true";
         this.Restrictions.Hearing = "true";
