@@ -820,7 +820,9 @@ export function GetDelimitedList(source: string, delimiter: string = ","): strin
 	const phraseRegex = new RegExp(`(?:^|${delimiter})\\s*(?:"([^"]*)"|([^${delimiter}]*))`, "g");
 	let match: RegExpExecArray | null;
 	const result: string[] = [];
-	while(!!source && (match = phraseRegex.exec(source)) !== null) {
+	// A leading delimiter gives an empty match at index 0, which never advances lastIndex and loops forever.
+	const list = source?.replace(new RegExp(`^(?:\\s*${delimiter})+`), "");
+	while(!!list && (match = phraseRegex.exec(list)) !== null) {
 		const [, quoted, unquoted] = match;
 		const value = (quoted !== undefined ? trim(quoted.trim(), "\"") : unquoted.trim());
 		if (value)
