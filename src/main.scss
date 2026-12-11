@@ -747,6 +747,19 @@
 
 }
 
+.lscg-photo-viewer.lscg-photo-unlock {
+	width: min(92dvw, 24em);
+
+	input,
+	.lscg-photo-button,
+	.lscg-photo-note {
+		box-sizing: border-box;
+		display: block;
+		width: 100%;
+		margin-top: var(--lscg-photo-gap);
+	}
+}
+
 // The uploaded photos, as a scrolling grid of small ones with their labels.
 .lscg-photo-viewer.lscg-photo-history {
 	width: min(96dvw, 60em);

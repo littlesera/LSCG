@@ -75,6 +75,8 @@ export interface BackendInfo {
     statesAdult?: boolean;
     /** Takes a list of tags rather than sentences. */
     tagged?: boolean;
+    /** Has no content moderation of its own to get past, so item names are sent as they are. */
+    unmoderated?: boolean;
     /** Absent for manual hand-off, which sends nothing itself. */
     generate?: Generate;
 }
@@ -580,13 +582,13 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
         configured: cfg => !!cfg.key, generate: openrouter,
     },
     pixai: {
-        label: "PixAI", defaultLimit: ContentLevel.Restrained, maxLimit: ContentLevel.Exposed,
+        label: "PixAI", defaultLimit: ContentLevel.Restrained, maxLimit: ContentLevel.Exposed, unmoderated: true,
         // The model is Tsubaki.3's version ID.
         defaults: { model: "2024383379556065549", size: "9:16", style: "semi-realistic", negative: `${QUALITY_AVOID}, ${ANATOMY_AVOID}, ${PERSPECTIVE_AVOID}` },
         configured: cfg => !!cfg.key, generate: pixai,
     },
     novelai: {
-        label: "NovelAI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed, alwaysAsk: true, statesAdult: true, tagged: true,
+        label: "NovelAI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed, alwaysAsk: true, statesAdult: true, tagged: true, unmoderated: true,
         defaults: {
             model: "nai-diffusion-5-full",
             // Ordered and worded after NovelAI's V5 guide: what matters first, its own quality tags last.
@@ -615,7 +617,7 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
         configured: cfg => !!cfg.url, generate: custom,
     },
     comfyui: {
-        label: "ComfyUI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed,
+        label: "ComfyUI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed, unmoderated: true,
         defaults: { url: "http://127.0.0.1:8188", negative: `${QUALITY_AVOID}, ${ANATOMY_AVOID}, ${PERSPECTIVE_AVOID}` },
         configured: cfg => !!cfg.workflow, generate: comfyui,
     },

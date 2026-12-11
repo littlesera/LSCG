@@ -3,12 +3,13 @@ import { getModule } from "modules";
 import { Subscreen } from "Settings/setting_definitions";
 import { PhotoArtSettingsModel, PhotoBackend } from "Settings/Models/photoArt";
 import { GuiPhotoArt } from "Settings/photoArt";
-import { getCharacter, hasRemotePermission, LSCG_SendLocal, SendChat } from "../utils";
-import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, PromptValues, promptValues, youthWord, frameSelfie } from "PhotoArt/describe";
+import { getCharacter, hasRemotePermission, LSCG_SendLocal, SendChat, settingsSave } from "../utils";
+import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, forModeration, PromptValues, promptValues, youthWord, frameSelfie } from "PhotoArt/describe";
 import { BACKENDS, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
-import { backendConfig, contentLimit, shareConfig } from "PhotoArt/localConfig";
-import { fetchHistory, ShareLabels, shareConfigured, uploadPhoto } from "PhotoArt/share";
-import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, PhotoAbout, PhotoEntry, photoPanel, PhotoSharer } from "PhotoArt/panel";
+import { backendConfig, contentLimit, migrateShare, onSettingsChange, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
+import { backendList } from "PhotoArt/backendList";
+import { fetchHistory, historyAvailable, ShareLabels, shareConfigured, uploadPhoto } from "PhotoArt/share";
+import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, PanelAction, PhotoAbout, PhotoEntry, photoPanel, PhotoSharer } from "PhotoArt/panel";
 import type { ItemUseModule } from "./item-use";
 import { styleHold } from "PhotoArt/quality";
 import { PhotoZone, ZONE_NOUN } from "PhotoArt/framing";
@@ -124,12 +125,15 @@ export class PhotoArtModule extends BaseModule {
             addDetails: true,
             craftText: false,
             keepPhotos: true,
-            autoShare: false,
+            alsoSend: [],
+            keepLocal: false,
         };
     }
 
     load(): void {
         this.applyKeepPhotos();
+        onSettingsChange(() => settingsSave());
+        migrateShare();
         photoPanel.sharer = this.sharer;
     }
 
@@ -184,7 +188,7 @@ export class PhotoArtModule extends BaseModule {
                 return;
             }
             const entry = photoPanel.add(photo, `Selfie with ${CharacterNickname(other)}`, undefined, this.duoAbout(other, `Selfie with ${CharacterNickname(other)}`));
-            if (this.Enabled) this.offer(entry, this.createDuoJob(other, photoDataUrl, distance), this.settings.backend);
+            if (this.Enabled) this.offer(entry, this.createDuoJob(other, photoDataUrl, distance));
         } catch (error) {
             console.warn("LSCG: Photolab failed", error);
         }
@@ -193,6 +197,11 @@ export class PhotoArtModule extends BaseModule {
     /** The backend's own template if it has one, else the account's. The character is always stated to be an adult, and
      *  a prompt with words for a child is never sent. */
     private promptFor(job: PhotoJob, backend: PhotoBackend, angle = ""): string {
+        const prompt = this.buildPrompt(job, backend, angle);
+        return BACKENDS[backend].unmoderated ? prompt : forModeration(prompt);
+    }
+
+    private buildPrompt(job: PhotoJob, backend: PhotoBackend, angle = ""): string {
         const s = this.settings;
         const written = backendConfig(backend).prompt || s.promptTemplate;
         const style = s.handOffStyle?.trim() || DEFAULT_HANDOFF_STYLE;
@@ -244,7 +253,7 @@ export class PhotoArtModule extends BaseModule {
             }
             const title = C.IsPlayer() ? `Your ${ZONE_NOUN[zone]}` : `${ZONE_NOUN[zone][0].toUpperCase()}${ZONE_NOUN[zone].slice(1)} of ${CharacterNickname(C)}`;
             const entry = photoPanel.add(photo, title, undefined, this.about(C, zone, title));
-            if (this.Enabled) this.offer(entry, this.createJob(C, photoDataUrl, characterDataUrl, zone), this.settings.backend);
+            if (this.Enabled) this.offer(entry, this.createJob(C, photoDataUrl, characterDataUrl, zone));
         } catch (error) {
             console.warn("LSCG: Photolab failed", error);
         }
@@ -291,7 +300,8 @@ export class PhotoArtModule extends BaseModule {
     /** What the flyout may do about sharing: the host, the room, and who's allowed what are all decided here. */
     private readonly sharer: PhotoSharer = {
         ready: () => shareConfigured(shareConfig()),
-        auto: () => this.settings.autoShare ?? false,
+        locked: () => shareLocked(),
+        unlock: passphrase => unlockSecrets(passphrase),
         blocked: check => {
             if (!check) return "Photolab doesn't know what's in this photo, so it won't share it. Take it again.";
             const why = this.whyNot(check.barred, check.who);
@@ -302,7 +312,7 @@ export class PhotoArtModule extends BaseModule {
                 : null;
         },
         upload: (photo, labels) => uploadPhoto(photo, shareConfig(), labels),
-        hasHistory: () => !!shareConfig().historyUrl?.trim(),
+        hasHistory: () => historyAvailable(shareConfig()),
         history: () => fetchHistory(shareConfig()),
         people: () => ChatRoomCharacter.filter(c => !c.IsPlayer()).map(c => ({ id: c.MemberNumber!, name: CharacterNickname(c) })),
         toRoom: link => SendChat(link),
@@ -315,56 +325,96 @@ export class PhotoArtModule extends BaseModule {
         },
     };
 
-    private offer(entry: PhotoEntry, job: PhotoJob, backend: PhotoBackend): void {
-        const info = BACKENDS[backend];
-        const blocked = this.blockedReason(job);
-        const action = (label: string, id: PhotoBackend) => ({ label, run: () => { void this.deliver(entry, job, id); } });
-        if (blocked) {
-            photoPanel.update(entry, { note: blocked });
-        } else if (job.level > contentLimit(backend)) {
-            const others = (Object.keys(BACKENDS) as PhotoBackend[])
-                .filter(id => id !== backend && job.level <= contentLimit(id) && BACKENDS[id].configured(backendConfig(id)));
-            photoPanel.update(entry, {
-                note: `Not sent to ${info.label}: this photo is "${CONTENT_LEVEL_NAMES[job.level]}"${job.why ? ` (${job.why})` : ""}, `
-                    + `over its limit of "${CONTENT_LEVEL_NAMES[contentLimit(backend)]}". The limit is "Send up to" on Photolab's Backend tab.`,
-                actions: others.map(id => action(`Use ${BACKENDS[id].label}`, id)),
-            });
-        } else if (info.generate && (this.settings.confirm || info.alwaysAsk)) {
-            photoPanel.update(entry, {
-                note: `Not sent yet (${CONTENT_LEVEL_NAMES[job.level]}${job.why ? `: ${job.why}` : ""}).`,
-                actions: [action(`Send to ${info.label}`, backend)],
-            });
-        } else {
-            void this.deliver(entry, job, backend);
-        }
+    /** Where each photo may go: the main backend first, then the others in the list. */
+    private targets(): PhotoBackend[] {
+        return backendList(this.settings);
     }
 
-    /** Sends the photo, or readies it for hand-off, and shows what comes back in the flyout. */
-    private async deliver(entry: PhotoEntry, job: PhotoJob, backend: PhotoBackend): Promise<void> {
+    /** Whether a photo waits for the player's say-so before it's sent there. A hand-off only readies a tab: nothing leaves. */
+    private asks(id: PhotoBackend): boolean {
+        return !!BACKENDS[id].generate && (!!this.settings.confirm || !!BACKENDS[id].alwaysAsk);
+    }
+
+    private offer(entry: PhotoEntry, job: PhotoJob): void {
+        const blocked = this.blockedReason(job);
+        if (blocked) return photoPanel.update(entry, { note: blocked });
+
+        const targets = this.targets();
+        const notes: string[] = [];
+        const going: PhotoBackend[] = [];
+        for (const id of targets) {
+            const info = BACKENDS[id];
+            if (job.level > contentLimit(id))
+                notes.push(`Not sent to ${info.label}: this photo is "${CONTENT_LEVEL_NAMES[job.level]}"${job.why ? ` (${job.why})` : ""}, `
+                    + `over its limit of "${CONTENT_LEVEL_NAMES[contentLimit(id)]}". The limit is "Send up to" on Photolab's Backend tab.`);
+            else if (id !== targets[0] && !info.configured(backendConfig(id)))
+                notes.push(`Not sent to ${info.label}: it isn't set up on Photolab's Backend tab.`);
+            else
+                going.push(id);
+        }
+        if (!going.length) {
+            const others = (Object.keys(BACKENDS) as PhotoBackend[])
+                .filter(id => !targets.includes(id) && job.level <= contentLimit(id) && BACKENDS[id].configured(backendConfig(id)));
+            return photoPanel.update(entry, {
+                note: notes.join(" "),
+                actions: others.map(id => ({ label: `Use ${BACKENDS[id].label}`, run: () => { void this.deliverSome(entry, job, [id], []); } })),
+            });
+        }
+
+        const asked = going.filter(id => this.asks(id));
+        const lead = asked.length ? [...notes, `Not sent yet (${CONTENT_LEVEL_NAMES[job.level]}${job.why ? `: ${job.why}` : ""}).`] : notes;
+        photoPanel.update(entry, { note: lead.join(" "), actions: this.askActions(entry, job, asked) });
+        const now = going.filter(id => !asked.includes(id));
+        if (now.length) void this.deliverSome(entry, job, now, asked, lead);
+    }
+
+    /** One button for each backend still waiting, and one for all of them if there are several. */
+    private askActions(entry: PhotoEntry, job: PhotoJob, waiting: PhotoBackend[]): PanelAction[] {
+        const one = (id: PhotoBackend): PanelAction => ({
+            label: `Send to ${BACKENDS[id].label}`,
+            run: () => { void this.deliverSome(entry, job, [id], waiting.filter(w => w !== id)); },
+        });
+        return waiting.length > 1
+            ? [{ label: `Send to all (${waiting.length})`, run: () => { void this.deliverSome(entry, job, waiting, []); } }, ...waiting.map(one)]
+            : waiting.map(one);
+    }
+
+    /** Sends to each of `ids` in turn, as the backends take one photo at a time, and says how each went. `waiting` are
+     *  the ones still to be asked for; one that failed and may be tried again joins them. */
+    private async deliverSome(entry: PhotoEntry, job: PhotoJob, ids: PhotoBackend[], waiting: PhotoBackend[], lead: string[] = []): Promise<void> {
+        const results: string[] = [];
+        const failed: PhotoBackend[] = [];
+        for (const id of ids) {
+            const result = await this.deliver(entry, job, id);
+            if (result.message) results.push(result.message);
+            if (result.retry) failed.push(id);
+        }
+        photoPanel.update(entry, { note: [...lead, ...results].join(" "), actions: this.askActions(entry, job, [...failed, ...waiting]) });
+    }
+
+    /** Sends the photo, or readies it for hand-off, and shows what comes back in the flyout. Says what happened, and whether
+     *  it's worth another go, but leaves the note to the caller. */
+    private async deliver(entry: PhotoEntry, job: PhotoJob, backend: PhotoBackend): Promise<{ message: string; retry: boolean }> {
         const info = BACKENDS[backend];
         try {
             const blocked = this.blockedReason(job);
-            if (blocked) {
-                photoPanel.update(entry, { note: blocked, actions: [] });
-            } else if (!info.generate) {
+            if (blocked) return { message: blocked, retry: false };
+            if (!info.generate) {
                 photoPanel.update(entry, { note: "", actions: [], handOff: this.handOff(job, backend) });
-            } else {
-                let sent: string | undefined;
-                const image = await this.send(job, backend, text => {
-                    sent = text;
-                    photoPanel.update(entry, { note: `Sending to ${info.label}…`, actions: [], sent });
-                });
-                photoPanel.update(entry, { note: `Sent to ${info.label}.` });
-                // Into the photo's own slot, so the two stay together.
-                if (image) photoPanel.add(image, `Your picture from ${info.label}`, entry);
+                return { message: "", retry: false };
             }
+            let sent: string | undefined;
+            const image = await this.send(job, backend, text => {
+                sent = text;
+                photoPanel.update(entry, { note: `Sending to ${info.label}…`, actions: [], sent });
+            });
+            // Into the photo's own slot, so the two stay together.
+            if (image) photoPanel.add(image, `Your picture from ${info.label}`, entry);
+            return { message: `Sent to ${info.label}.`, retry: false };
         } catch (error) {
             console.warn("LSCG: Photolab failed", error);
             const refused = error instanceof PhotoError && error.refused;
-            photoPanel.update(entry, {
-                note: `Photolab: ${error instanceof Error ? error.message : "something went wrong."}`,
-                actions: refused ? [] : [{ label: `Send to ${info.label}`, run: () => { void this.deliver(entry, job, backend); } }],
-            });
+            return { message: `Photolab: ${error instanceof Error ? error.message : "something went wrong."}`, retry: !refused };
         }
     }
 

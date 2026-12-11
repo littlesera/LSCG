@@ -13,6 +13,10 @@ export interface PhotoArtPublicSettingsModel extends BaseSettingsModel {
 /** API keys, endpoints and workflows are not here: they stay in this browser (see PhotoArt/localConfig). */
 export interface PhotoArtSettingsModel extends PhotoArtPublicSettingsModel {
     backend: PhotoBackend;
+    /** Nothing of Photolab's setup goes with the account: all of it stays in the browser, and no locked copy is kept. */
+    keepLocal?: boolean;
+    /** Other backends each photo is offered to as well, beside `backend`. Not sent by older versions: treat that as none. */
+    alsoSend?: PhotoBackend[];
     promptTemplate: string;
     confirm: boolean;
     /** Manual hand-off's prompt options, used while no prompt of your own is written. */
@@ -28,6 +32,4 @@ export interface PhotoArtSettingsModel extends PhotoArtPublicSettingsModel {
     fillChat: boolean;
     /** Whether the last photos are kept in this browser, to be there again after logging back in. */
     keepPhotos: boolean;
-    /** Whether each photo is uploaded as it comes, to the host set on the Sharing tab. */
-    autoShare: boolean;
 }

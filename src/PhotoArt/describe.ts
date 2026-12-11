@@ -3,7 +3,7 @@
 
 import { getDominance } from "utils";
 import { facesCamera, framingFor, mirrorPossible, partPoseFor, PartPose, PhotoZone, viewFor } from "./framing";
-import { guardsFor, keepFor, posingFor, reachesLegs, shotNeeds } from "./shot";
+import { guardsFor, isHandSlot, keepFor, posingFor, reachesLegs, shotNeeds } from "./shot";
 import { ECHO_EYE_LAYERS } from "./echoEyes";
 import { stateTags } from "./tags";
 
@@ -342,6 +342,11 @@ const YOUTH_CODED: [RegExp, string][] = [
 const grownUp = (text: string) => YOUTH_CODED.reduce((result, [word, instead]) => result.replace(word, instead), text)
     .replace(/ {2,}/g, " ").trim();
 
+/** Item names that moderated image services refuse on sight, though the garment is only what it is and its look is in the
+ *  reference. Left in for the backends that don't moderate. */
+const MODERATED_NAMES = /crotch ?less ?|open[- ]crotch ?/gi;
+export const forModeration = (prompt: string): string => prompt.replace(MODERATED_NAMES, "").replace(/ {2,}/g, " ");
+
 /** An unmistakable word for a child in text the player wrote, which is theirs to remove rather than ours to rewrite. */
 export function youthWord(text: string): string | undefined {
     return /\b(child(ren|like|ish)?|kids?|loli\w*|shota\w*|(pre-?)?teen(s|age|ager|agers)?|under-?age[d]?|toddlers?|infants?|school ?(girl|boy)s?|(young|little) (girl|boy)s?)\b/i.exec(text)?.[0];
@@ -528,6 +533,9 @@ const posesOf = (C: Character): readonly string[] => C.DrawPose?.length ? C.Draw
 
 /** The poses that put someone down low: the one thing a close shot still takes from the game's pose. */
 const LOW_POSES = ["Kneel", "KneelingSpread", "AllFours"];
+
+/** The poses that hold the hands behind the back. */
+const ARMS_BEHIND = ["BackBoxTie", "BackCuffs", "BackElbowTouch", "Hogtied"];
 
 /** Poses a player picks for how they stand, that no item forces. */
 const CHOSEN_POSES = ["LegsOpen", "LegsClosed"];
@@ -738,7 +746,11 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
     // What this kind of shot is of decides what is said about the character: a hand has no hair or shoes in it.
     const needs = shotNeeds(zone);
     const hangsOver = (item: Item) => !!needs.reaches && reachesLegs(slotOf(item), `${item.Asset.Name} ${item.Asset.Description ?? ""}`);
-    const shown = items.filter(item => needs.shows(slotOf(item)) || hangsOver(item));
+    // From behind, bound arms put the hands at the back, in the picture: so what's on them is too.
+    const handsBehind = zone === "butt" && posesOf(C).some(pose => ARMS_BEHIND.includes(pose));
+    // Hogtied they lie on their front, and the view that shows their back is from above.
+    const hogtied = zone === "butt" && posesOf(C).includes("Hogtied");
+    const shown = items.filter(item => needs.shows(slotOf(item)) || hangsOver(item) || (handsBehind && isHandSlot(slotOf(item))));
     const isBody = (item: Item) => DESCRIBED_BODY_SLOTS.includes(baseGroup(item));
     const isLips = (item: Item) => baseGroup(item) === "Mouth";
     const isHair = (item: Item) => baseGroup(item).startsWith("Hair");
@@ -786,7 +798,7 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
     const warmers = !shod && items.some(isFootless);
     const placed = state.placed.length > 1 ? `${state.placed.slice(0, -1).join(", ")} and ${state.placed.at(-1)}` : state.placed[0];
     const selfieText = selfie(C, items, zone);
-    const framing = framingFor(zone, !!selfieText, part, { shod: shod || socked, shoes: shod, warmers, mirror: mirrorShot, covered: items.some(item => ["Cloth", "ClothOuter", "Suit", "Corset"].includes(slotOf(item))), look: build(C).noun === "man" ? "male" : pronounsOf(C).tag === "female" ? "female" : "neutral" });
+    const framing = framingFor(zone, !!selfieText, part, { shod: shod || socked, shoes: shod, warmers, mirror: mirrorShot, covered: items.some(item => ["Cloth", "ClothOuter", "Suit", "Corset"].includes(slotOf(item))), handsBehind, hogtied, look: build(C).noun === "man" ? "male" : pronounsOf(C).tag === "female" ? "female" : "neutral" });
     // One worn thing in words: "Hemp Rope (box tie, on arms, white)".
     const describeItem = (item: Item): string => {
         if (eyes && isEye(item)) return item === firstEye ? eyes.description : "";

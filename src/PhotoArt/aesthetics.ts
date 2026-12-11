@@ -46,12 +46,12 @@ const LOOKS: Record<Exclude<CloseZone, "feet">, Record<Look, Framing>> = {
             "smooth skin, navel, soft lighting", "deformed navel, uneven skin"),
     },
     butt: {
-        female: look("Make the rear view aesthetically pleasing: a soft, naturally rounded shape with a gentle waist curve into the hips, smooth skin where bare, clothing fitted cleanly with crisp fabric lines, and flattering soft light.",
-            "smooth skin, narrow waist, detailed fabric, soft lighting", "uneven skin, bad proportions"),
-        male: look("Make the rear view aesthetically pleasing: a firm, well-formed build with a strong back tapering to the waist, natural muscle tone, clothing fitted cleanly with crisp fabric lines, and flattering light.",
+        female: look("Make the view from behind aesthetically pleasing: a gentle waist curve into the hips, the clothing fitted cleanly with crisp fabric lines, and soft, flattering light.",
+            "narrow waist, detailed fabric, soft lighting", "uneven skin, bad proportions"),
+        male: look("Make the view from behind aesthetically pleasing: a strong back tapering to the waist, natural muscle tone, the clothing fitted cleanly with crisp fabric lines, and flattering light.",
             "strong back, narrow waist, detailed fabric", "uneven skin, bad proportions, breasts"),
-        neutral: look("Make the rear view aesthetically pleasing: a natural, well-formed shape with a clean waist line, clothing fitted cleanly with crisp fabric lines, and flattering light.",
-            "smooth skin, detailed fabric, soft lighting", "uneven skin, bad proportions"),
+        neutral: look("Make the view from behind aesthetically pleasing: a natural shape with a clean waist line, the clothing fitted cleanly with crisp fabric lines, and flattering light.",
+            "detailed fabric, soft lighting", "uneven skin, bad proportions"),
     },
     thighs: {
         female: look("Make the thighs aesthetically pleasing: smooth, shapely and softly rounded with a gentle contour, in natural, slim proportion, with flattering light along the skin.",

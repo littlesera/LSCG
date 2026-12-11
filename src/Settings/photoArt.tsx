@@ -5,12 +5,13 @@ import { DomSettingsHost } from "./domSettingsHost";
 import { Button, ButtonRow, CheckboxRow, Chip, Expando, KitContext, Notice, openDialog, SectionLabel, SelectRow, Tabs, TextRow } from "Dom/kit";
 import { CONTENT_LEVEL_NAMES, ContentLevel } from "PhotoArt/describe";
 import { BackendConfig, BACKENDS } from "PhotoArt/providers";
-import { backendConfig, contentLimit, setBackendValue, setShareValue, shareConfig } from "PhotoArt/localConfig";
+import { accountVault, backendConfig, contentLimit, forgetSecrets, keepsLocal, needsUnlock, setKeepLocal, saveSecrets, setBackendValue, setShareValue, shareConfig, unlockSecrets } from "PhotoArt/localConfig";
 import { ShareConfig, uploadPhoto } from "PhotoArt/share";
 import { base64ToBlob } from "PhotoArt/providers";
 import { DEFAULT_HANDOFF_STYLE, photoPanel } from "PhotoArt/panel";
 import { DEFAULT_PHOTO_PROMPT, PhotoArtModule } from "Modules/photo-art";
 import { PHOTO_ZONES, PhotoZone, ZONE_NOUN } from "PhotoArt/framing";
+import { addBackend, backendList, makeMain, removeBackend, unlisted } from "PhotoArt/backendList";
 
 interface Field {
 	key: Exclude<keyof BackendConfig, "limit">;
@@ -140,8 +141,36 @@ export class GuiPhotoArt extends GuiSubscreen {
 		return super.settings as PhotoArtSettingsModel;
 	}
 
+	/** The backends in use, main first: one folded row each, which opens to set it up, make it the main one or remove it. */
+	private backendList(ctx: KitContext): HTMLElement {
+		const s = this.settings;
+		const rows = new Map<PhotoBackend, HTMLElement>((Object.keys(FIELDS) as PhotoBackend[]).map(id => [id, Expando(ctx, {
+			summary: () => `${BACKENDS[id].label}${backendList(s)[0] === id ? " (main)" : ""}${BACKENDS[id].configured(backendConfig(id)) ? "" : " - not set up yet"}`,
+			content: [
+				...this.backendRows(ctx, id),
+				ButtonRow(ctx, {
+					label: "Main backend", buttonLabel: "Make main", hidden: () => backendList(s)[0] === id,
+					description: "Listed first, and used for the test and the prompt preview.",
+					onClick: () => { makeMain(s, id); ctx.changed(); },
+				}),
+				ButtonRow(ctx, {
+					label: "Remove from the list", buttonLabel: "Remove", danger: true, hidden: () => backendList(s).length < 2,
+					description: "Its settings are kept, in case you add it again.",
+					onClick: () => { removeBackend(s, id); ctx.changed(); },
+				}),
+			],
+		})]));
+		const list = <div class="lscg-photo-backends" /> as HTMLElement;
+		ctx.watch(() => {
+			const wanted = backendList(s).map(id => rows.get(id)).filter((row): row is HTMLElement => !!row);
+			// Only moved when the order changes, so a row that's being used keeps its focus.
+			if (wanted.length !== list.children.length || wanted.some((row, i) => list.children[i] !== row)) list.replaceChildren(...wanted);
+		});
+		return list;
+	}
+
 	private backendRows(ctx: KitContext, backend: PhotoBackend): HTMLElement[] {
-		const hidden = () => this.settings.backend !== backend;
+		const hidden = () => false; // the list has only the ones in use
 		const row = (field: Field) => {
 			const fallback = BACKENDS[backend].defaults[field.key];
 			const props = {
@@ -207,22 +236,117 @@ export class GuiPhotoArt extends GuiSubscreen {
 		];
 	}
 
+	/** Everything Photolab keeps in this browser (API keys, endpoints, workflows, the sharing keys), locked with a passphrase and kept
+	 *  with the account, so a new browser, or a private window that forgets it each time, can have it back. The passphrase is only
+	 *  ever typed here, and not kept. */
+	private vaultRows(ctx: KitContext): HTMLElement[] {
+		let phrase = "";
+		let again = "";
+		const note = Notice("");
+		note.setAttribute("role", "status");
+		const say = (text: string) => { note.textContent = text; };
+		const done = (text: string) => { phrase = ""; again = ""; say(text); ctx.refresh(); };
+		const synced = () => !keepsLocal();
+		// Everything below is only for keeping a copy with the account.
+		ctx.watch(() => { note.hidden = !synced(); });
+		const unless = (element: HTMLElement) => { ctx.watch(() => { element.hidden = !synced(); }); return element; };
+		return [
+			CheckboxRow(ctx, {
+				label: "Keep everything in this browser only",
+				description: "Nothing of Photolab's setup goes with your account, not even the bucket name or public address, and no locked copy of your keys is kept. Turning it on brings what the account holds into this browser and removes it from the account (the locked copy is deleted). You enter your setup again in each new browser.",
+				get: () => keepsLocal(), set: v => setKeepLocal(v),
+			}),
+			unless(SectionLabel("Keep my keys with my account", "Photolab's API keys, endpoints, workflows and sharing keys stay in this browser. Lock them with a passphrase to keep "
+				+ "a copy with your account, and have them back in another browser, or a private window, by typing it. The server only gets the locked copy, but anyone who gets that copy "
+				+ "can guess at the passphrase, so make it long: a few words. It can't be recovered; if you lose it, enter your keys again and set a new one. "
+				+ "A style example picture isn't included.")),
+			TextRow(ctx, {
+				label: "Passphrase", secret: true, hidden: () => !synced(), get: () => phrase, set: v => { phrase = v; },
+				description: "At least 10 characters.",
+			}),
+			TextRow(ctx, {
+				label: "Repeat passphrase", secret: true, hidden: () => !synced() || needsUnlock(), get: () => again, set: v => { again = v; },
+			}),
+			ButtonRow(ctx, {
+				label: "Unlock the saved keys", buttonLabel: "Unlock", hidden: () => !synced() || !accountVault(),
+				description: "Opens what's saved with your account into this browser, over what's here.",
+				onClick: button => {
+					button.disabled = true;
+					say("Unlocking…");
+					void unlockSecrets(phrase).then(() => done("Unlocked: your keys and settings are back in this browser."), (error: Error) => say(error.message))
+						.finally(() => { button.disabled = false; });
+				},
+			}),
+			ButtonRow(ctx, {
+				label: "Lock and save my keys", buttonLabel: "Save", hidden: () => !synced() || needsUnlock(),
+				description: "Locks everything saved in this browser with this passphrase, and keeps it with your account, replacing any earlier copy. Press it again after changing a key or the passphrase.",
+				onClick: button => {
+					if (phrase !== again) return say("The two passphrases are different.");
+					button.disabled = true;
+					say("Locking…");
+					void saveSecrets(phrase).then(() => done("Saved: your keys and settings are with your account, locked. Remember the passphrase."), (error: Error) => say(error.message))
+						.finally(() => { button.disabled = false; });
+				},
+			}),
+			ButtonRow(ctx, {
+				label: "Remove the saved copy from my account", buttonLabel: "Remove", hidden: () => !synced() || !accountVault(),
+				description: "Deletes the locked copy. What's in this browser stays.",
+				onClick: () => { forgetSecrets(); done("Removed from your account."); },
+			}),
+			note,
+		];
+	}
+
 	/** Where photos are uploaded to be shared, and read back from. All of it stays in this browser. */
 	private shareRows(ctx: KitContext, status: HTMLElement): HTMLElement[] {
-		const s = this.settings;
-		type TextKey = "url" | "field" | "key" | "headers" | "path" | "publicUrl" | "historyUrl" | "historyPath";
+		type TextKey = "account" | "endpoint" | "region" | "bucket" | "accessKey" | "secretKey" | "publicBase" | "prefix"
+			| "url" | "field" | "key" | "headers" | "path" | "publicUrl" | "historyUrl" | "historyPath";
+		const host = () => shareConfig().host ?? "r2";
+		const custom = () => host() === "custom";
 		const text = (key: TextKey, label: string, description: string,
 			extra: { secret?: boolean; multiline?: boolean; hidden?: () => boolean; maxLength?: number } = {}) => TextRow(ctx, {
 			label, description, hidden: extra.hidden, secret: extra.secret, multiline: extra.multiline, maxLength: extra.maxLength ?? 2000,
 			get: () => shareConfig()[key] ?? "", set: v => setShareValue(key, v),
 		});
-		const choice = <K extends "method" | "answer" | "format">(key: K, label: string, options: [string, string][], hidden?: () => boolean) => SelectRow(ctx, {
+		const choice = <K extends "host" | "method" | "answer" | "format">(key: K, label: string, options: [string, string][], hidden?: () => boolean) => SelectRow(ctx, {
 			label, hidden, options: options.map(([value, text]) => ({ value, label: text })),
 			get: () => String(shareConfig()[key] ?? ""), set: v => setShareValue(key, v as ShareConfig[K]),
 		});
 		const posting = () => shareConfig().method !== "PUT";
+		const keysAdvice = "Use a key that can only reach this bucket: it's kept in this browser, where other mods on this page could read it.";
+
+		// What to set up on the host's side, which no setting here can do for you.
+		const origin = typeof location === "undefined" ? "" : location.origin;
+		const help = Notice("");
+		ctx.watch(() => {
+			help.hidden = custom();
+			help.textContent = host() === "r2"
+				? "On Cloudflare: 1) Make a bucket, and make its files public: connect a domain you own (best), or turn on its r2.dev address to try it out, which is rate limited. "
+					+ `2) In the bucket's settings, add this CORS policy: [{"AllowedOrigins":["${origin}"],"AllowedMethods":["GET","PUT"],"AllowedHeaders":["*"]}]. `
+					+ "3) Under R2 > Manage API tokens, make a token with Object Read & Write for this bucket alone, and paste its Access Key ID and Secret Access Key below."
+				: `On the host: the bucket's files must be publicly readable, it must allow cross-origin PUT and GET from ${origin} (any headers), and the key must be allowed to write and list files.`;
+		});
+
+
+		// A new browser has the account's setup but not the keys.
+		const missing = Notice("");
+		ctx.watch(() => {
+			const cfg = shareConfig();
+			const lacking = cfg.host !== "custom" && !!cfg.bucket && !(cfg.accessKey && cfg.secretKey);
+			missing.hidden = !lacking;
+			missing.textContent = !lacking ? ""
+				: accountVault() ? "Your keys are saved with your account, locked. Enter your passphrase on the General tab and press Unlock to use them here."
+					: "This browser has no access key saved for this bucket. Enter the key below to upload from here.";
+		});
+
 		const advanced = [
-			text("headers", "Headers (JSON)", "{{key}} is replaced by the key, and a header that uses it is left out while there is none. {{name}}, {{title}}, {{subjects}}, {{type}}, {{room}} and {{date}} work here and in the address.", { multiline: true, maxLength: 4000 }),
+			text("prefix", "Folder", "A folder in the bucket to keep the photos in, e.g. photos. Empty uses the top.", { hidden: custom }),
+			CheckboxRow(ctx, {
+				label: "Read the history from the bucket", hidden: custom,
+				description: "Lists the bucket's photos for the History button; each file's name says who is in it, what kind, the room and the day.",
+				get: () => shareConfig().history ?? true, set: v => setShareValue("history", v),
+			}),
+			text("headers", "Headers (JSON)", "{{key}} is replaced by the key, and a header that uses it is left out while there is none. {{name}}, {{title}}, {{subjects}}, {{type}}, {{room}} and {{date}} work here and in the address.", { multiline: true, maxLength: 4000, hidden: () => !custom() }),
 			choice("format", "Upload as", [["jpeg", "JPEG (small, shows everywhere)"], ["webp", "WebP (smaller)"], ["png", "PNG (as taken, large)"]]),
 			SelectRow(ctx, {
 				label: "Upload up to",
@@ -232,27 +356,32 @@ export class GuiPhotoArt extends GuiSubscreen {
 			}),
 			CheckboxRow(ctx, {
 				label: "Label uploads",
-				description: "Sends who is in the photo, what kind it is, the room's name and the date with it, to find it by in the history. For a form upload they are the fields title, subjects, type, room and date, and meta (all of them as JSON).",
+				description: "Sends who is in the photo, what kind it is, the room's name and the date with it, to find it by in the history. In a bucket they are part of the file's name; for a form upload, the fields title, subjects, type, room and date, and meta (all of them as JSON).",
 				get: () => shareConfig().labels ?? true, set: v => setShareValue("labels", v),
 			}),
-			text("historyUrl", "History address", "Read with GET, with the same headers, to list the photos uploaded before. It answers with a list of links, or of objects with a url and any of title, subjects, type, room and date. Empty means no history."),
-			text("historyPath", "History list path", "Where the list is in the answer, e.g. data.photos. Empty if the answer is the list itself.", { hidden: () => !shareConfig().historyUrl }),
+			text("historyUrl", "History address", "Read with GET, with the same headers, to list the photos uploaded before. It answers with a list of links, or of objects with a url and any of title, subjects, type, room and date. Empty means no history.", { hidden: () => !custom() }),
+			text("historyPath", "History list path", "Where the list is in the answer, e.g. data.photos. Empty if the answer is the list itself.", { hidden: () => !custom() || !shareConfig().historyUrl }),
 		];
 		return [
 			SectionLabel("Share photos", "Uploads a photo to a web host you choose, then posts the link in chat, where the game shows the picture. "
-				+ "Anyone with the link can see it, and it stays there until you remove it from your host. The address and key stay in this browser, and nothing is uploaded unless you ask, or turn on automatic upload below."),
-			text("url", "Upload address", "https, or http on localhost. {{name}} is replaced by the file's name. The host must allow calls from this page (CORS) and give back a link."),
-			choice("method", "Send as", [["POST", "A form, with the file in it"], ["PUT", "The file itself, to the address"]]),
-			text("field", "Form field", "The name of the field the file is in. Default file.", { hidden: () => !posting() }),
-			text("key", "Key", "Sent in the headers (Authorization: Bearer by default). Kept in this browser only; other mods on this page could read it, so use a key that can only upload.", { secret: true }),
-			choice("answer", "The link is", [["json", "In the JSON answer"], ["text", "The whole answer"], ["template", "Built from the file name"]]),
-			text("path", "Link path", "Where the link is in the JSON answer, e.g. url or data.link", { hidden: () => (shareConfig().answer ?? "json") !== "json" }),
-			text("publicUrl", "Link address", "The link to the picture, e.g. https://pics.example.com/{{name}}", { hidden: () => shareConfig().answer !== "template" }),
-			CheckboxRow(ctx, {
-				label: "Upload each photo automatically",
-				description: "Uploads every photo and picture as it comes, within the upload limit, so each is ready to share. Off, you upload or share each one yourself, from the flyout.",
-				get: () => s.autoShare ?? false, set: v => s.autoShare = v,
-			}),
+				+ "Anyone with the link can see it, and it stays there until you remove it from your host. The bucket, public address and options go with your account (unless you keep everything in this browser only, on the General tab); the access keys, an S3 endpoint and a custom host stay in this browser, so on a new browser enter those again. Once a host is set up here, each photo and picture is uploaded as it comes, within the upload limit; Share and Send in the photo flyout post the link."),
+			choice("host", "Host", [["r2", "Cloudflare R2"], ["s3", "Other S3-style bucket (AWS, Backblaze, MinIO…)"], ["custom", "Custom (my own server, or a Worker)"]]),
+			help,
+			missing,
+			text("account", "Account ID", "Shown on the right of the R2 page in the Cloudflare dashboard.", { hidden: () => host() !== "r2" }),
+			text("endpoint", "Endpoint", "The service's S3 address, e.g. https://s3.us-west-004.backblazeb2.com", { hidden: () => host() !== "s3" }),
+			text("region", "Region", "What requests are signed for, e.g. us-west-004. Default us-east-1.", { hidden: () => host() !== "s3" }),
+			text("bucket", "Bucket", "The bucket's name.", { hidden: custom }),
+			text("accessKey", "Access key ID", keysAdvice, { hidden: custom }),
+			text("secretKey", "Secret access key", keysAdvice, { secret: true, hidden: custom }),
+			text("publicBase", "Public address", "Where the bucket's files can be seen, with no file name: a domain connected to the bucket, e.g. https://pics.example.com", { hidden: custom }),
+			text("url", "Upload address", "https, or http on localhost. {{name}} is replaced by the file's name. The host must allow calls from this page (CORS) and give back a link.", { hidden: () => !custom() }),
+			choice("method", "Send as", [["POST", "A form, with the file in it"], ["PUT", "The file itself, to the address"]], () => !custom()),
+			text("field", "Form field", "The name of the field the file is in. Default file.", { hidden: () => !custom() || !posting() }),
+			text("key", "Key", "Sent in the headers (Authorization: Bearer by default). Kept in this browser only; other mods on this page could read it, so use a key that can only upload.", { secret: true, hidden: () => !custom() }),
+			choice("answer", "The link is", [["json", "In the JSON answer"], ["text", "The whole answer"], ["template", "Built from the file name"]], () => !custom()),
+			text("path", "Link path", "Where the link is in the JSON answer, e.g. url or data.link", { hidden: () => !custom() || (shareConfig().answer ?? "json") !== "json" }),
+			text("publicUrl", "Link address", "The link to the picture, e.g. https://pics.example.com/{{name}}", { hidden: () => !custom() || shareConfig().answer !== "template" }),
 			Expando(ctx, { summary: () => "Advanced", content: advanced }),
 			ButtonRow(ctx, {
 				label: "Test the upload", buttonLabel: "Test",
@@ -298,6 +427,9 @@ export class GuiPhotoArt extends GuiSubscreen {
 		const ctx = new KitContext();
 		const status = Notice("");
 		const deleted = Notice("");
+		// A new browser or a private window: nothing is set up here, but the account has it, locked.
+		const locked = Notice("Your keys and settings are saved with your account, locked. Unlock them with your passphrase on the General tab.");
+		ctx.watch(() => { locked.hidden = !needsUnlock(); });
 		const shared = Notice("");
 		shared.setAttribute("role", "status");
 		deleted.setAttribute("role", "status");
@@ -344,6 +476,7 @@ export class GuiPhotoArt extends GuiSubscreen {
 						},
 					}),
 					deleted,
+					...this.vaultRows(ctx),
 					CheckboxRow(ctx, {
 						label: "Ask before sending", description: "Show each photo with a Send button first. NovelAI always asks, as its rules require.",
 						get: () => s.confirm ?? true, set: v => s.confirm = v,
@@ -355,15 +488,24 @@ export class GuiPhotoArt extends GuiSubscreen {
 			{
 				label: "Backend",
 				render: () => [
-					SelectRow(ctx, {
-						label: "Send photos to",
-						options: (Object.keys(BACKENDS) as PhotoBackend[]).map(id => ({ value: id, label: BACKENDS[id].label })),
-						get: () => s.backend ?? "manual", set: v => s.backend = v as PhotoBackend,
+					locked,
+					SectionLabel("Backends", "Each photo is offered to every backend in this list, one after another, and each keeps its own limit. "
+						+ "Open one to set it up. The main one is also used for the test and the prompt preview."),
+					this.backendList(ctx),
+					ButtonRow(ctx, {
+						label: "Add a backend", buttonLabel: "Add…", disabled: () => !unlisted(s).length,
+						onClick: button => openDialog(button, ctx, "Add a backend", dialog => unlisted(s).map(id => {
+							const add: HTMLElement = Button(BACKENDS[id].label, () => {
+								addBackend(s, id);
+								dialog.changed();
+								add.closest("dialog")?.close();
+							});
+							return add;
+						})),
 					}),
-					...(Object.keys(FIELDS) as PhotoBackend[]).flatMap(id => this.backendRows(ctx, id)),
 					ButtonRow(ctx, {
 						label: "Test with a selfie", buttonLabel: "Test",
-						description: "Sends a photo of you to this backend. Costs the same as a real one.",
+						description: "Sends a photo of you to the main backend. Costs the same as a real one.",
 						hidden: () => !BACKENDS[s.backend]?.generate,
 						onClick: button => {
 							button.disabled = true;
@@ -379,7 +521,7 @@ export class GuiPhotoArt extends GuiSubscreen {
 					status,
 					ButtonRow(ctx, {
 						label: "Preview the prompt", buttonLabel: "Preview",
-						description: "Shows what a selfie of you would send to this backend, and sends nothing. Free, and needs no camera. Includes the negative prompt and the described details, to check them against how you look.",
+						description: "Shows what a selfie of you would send to the main backend, and sends nothing. Free, and needs no camera. Includes the negative prompt and the described details, to check them against how you look.",
 						onClick: button => {
 							const module = this.module as PhotoArtModule;
 							openDialog(button, ctx, "Prompt preview", () => {

@@ -3,10 +3,30 @@
 // (see localConfig). Nothing here chooses a host, and nothing is uploaded unless it's asked for.
 import { ContentLevel } from "./describe";
 import { fillTemplate, need, parseObject, PhotoError, readJson, request, safeUrl } from "./providers";
+import { s3Configured, s3History, s3Upload } from "./s3";
 
 export type ShareFormat = "jpeg" | "webp" | "png";
 
+/** Cloudflare R2 and other S3-style buckets are signed for here; "custom" is the player's own server, or a Worker in front of a bucket. */
+export type ShareHost = "r2" | "s3" | "custom";
+
 export interface ShareConfig {
+    host?: ShareHost;
+    /** R2: the Cloudflare account ID the bucket is in. */
+    account?: string;
+    /** S3: the service's address, e.g. https://s3.us-west-004.backblazeb2.com */
+    endpoint?: string;
+    /** S3: what requests are signed for. Default us-east-1. */
+    region?: string;
+    bucket?: string;
+    accessKey?: string;
+    secretKey?: string;
+    /** Where the bucket's files are seen from: a custom domain, or the r2.dev address for trying it out. */
+    publicBase?: string;
+    /** A folder in the bucket to keep the photos in. */
+    prefix?: string;
+    /** Whether the history is read by listing the bucket. */
+    history?: boolean;
     /** Where the photo goes. {{name}} is replaced by the file's name, and {{key}} by the key. */
     url?: string;
     /** POST sends a form with the file in it; PUT sends the file itself, to the address. */
@@ -55,7 +75,16 @@ export interface HistoryItem {
     date?: number;
 }
 
+/** The part of the setup that goes with the account, so a new browser needs only the keys again. Nothing secret is here, and nothing
+ *  that decides where a key is sent: the endpoint and everything about a custom host stay in the browser with the keys. (The
+ *  account ID only picks which Cloudflare R2 account is signed for, and a request to someone else's is refused.) */
+export const SYNCED_SHARE_FIELDS = ["host", "account", "bucket", "publicBase", "prefix", "region", "history", "format", "limit", "labels"] as const;
+
+export type SyncedShare = Partial<Pick<ShareConfig, typeof SYNCED_SHARE_FIELDS[number]>>;
+
 export const SHARE_DEFAULTS: ShareConfig = {
+    host: "r2",
+    history: true,
     method: "POST",
     field: "file",
     headers: JSON.stringify({ Authorization: "Bearer {{key}}" }),
@@ -79,7 +108,15 @@ export interface ShareCheck {
 
 /** Enough is filled in to try. */
 export function shareConfigured(cfg: ShareConfig): boolean {
-    return !!cfg.url?.trim();
+    return hosted(cfg) ? s3Configured(cfg) : !!cfg.url?.trim();
+}
+
+/** A bucket the requests are signed for here. */
+const hosted = (cfg: ShareConfig) => cfg.host === "r2" || cfg.host === "s3";
+
+/** Whether there is a history to read. */
+export function historyAvailable(cfg: ShareConfig): boolean {
+    return hosted(cfg) ? cfg.history !== false && s3Configured(cfg) : !!cfg.historyUrl?.trim();
 }
 
 const TYPES: Record<ShareFormat, { mime: string; ext: string }> = {
@@ -122,6 +159,14 @@ function randomName(): string {
     return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** A bucket file's name, with its labels in it for the history to read: day, room, who, kind, then a name nobody could guess.
+ *  Each part is lower case words joined by dashes, so "__" never occurs inside one, and names are joined by "~". */
+export function objectName(random: string, ext: string, labels?: ShareLabels): string {
+    if (!labels) return `${random}.${ext}`;
+    const parts = [dayOf(labels.date), slug(labels.room), labels.subjects.map(slug).filter(s => !!s).join("~"), slug(labels.type), random];
+    return `${parts.join("__")}.${ext}`;
+}
+
 /** Safe in an address or a header, and in a file name: lower case letters, digits and dashes. */
 export function slug(text: string): string {
     return text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
@@ -140,10 +185,11 @@ function headersFor(cfg: ShareConfig, values: Record<string, string>): Headers {
  *  The labels go in the form's fields (POST), or are there to use in the address and headers as {{title}}, {{subjects}},
  *  {{type}}, {{room}} and {{date}} (the day, as 2026-12-10); all but the date are lower case words joined by dashes. */
 export async function uploadPhoto(photo: Blob, cfg: ShareConfig, labels?: ShareLabels, signal?: AbortSignal): Promise<string> {
-    const base = need(cfg.url, "upload address");
     const { blob, ext } = await encodeForShare(photo, cfg.format);
-    const name = `${randomName()}.${ext}`;
     const sent = cfg.labels === false ? undefined : labels;
+    if (hosted(cfg)) return s3Upload(blob, objectName(randomName(), ext, sent), cfg, signal);
+    const base = need(cfg.url, "upload address");
+    const name = `${randomName()}.${ext}`;
     const values = {
         name, key: cfg.key ?? "",
         title: slug(sent?.title ?? ""), subjects: slug(sent?.subjects.join(" ") ?? ""), type: slug(sent?.type ?? ""),
@@ -218,13 +264,17 @@ export function historyItem(raw: unknown): HistoryItem | null {
 
 /** The photos uploaded before, newest first, from the host's list. */
 export async function fetchHistory(cfg: ShareConfig, signal?: AbortSignal): Promise<HistoryItem[]> {
+    if (hosted(cfg)) return sortNewest(await s3History(cfg, signal));
     const values = { key: cfg.key ?? "" };
     const url = safeUrl(fillTemplate(need(cfg.historyUrl, "history address"), values) as string);
     const res = await request(url, { method: "GET", headers: headersFor(cfg, values), signal }, { key: cfg.key });
     const json = await readJson(res).catch(() => undefined);
     const list = cfg.historyPath?.trim() ? cfg.historyPath.trim().split(".").reduce<any>((node, part) => node?.[part], json) : json;
     if (!Array.isArray(list)) throw new PhotoError("The history answer wasn't a list. Check where the list is, in the settings.");
-    const items = list.map(historyItem).filter((i): i is HistoryItem => !!i);
-    // Newest first where there are dates; the host's own order, as it is, where there aren't.
+    return sortNewest(list.map(historyItem).filter((i): i is HistoryItem => !!i));
+}
+
+/** Newest first where there are dates; the host's own order, as it is, where there aren't. */
+function sortNewest(items: HistoryItem[]): HistoryItem[] {
     return items.some(i => i.date) ? items.sort((a, b) => (b.date ?? 0) - (a.date ?? 0)) : items;
 }

@@ -10,7 +10,7 @@ export const PHOTO_ZONES: PhotoZone[] = ["body", "face", "neck", "torso", "tummy
 
 /** What the picture is called in the photo flyout: "Your portrait", "Foot pic of Alice". */
 export const ZONE_NOUN: Record<PhotoZone, string> = {
-    body: "photo", face: "portrait", neck: "neck photo", torso: "chest photo", tummy: "tummy pic", butt: "butt pic", thighs: "thigh photo", feet: "foot pic", hands: "hand pic",
+    body: "photo", face: "portrait", neck: "neck photo", torso: "chest photo", tummy: "tummy pic", butt: "booty pic", thighs: "thigh photo", feet: "foot pic", hands: "hand pic",
 };
 
 export interface Framing {
@@ -118,10 +118,10 @@ export const THIGH_POSES: PartPose[] = [
 export const BUTT_POSES: PartPose[] = [
     { posture: "standing", words: "standing relaxed with the weight on one leg, a hip gently shifted and the arms loose at their sides", tags: "standing, weight on one leg, arms at sides" },
     { posture: "standing", words: "standing with one knee a little bent and a hand resting on the hip", tags: "standing, hand on hip" },
-    { posture: "standing", words: "leaning a shoulder against a wall, one foot crossed over the other, seen from behind", tags: "standing, leaning against wall, crossed legs" },
+    { posture: "standing", words: "leaning a shoulder against a wall, one foot crossed over the other", tags: "standing, leaning against wall, crossed legs" },
     { posture: "standing", words: "stretching one arm up and the other loose, the back long and the waist curved", tags: "standing, stretching, arm up" },
     { posture: "lying on their front", words: "lying on their front on a bed, the legs relaxed and one knee a little bent", tags: "lying, on stomach, bent knee" },
-    { posture: "kneeling upright", words: "kneeling upright on a bed or the floor with the hands resting on the thighs, seen from behind", tags: "kneeling, hands on thighs" },
+    { posture: "kneeling upright", words: "kneeling upright on a bed or the floor with the hands resting on the thighs", tags: "kneeling, hands on thighs" },
     { posture: "sitting", words: "sitting on the floor or a bed with the legs folded to one side, turned away from the camera", tags: "sitting, wariza, legs to side" },
 ];
 
@@ -182,11 +182,11 @@ export function viewFor(zone: PhotoZone, selfie: boolean, mirror: boolean, rando
 const FROM_BEHIND = "The reference only shows the character from the front, so work in two steps. First, take in the character and "
     + "outfit exactly as the reference shows them. Then move the camera 180 degrees around them in space, to stand directly behind, "
     + "and draw only what that view shows: the back of the character and of every garment. Nothing at the front can be seen from "
-    + "there, so no neckline, collar, bust, cleavage, buttons, zip, front pockets, logo or pattern placed on the chest, necklace, "
-    + "navel or face is drawn, and nothing on the front is mirrored onto the back. What wraps round or hangs at the back is shown "
+    + "there, so no neckline, collar, chest, buttons, zip, front pockets, logo or pattern placed on the front, necklace "
+    + "or face is drawn, and nothing on the front is mirrored onto the back. What wraps round or hangs at the back is shown "
     + "in the same colours: hems, waistbands, ties and bows, back straps and lacing, a tail, hair falling down the back, and the "
-    + "seat of the skirt, shorts or panties, drawn as the back of the garment would really be cut.";
-const BEHIND_AVOID = "face, front view, facing viewer, from front, breasts, cleavage, navel, necklace, full body, feet";
+    + "back of the skirt, shorts or other lower garment, drawn as the back of that garment would really be cut.";
+const BEHIND_AVOID = "face, front view, facing viewer, from front, chest, neckline, navel, necklace, full body, feet";
 
 const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framing }> = {
     face: {
@@ -244,16 +244,16 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
     },
     butt: {
         selfie: {
-            words: `Framing: a self-taken close shot of their own rear, from just above the waist to the upper thighs. ${REFERENCE} ${FROM_BEHIND} `
+            words: `Framing: a self-taken close shot of their own back view, from just above the waist to the upper thighs: the lower back, hips and the back of the outfit. ${REFERENCE} ${FROM_BEHIND} `
                 + "It is taken with the phone held out behind them, low and angled back at themselves, so the camera looks at their back. "
-                + "The head is out of frame, cropped above the shoulder blades, and so are the legs below the thighs: the focus is the rear "
-                + "and whatever covers it, and the face is not shown.",
+                + "The head is out of frame, cropped above the shoulder blades, and so are the legs below the thighs: the focus is the back "
+                + "of the outfit, and the face is not shown.",
             tags: "from behind, back view, facing away, ass focus, pov, cropped torso, head out of frame, close-up", avoid: BEHIND_AVOID + ", looking at viewer",
         },
         other: {
-            words: `Framing: a close photo of the character's rear, from just above the waist to the upper thighs. ${REFERENCE} ${FROM_BEHIND} `
-                + "The head is out of frame, cropped above the shoulder blades, and so are the legs below the thighs: the focus is the rear "
-                + "and whatever covers it, and the face is not shown.",
+            words: `Framing: a close photo of the character from behind, from just above the waist to the upper thighs: the lower back, hips and the back of the outfit. ${REFERENCE} ${FROM_BEHIND} `
+                + "The head is out of frame, cropped above the shoulder blades, and so are the legs below the thighs: the focus is the back "
+                + "of the outfit, and the face is not shown.",
             tags: "from behind, back view, facing away, ass focus, cropped torso, head out of frame, close-up", avoid: BEHIND_AVOID,
         },
     },
@@ -308,7 +308,7 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
 
 /** How to frame a photo: of a part of the character, taken by them or by someone else, with the part held as `part` if it
  *  has a pose. A whole-body photo of someone else needs no words, but a selfie of the whole body is framed from the knees up. */
-export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, worn: { shod?: boolean; shoes?: boolean; warmers?: boolean; mirror?: boolean; look?: Look; covered?: boolean } = {}): Framing {
+export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, worn: { shod?: boolean; shoes?: boolean; warmers?: boolean; mirror?: boolean; look?: Look; covered?: boolean; handsBehind?: boolean; hogtied?: boolean } = {}): Framing {
     if (zone === "body")
         return selfie ? { words: SELFIE_FRAMING, tags: "cowboy shot", avoid: "full body" } : { words: "", tags: "", avoid: "" };
     const base = ZONES[zone][selfie ? "selfie" : "other"];
@@ -370,10 +370,29 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
         // tags say nothing either way, and the picture decides.
         if (!worn.covered) framing.tags += ", midriff, navel, stomach focus";
     } else if (zone === "butt") {
-        framing.words += " Anatomy for this shot: one back and one pair of hips in natural, symmetrical proportion, a smooth waist curve "
-            + "into the hips and two thighs running unbroken from the rear, with left and right the right way round for a view from behind. "
+        framing.words += " Anatomy for this shot: one back in natural, symmetrical proportion, a smooth waist curve "
+            + "into the hips and two thighs running unbroken below them, with left and right the right way round for a view from behind. "
             + "Nothing from the front shows through or at the sides. Any arm or hand in view has five fingers and belongs to the character.";
         framing.avoid += ", extra legs, bad anatomy, long torso, deformed hips, front view";
+        // Their hands are behind them in the reference, so from this side they're in the picture, at the small of the back.
+        if (worn.hogtied) {
+            // Lying on their front, the back faces up: the camera goes above them, not behind.
+            framing.words = framing.words
+                .replace("close photo of the character from behind", "close photo of the character from above")
+                .replace("to stand directly behind,", "to stand directly over them, high above, looking straight down at their back,");
+            framing.words += " The character is hogtied, lying on their front with the knees bent and the ankles drawn up toward the wrists bound "
+                + "behind the back. Seen from above, the picture shows the lower back and hips, with the bound hands and wrists at the small of the back "
+                + "and the ties holding them, exactly as the reference's restraints are worn. Each hand has five fingers and joins its own wrist.";
+            framing.words = framing.words.replace("for a view from behind", "for a view from above");
+            framing.tags = framing.tags.replace("from behind, back view, facing away", "from above, high angle, looking down, back view, facing away") + ", hogtied, arms behind back, on stomach";
+            framing.avoid += ", from behind, eye level, from below, standing, arms at sides, hidden hands, missing hands";
+        } else if (worn.handsBehind) {
+            framing.words += " The character's hands are held behind their back, as the reference shows, so they are in this view: keep both hands "
+                + "and wrists at the small of the back, in the same position and the same way round, with any gloves, cuffs, rope or other binding "
+                + "on them exactly as worn. Each hand has five fingers and joins its own wrist.";
+            framing.tags += ", arms behind back, hands behind back";
+            framing.avoid += ", arms at sides, hidden hands, missing hands";
+        }
     } else if (zone === "thighs") {
         framing.words += " Anatomy for this shot: exactly two legs, each one continuous thigh into knee, with the hips or hem joining them "
             + "correctly. The downward view foreshortens them, but they stay in natural, slim proportion, not widened or shortened, and "
@@ -409,16 +428,16 @@ export const ZONE_ACTIVITIES: { zone: Exclude<PhotoZone, "body">; name: string; 
         action: "SourceCharacter snaps a photo of TargetCharacter's neck.", selfAction: "SourceCharacter takes a selfie of PronounPossessive neck.",
     },
     {
-        zone: "torso", name: "TakeChestPhoto", groups: ["ItemBreast", "ItemNipples", "ItemNipplesPiercings"], label: "Take Chest Photo", selfLabel: "Take Chest Selfie",
+        zone: "torso", name: "TakeChestPhoto", groups: ["ItemBreast", "ItemTorso", "ItemTorso2", "ItemNipples", "ItemNipplesPiercings"], label: "Take Chest Photo", selfLabel: "Take Chest Selfie",
         action: "SourceCharacter snaps a photo of TargetCharacter's chest.", selfAction: "SourceCharacter takes a selfie of PronounPossessive chest.",
     },
     {
-        zone: "tummy", name: "TakeTummyPic", groups: ["ItemTorso", "ItemTorso2", "ItemPelvis"], label: "Take Tummy Pic", selfLabel: "Take Tummy Pic",
+        zone: "tummy", name: "TakeTummyPic", groups: ["ItemPelvis"], label: "Take Tummy Pic", selfLabel: "Take Tummy Pic",
         action: "SourceCharacter snaps a tummy pic of TargetCharacter.", selfAction: "SourceCharacter takes a picture of PronounPossessive own tummy.",
     },
     {
-        zone: "butt", name: "TakeButtPic", groups: ["ItemButt"], label: "Take Butt Pic", selfLabel: "Take Butt Pic",
-        action: "SourceCharacter snaps a butt pic of TargetCharacter.", selfAction: "SourceCharacter takes a picture of PronounPossessive own butt.",
+        zone: "butt", name: "TakeButtPic", groups: ["ItemButt"], label: "Take Booty Pic", selfLabel: "Take Booty Pic",
+        action: "SourceCharacter snaps a booty pic of TargetCharacter.", selfAction: "SourceCharacter takes a picture of PronounPossessive own butt.",
     },
     {
         zone: "thighs", name: "TakeThighPhoto", groups: ["ItemLegs"], label: "Take Thigh Photo", selfLabel: "Take Thigh Selfie",

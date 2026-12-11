@@ -9,6 +9,7 @@ import { downloadBlob } from "utils";
 import { styleHold } from "./quality";
 import { NATURAL_POSE } from "./shot";
 import { openHistory } from "./history";
+import { slug } from "./share";
 import type { HistoryItem, ShareCheck, ShareLabels } from "./share";
 
 export { NATURAL_POSE };
@@ -102,10 +103,12 @@ export interface PhotoRender {
 export interface PhotoSharer {
     /** Whether somewhere to upload to has been set. */
     ready(): boolean;
-    /** Whether each photo is uploaded as it comes. */
-    auto(): boolean;
     /** Why a photo of this kind may not be uploaded or shared now, if it may not. */
     blocked(check: ShareCheck | undefined): string | null;
+    /** The keys are saved with the account, and need a passphrase to use here. */
+    locked(): boolean;
+    /** Rejects with why if the passphrase is wrong. */
+    unlock(passphrase: string): Promise<void>;
     /** Resolves to the link. */
     upload(photo: Blob, labels?: ShareLabels): Promise<string>;
     /** Whether there is somewhere to read the uploaded photos from. */
@@ -203,7 +206,7 @@ class PhotoPanel {
         const entry: PhotoEntry = source ?? { id, photo, url, title, check: about?.check, labels: about?.labels, note: "", actions: [], renders: [], shown: -1 };
         let part: PhotoPart = entry;
         if (source) {
-            part = { id, photo, url, title };
+            part = { id, photo, url, title: source.title }; // a picture made from a photo keeps its title: "Booty pic of Alice"
             source.renders.push(part);
             source.shown = source.renders.length - 1;
             this.saveRender(source, part);
@@ -216,8 +219,21 @@ class PhotoPanel {
         this._minimized = false;
         this.render();
         this.slideUp();
-        if (this.sharer?.ready() && this.sharer.auto()) void this.upload(entry, part);
+        // Every photo and picture goes to the storage host once there is one: setting it up is what turns this on.
+        // It says nothing unless it fails, so it doesn't talk over what's being said about the photo.
+        if (this.sharer?.ready()) void this.upload(entry, part, true);
         return entry;
+    }
+
+    /** A saved file's name, without the extension: who's in it and what kind of photo, like "alice-booty-pic". A picture made
+     *  from the photo adds its number, and the time keeps two saves of the same thing apart. */
+    private fileBase(entry: PhotoEntry, shown: PhotoPart): string {
+        const { subjects = [], type = "" } = entry.labels ?? {};
+        const words = [slug(subjects.join(" ")), slug(type)].filter(Boolean);
+        if (!words.length) words.push(slug(entry.title) || "photo");
+        const at = entry.renders.indexOf(shown as PhotoRender);
+        if (at >= 0) words.push(`picture-${at + 1}`);
+        return `${words.join("-")}-${Date.now()}`;
     }
 
     update(entry: PhotoEntry, changes: Partial<Pick<PhotoEntry, "note" | "actions" | "handOff" | "sent">>): void {
@@ -274,7 +290,7 @@ class PhotoPanel {
         for (const s of fresh.filter(isRender)) {
             const slot = slots.get(s.of!);
             if (!slot) continue;
-            slot.renders.push({ id: s.id, photo: s.photo, url: URL.createObjectURL(s.photo), title: s.title, link: s.link });
+            slot.renders.push({ id: s.id, photo: s.photo, url: URL.createObjectURL(s.photo), title: slot.title, link: s.link }); // pictures saved before this kept their own title
             slot.shown = slot.renders.length - 1;
         }
         const current = this.current;
@@ -384,8 +400,9 @@ class PhotoPanel {
         else this.saveRender(entry, part as PhotoRender);
     }
 
-    /** Uploads one picture and resolves to its link, or null, saying why in the note. Asked twice, it's still one upload. */
-    private upload(entry: PhotoEntry, part: PhotoPart): Promise<string | null> {
+    /** Uploads one picture and resolves to its link, or null, saying why in the note. Asked twice, it's still one upload.
+     *  `quiet` is for the one that happens by itself: it doesn't say it's under way, or done, or that this photo may not go. */
+    private upload(entry: PhotoEntry, part: PhotoPart, quiet = false): Promise<string | null> {
         const sharer = this.sharer;
         if (part.link) return Promise.resolve(part.link);
         const going = this._uploads.get(part.id);
@@ -396,13 +413,13 @@ class PhotoPanel {
         }
         const why = sharer.blocked(entry.check);
         if (why) {
-            this.say(entry, why);
+            if (!quiet) this.say(entry, why);
             return Promise.resolve(null);
         }
         const job = sharer.upload(part.photo, entry.labels).then(link => {
             part.link = link;
             this.saveLink(entry, part);
-            this.say(entry, "Uploaded.");
+            if (!quiet) this.say(entry, "Uploaded.");
             return link;
         }, (error: unknown) => {
             this.say(entry, `Couldn't upload it: ${error instanceof Error ? error.message : "something went wrong."}`);
@@ -412,7 +429,11 @@ class PhotoPanel {
             if (this._root) this.render();
         });
         this._uploads.set(part.id, job);
-        this.say(entry, "Uploading…");
+        if (quiet) {
+            if (this._root) this.render(); // the buttons show it's under way
+        } else {
+            this.say(entry, "Uploading…");
+        }
         return job;
     }
 
@@ -460,6 +481,34 @@ class PhotoPanel {
             </div> as HTMLElement,
             menu,
         ];
+    }
+
+    /** Asks for the passphrase that opens the keys saved with the account, for a browser that has none yet. */
+    private askPassphrase(): void {
+        const sharer = this.sharer;
+        if (!sharer) return;
+        const dialog = <dialog class="lscg-photo-viewer lscg-photo-unlock" aria-label="Unlock sharing" /> as HTMLDialogElement;
+        const input = <input type="password" autocomplete="off" aria-label="Passphrase" placeholder="Passphrase" /> as HTMLInputElement;
+        const note = <div class="lscg-photo-note" role="status" /> as HTMLElement;
+        const go = <button type="button" class="lscg-photo-button" onClick={() => submit()}>Unlock</button> as HTMLButtonElement;
+        const submit = () => {
+            go.disabled = true;
+            note.textContent = "Unlocking…";
+            sharer.unlock(input.value).then(() => { dialog.close(); this.render(); }, (error: unknown) => {
+                note.textContent = error instanceof Error ? error.message : "Couldn't unlock it.";
+                go.disabled = false;
+            });
+        };
+        input.addEventListener("keydown", event => { if (event.key === "Enter") submit(); });
+        dialog.append(
+            <div class="lscg-photo-header"><b>Unlock sharing</b>{iconButton("Close", "Close", () => dialog.close(), "✕")}</div> as HTMLElement,
+            <p>Your keys are saved with your account, locked. Enter your passphrase to use them in this browser.</p> as HTMLElement,
+            input, go, note,
+        );
+        dialog.addEventListener("close", () => dialog.remove());
+        document.body.append(dialog);
+        dialog.showModal();
+        input.focus();
     }
 
     /** Comes up from below like a print out of an instant camera. */
@@ -513,7 +562,7 @@ class PhotoPanel {
         }
         parts.push(row(
             button("Save", () => {
-                downloadBlob(shown.photo, `lscg-photo-${Date.now()}.${shown.photo.type.split("/")[1] || "png"}`);
+                downloadBlob(shown.photo, `${this.fileBase(entry, shown)}.${shown.photo.type.split("/")[1] || "png"}`);
                 this.say(entry, "Download started.");
             }),
             button("Copy", () => {
@@ -521,6 +570,7 @@ class PhotoPanel {
             }),
         ));
         if (this.sharer?.ready()) parts.push(...this.shareContent(entry, shown, button));
+        else if (this.sharer?.locked()) parts.push(button("Unlock sharing", () => this.askPassphrase()));
         parts.push(<div class="lscg-photo-note" role="status">{entry.note}</div> as HTMLElement,
             ...entry.actions.map(action => button(action.label, action.run)));
         if (entry.handOff) parts.push(...this.handOffContent(entry, entry.handOff, button));

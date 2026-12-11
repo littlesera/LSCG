@@ -44,6 +44,8 @@ export interface ShotNeeds {
 
 const HEAD = /^(Hair|Eyes|Eyebrows|Mouth|Hat|Glasses|Mask|Head|Blindfold|ItemHead|ItemHood|ItemMouth|ItemEars|ItemNose)/;
 const HANDS = /^(Gloves|Bracelet|HandAccessory|ItemHands)/;
+/** Gloves, cuffs and the like on the hands: left out of shots where the hands aren't, and kept where they are. */
+export const isHandSlot = (slot: string): boolean => HANDS.test(slot);
 const FEET = /^(Shoes|ItemBoots|ItemFeet|Socks|Garters)/;
 const LEGS = /^(ItemLegs|ClothLower|Panties|SuitLower)/;
 
@@ -67,7 +69,7 @@ const NEEDS: Record<PhotoZone, ShotNeeds> = {
     neck: { posing: false, demeanour: false, build: false, footwear: false, anatomy: NECK_ANATOMY, scene: false, shows: except(FEET, LEGS, HANDS), keeps: slot => /^(ItemNeck|Necklace|Collar|Scarf)/.test(slot), keepWhere: "the neck" },
     torso: { posing: false, demeanour: false, build: true, footwear: false, anatomy: TORSO_ANATOMY, scene: false, shows: except(HEAD, FEET, LEGS) },
     tummy: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, shows: except(HEAD, FEET, HANDS) },
-    butt: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, shows: except(HEAD, FEET, HANDS), keepWhere: "the lower back, hips and rear", keeps: () => true, reaches: true },
+    butt: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, shows: except(HEAD, FEET, HANDS), keepWhere: "the lower back and hips", keeps: () => true, reaches: true },
     thighs: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, shows: except(HEAD, FEET, HANDS), keepWhere: "the thighs and legs", keeps: () => true, reaches: true },
     feet: { posing: false, demeanour: false, build: false, footwear: true, anatomy: "", scene: false, shows: except(HEAD, HANDS, UPPER, ARMS, PELVIS), keeps: except(/^(ClothLower|SuitLower)$/), keepWhere: "the legs and feet", reaches: true },
     hands: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, shows: except(HEAD, FEET, LEGS, UPPER, PELVIS), keepWhere: "the hand and wrist", keeps: () => true },

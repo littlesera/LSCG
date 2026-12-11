@@ -8,9 +8,13 @@ import { FOOT_POSES, HAND_POSES, HAND_VIEWS, NECK_POSES, PhotoZone, THIGH_POSES,
 import { PERSPECTIVE_AVOID, QUALITY_AVOID } from "PhotoArt/quality";
 import { guardsFor, posingFor, referencePose } from "PhotoArt/shot";
 import { distanceInRoom, distanceTo, duoCaptions } from "PhotoArt/duo";
-import { backendConfig, contentLimit, setBackendValue, setShareValue, shareConfig } from "PhotoArt/localConfig";
-import { fetchHistory, historyItem, ShareLabels, slug, uploadPhoto } from "PhotoArt/share";
+import { accountVault, backendConfig, contentLimit, forgetSecrets, keepsLocal, migrateShare, needsUnlock, saveSecrets, setBackendValue, setKeepLocal, setShareValue, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
+import { openVault, sealVault } from "PhotoArt/vault";
+import { fetchHistory, historyAvailable, historyItem, objectName, ShareLabels, shareConfigured, slug, uploadPhoto } from "PhotoArt/share";
+import { itemFromKey, signRequest } from "PhotoArt/s3";
 import { captionOf, filterHistory } from "PhotoArt/history";
+import { addBackend, backendList, makeMain, removeBackend, unlisted } from "PhotoArt/backendList";
+import { GuiPhotoArt } from "Settings/photoArt";
 import { handOffPrompt, handOffUrl, PhotoSharer, photoPanel } from "PhotoArt/panel";
 import { PhotoStore, SavedPhoto } from "PhotoArt/store";
 import { BACKENDS, blobToDataUrl, dataUrlToBlob, fillTemplate, PhotoRequest, safeUrl, cameraAngle } from "PhotoArt/providers";
@@ -232,6 +236,19 @@ describe("content level", () => {
 		expect(promptValues(posed("BackBoxTie"), false, "face").pose).toBe("standing");
 	});
 
+	it("leaves 'crotchless' out of the prompt for moderated services, and keeps it for those that don't moderate", () => {
+		const C = put(dressed(makeCharacter()), "SuitLower", "CrotchlessPantyhose", { Asset: undefined });
+		const item = (C as unknown as Character).Appearance.at(-1)!;
+		item.Asset.Description = "Crotchless Pantyhose";
+		const job = photos.createJob(C as unknown as Character, PNG, PNG);
+		const promptFor = (backend: string) => (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, backend);
+		for (const backend of ["openai", "gemini", "openrouter", "manual", "custom"]) {
+			expect(promptFor(backend)).toMatch(/Pantyhose/);
+			expect(promptFor(backend)).not.toMatch(/crotchless/i);
+		}
+		for (const backend of ["novelai", "pixai", "comfyui"]) expect(promptFor(backend)).toMatch(/crotchless/i);
+	});
+
 	it("puts the framing in every prompt, and no full-length shot in a tag prompt for a selfie", () => {
 		const me = Object.assign(makeCharacter(), { IsPlayer: () => true }) as unknown as Character;
 		const job = photos.createJob(me, PNG, PNG, "feet");
@@ -257,12 +274,12 @@ describe("content level", () => {
 		expect(byZone.face.groups).toEqual(expect.arrayContaining(["ItemNose", "ItemMouth", "ItemHead"]));
 		expect(byZone.neck.groups).toEqual(["ItemNeck"]);
 		expect(byZone.neck.label).toBe("Take Neck Photo");
-		expect(byZone.torso.groups).toEqual(["ItemBreast", "ItemNipples", "ItemNipplesPiercings"]);
+		expect(byZone.torso.groups).toEqual(["ItemBreast", "ItemTorso", "ItemTorso2", "ItemNipples", "ItemNipplesPiercings"]);
 		expect(byZone.butt.groups).toEqual(["ItemButt"]);
-		expect(byZone.butt.label).toBe("Take Butt Pic");
+		expect(byZone.butt.label).toBe("Take Booty Pic");
 		expect(byZone.torso.label).toBe("Take Chest Photo");
 		expect(byZone.torso.selfLabel).toBe("Take Chest Selfie");
-		expect(byZone.tummy.groups).toEqual(expect.arrayContaining(["ItemTorso", "ItemTorso2", "ItemPelvis"]));
+		expect(byZone.tummy.groups).toEqual(["ItemPelvis"]);
 		expect(byZone.tummy.label).toBe("Take Tummy Pic");
 		expect(byZone.thighs.groups).toContain("ItemLegs");
 		expect(byZone.thighs.label).toBe("Take Thigh Photo");
@@ -836,18 +853,45 @@ describe("content level", () => {
 
 		it("takes a butt pic from behind, asking for the camera to be turned and the front's details left out", () => {
 			const C = Object.assign(dressed(makeCharacter()), { GetPronouns: () => "SheHer" }) as unknown as Character;
-			for (const selfie of [false, true]) {
-				const v = promptValuesWithFeet(C, false, "butt");
-				expect(v.frame).toContain("move the camera 180 degrees around them");
-				expect(v.frame).toContain("no neckline, collar, bust");
-				expect(v.frame).toContain("one back and one pair of hips");
-				expect(v.tags).toContain("from behind");
-				expect(v.avoid).toMatch(/front view/);
-				expect(v.avoid).toMatch(/cleavage/);
-				// The framing fixes the view, so no random angle (possibly a front one) is added.
-				expect(v.view).toBe("");
-				expect(selfie ? true : v.selfie).toBeDefined();
-			}
+			const v = promptValuesWithFeet(C, false, "butt");
+			expect(v.frame).toContain("move the camera 180 degrees around them");
+			expect(v.frame).toContain("no neckline, collar, chest");
+			expect(v.frame).toContain("one back in natural, symmetrical proportion");
+			expect(v.tags).toContain("from behind");
+			expect(v.avoid).toContain("front view");
+			expect(v.avoid).toContain("neckline");
+			expect(`${v.frame} ${v.avoid}`).not.toMatch(/(rear|panties|breasts?|cleavage|bust)/i);
+			// The framing fixes the view, so no random angle (possibly a front one) is added.
+			expect(v.view).toBe("");
+		});
+
+		it("includes the hands, and what's on them, in a booty pic only when the reference has them behind the back", () => {
+			const tied = (...DrawPose: string[]) => Object.assign(put(put(dressed(makeCharacter()), "Gloves", "Mittens"), "ItemArms", "Cuffs"), { GetPronouns: () => "SheHer", DrawPose, ActivePose: [] }) as unknown as Character;
+			const behind = promptValues(tied("BackCuffs"), false, "butt");
+			expect(behind.frame).toContain("hands are held behind their back");
+			expect(behind.tags).toContain("hands behind back");
+			expect(behind.avoid).toContain("hidden hands");
+			expect(behind.description).toMatch(/Mittens/);
+			// Free hands stay out of it, as does any other shot of someone tied that way.
+			const free = promptValues(tied(), false, "butt");
+			expect(free.frame).not.toContain("hands are held behind their back");
+			expect(free.description).not.toMatch(/Mittens/);
+			expect(promptValues(tied("BackCuffs"), false, "thighs").frame).not.toContain("hands are held behind their back");
+		});
+
+		it("shoots a hogtied booty pic from above, not from behind, with the bound hands in it", () => {
+			const C = Object.assign(put(dressed(makeCharacter()), "Gloves", "Mittens"), { GetPronouns: () => "SheHer", DrawPose: ["Hogtied", "Kneel"], ActivePose: [] }) as unknown as Character;
+			const v = promptValues(C, false, "butt");
+			expect(v.frame).toContain("from above");
+			expect(v.frame).toContain("looking straight down at their back");
+			expect(v.frame).toContain("hogtied");
+			expect(v.frame).not.toContain("directly behind");
+			expect(v.tags).toContain("from above");
+			expect(v.tags).not.toMatch(/from behind(?!.*avoid)/);
+			expect(v.avoid).toContain("from behind");
+			expect(v.description).toMatch(/Mittens/);
+			// Other shots of them are unchanged.
+			expect(promptValues(C, false, "thighs").frame).not.toContain("looking straight down at their back");
 		});
 
 		it("tunes every zone's look to she/her, he/him and anyone else", () => {
@@ -1149,7 +1193,7 @@ describe("sending", () => {
 		photos.OnPhoto(player() as unknown as Character, PNG);
 		expect(fetchMock).not.toHaveBeenCalled();
 		click("Send to OpenAI");
-		await vi.waitFor(() => expect(document.body.textContent).toContain("Your picture from OpenAI"));
+		await vi.waitFor(() => expect(photoPanel.current!.renders).toHaveLength(1));
 		expect(fetchMock).toHaveBeenCalledOnce();
 	});
 
@@ -1182,6 +1226,171 @@ describe("sending", () => {
 		photos.OnPhoto(player() as unknown as Character, PNG);
 		expect(document.body.textContent).toContain("Send to NovelAI");
 		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	describe("to more than one backend", () => {
+		const answer = async (url: unknown) => String(url).includes("generateContent")
+			? json({ candidates: [{ content: { parts: [{ inlineData: { data: "aGVsbG8=", mimeType: "image/png" } }] } }] })
+			: json({ data: [{ b64_json: "aGVsbG8=" }] });
+		const sentTo = () => fetchMock.mock.calls.map(c => String(c[0]));
+
+		beforeEach(() => {
+			setBackendValue("gemini", "key", "g-test");
+			setBackendValue("openai", "limit", ContentLevel.Exposed);
+			setBackendValue("gemini", "limit", ContentLevel.Restrained);
+			photos.settings.alsoSend = ["gemini"];
+			fetchMock.mockImplementation(answer);
+		});
+
+		it("waits, then sends to just the one that's clicked", async () => {
+			photos.OnPhoto(player() as unknown as Character, PNG);
+			expect(fetchMock).not.toHaveBeenCalled();
+			expect(document.body.textContent).toContain("Send to all (2)");
+			click("Send to Google Gemini");
+			await vi.waitFor(() => expect(document.body.textContent).toContain("Sent to Google Gemini."));
+			expect(sentTo()).toHaveLength(1);
+			expect(sentTo()[0]).toContain("generateContent");
+			// The other is still waiting, and is now the only one.
+			expect(document.body.textContent).toContain("Send to OpenAI");
+			expect(document.body.textContent).not.toContain("Send to all");
+		});
+
+		it("sends to every one with Send to all, one after another", async () => {
+			photos.OnPhoto(player() as unknown as Character, PNG);
+			click("Send to all (2)");
+			await vi.waitFor(() => expect(document.body.textContent).toContain("Sent to Google Gemini."));
+			// Each keeps the photo's own title.
+			expect(photoPanel.current!.renders.map(r => r.title)).toEqual([photoPanel.current!.title, photoPanel.current!.title]);
+			expect(photoPanel.current!.note).toBe("Sent to OpenAI. Sent to Google Gemini.");
+			expect(sentTo().filter(u => u.includes("generateContent"))).toHaveLength(1);
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+			expect(document.body.textContent).not.toContain("Send to OpenAI");
+		});
+
+		it("sends straight to all of them when not asked to confirm", async () => {
+			photos.settings.confirm = false;
+			photos.OnPhoto(player() as unknown as Character, PNG);
+			await vi.waitFor(() => expect(photoPanel.current!.renders).toHaveLength(2));
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+		});
+
+		it("keeps a failure to itself, offers it again, and still sends the others", async () => {
+			fetchMock.mockImplementation(async url => String(url).includes("generateContent") ? json({}, 500) : answer(url));
+			photos.OnPhoto(player() as unknown as Character, PNG);
+			click("Send to all (2)");
+			await vi.waitFor(() => expect(photoPanel.current!.note).toContain("Sent to OpenAI."));
+			expect(photoPanel.current!.note).toContain("Photolab:");
+			expect(photoPanel.current!.renders).toHaveLength(1);
+			expect(document.body.textContent).toContain("Send to Google Gemini");
+		});
+
+		it("leaves out one that's over its limit or not set up, and says so", () => {
+			setBackendValue("gemini", "limit", ContentLevel.Clothed);
+			put(player(), "ItemArms", "HempRope");
+			setBackendValue("openai", "limit", ContentLevel.Restrained);
+			setBackendValue("pixai", "key", "");
+			photos.settings.alsoSend = ["gemini", "pixai"];
+			photos.OnPhoto(player() as unknown as Character, PNG);
+			const note = photoPanel.current!.note;
+			expect(note).toContain("Not sent to Google Gemini");
+			expect(note).toContain("Not sent to PixAI: it isn't set up");
+			expect(note).toContain("Not sent yet");
+			expect(document.body.textContent).toContain("Send to OpenAI");
+			expect(document.body.textContent).not.toContain("Send to all");
+			expect(fetchMock).not.toHaveBeenCalled();
+		});
+
+		it("counts the chosen backend once, whatever's listed", () => {
+			photos.settings.alsoSend = ["openai", "gemini", "gemini"];
+			photos.OnPhoto(player() as unknown as Character, PNG);
+			expect(document.body.textContent).toContain("Send to all (2)");
+		});
+	});
+
+	describe("the list of backends", () => {
+		const list = () => backendList(photos.settings);
+		beforeEach(() => { photos.settings.backend = "manual"; photos.settings.alsoSend = []; });
+
+		it("starts with just the main one, and reads accounts from before the list the same", () => {
+			expect(list()).toEqual(["manual"]);
+			photos.settings.backend = "openai";
+			photos.settings.alsoSend = undefined;
+			expect(list()).toEqual(["openai"]);
+			photos.settings.alsoSend = ["gemini", "openai", "nonsense" as never, "gemini"];
+			expect(list()).toEqual(["openai", "gemini"]);
+		});
+
+		it("adds to the end, once, and says what's left to add", () => {
+			photos.settings.backend = "openai";
+			addBackend(photos.settings, "gemini");
+			addBackend(photos.settings, "pixai");
+			addBackend(photos.settings, "gemini");
+			addBackend(photos.settings, "openai");
+			expect(list()).toEqual(["openai", "gemini", "pixai"]);
+			expect(unlisted(photos.settings)).not.toContain("gemini");
+			expect(unlisted(photos.settings)).toContain("novelai");
+		});
+
+		it("makes another the main one, keeping the old main in the list", () => {
+			photos.settings.backend = "openai";
+			photos.settings.alsoSend = ["gemini", "pixai"];
+			makeMain(photos.settings, "pixai");
+			expect(list()).toEqual(["pixai", "openai", "gemini"]);
+			expect(photos.settings.backend).toBe("pixai");
+		});
+
+		it("removes one, passes on the main one if it was that, and keeps the last", () => {
+			photos.settings.backend = "openai";
+			photos.settings.alsoSend = ["gemini", "pixai"];
+			removeBackend(photos.settings, "gemini");
+			expect(list()).toEqual(["openai", "pixai"]);
+			removeBackend(photos.settings, "openai");
+			expect(list()).toEqual(["pixai"]);
+			expect(photos.settings.backend).toBe("pixai");
+			removeBackend(photos.settings, "pixai");
+			expect(list()).toEqual(["pixai"]);
+		});
+
+		describe("on the settings screen", () => {
+			let page: GuiPhotoArt;
+			const host = () => document.getElementById("lscg-photolab-settings")!;
+			const backendsTab = () => Array.from(host().querySelectorAll<HTMLElement>(".lscg-kit-panel")).find(p => p.querySelector(".lscg-photo-backends"))!;
+			const summaries = () => Array.from(backendsTab().querySelectorAll(".lscg-photo-backends > details > summary")).map(s => s.textContent);
+			const press = (scope: ParentNode, label: string) =>
+				Array.from(scope.querySelectorAll("button")).find(b => b.textContent === label)!.click();
+
+			beforeEach(() => {
+				HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
+				HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.removeAttribute("open"); this.dispatchEvent(new Event("close")); };
+				Object.assign(globalThis, { MainCanvas: { canvas: document.createElement("canvas") }, CommonGetFontName: () => "arial" });
+				page = new GuiPhotoArt(photos);
+				page.Load();
+			});
+			afterEach(() => { page.Unload(); document.body.replaceChildren(); });
+
+			it("shows only the backends in the list, main first, and adds from a popup", () => {
+				expect(summaries()).toEqual(["Manual hand-off (main)"]);
+				press(backendsTab(), "Add…");
+				const dialog = host().querySelector("dialog")!;
+				expect(dialog.textContent).not.toContain("Manual hand-off");
+				press(dialog, "Google Gemini"); // its key isn't set
+				expect(summaries()).toEqual(["Manual hand-off (main)", "Google Gemini - not set up yet"]);
+				expect(photos.settings.alsoSend).toEqual(["gemini"]);
+				expect(host().querySelector("dialog")).toBeNull(); // it closed
+			});
+
+			it("makes one the main one, or removes it, from inside its row", () => {
+				addBackend(photos.settings, "openai");
+				page.Unload();
+				page.Load();
+				const row = () => backendsTab().querySelectorAll<HTMLElement>(".lscg-photo-backends > details")[1];
+				press(row(), "Make main");
+				expect(summaries()).toEqual(["OpenAI (main)", "Manual hand-off"]);
+				press(row(), "Remove");
+				expect(summaries()).toEqual(["OpenAI (main)"]);
+				expect(photos.settings.backend).toBe("openai");
+			});
+		});
 	});
 
 	it("adds what's in the photo to a prompt you wrote, unless it places it or you turn that off", async () => {
@@ -1306,6 +1515,24 @@ describe("manual hand-off", () => {
 		expect(url("https://chatgpt.com.example/")).toBe("https://chatgpt.com.example/");
 	});
 
+	it("names a saved file after who's in it and what kind of photo, for the photo and each picture made from it", () => {
+		const names: string[] = [];
+		const spy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+		const saveShown = () => { Array.from(document.querySelectorAll("button")).find(b => b.textContent === "Save")!.click(); return names[names.length - 1]; };
+		try {
+			const labels = { title: "Booty pic of Alice", subjects: ["Alice"], type: "booty pic", room: "", date: 0 };
+			const entry = photoPanel.add(new Blob(["one"], { type: "image/png" }), "Booty pic of Alice", undefined,
+				{ check: { level: 0, why: "", barred: undefined, who: [1] } as never, labels });
+			expect(saveShown()).toMatch(/^alice-booty-pic-\d+\.png$/);
+			photoPanel.add(new Blob(["two"], { type: "image/png" }), "Your picture from OpenAI", entry);
+			expect(saveShown()).toMatch(/^alice-booty-pic-picture-1-\d+\.png$/);
+			expect(document.querySelector(".lscg-photo-header b")?.textContent).toBe("Booty pic of Alice");
+			// Nothing known about it: the title does.
+			photoPanel.add(new Blob(["three"], { type: "image/png" }), "Test picture");
+			expect(saveShown()).toMatch(/^test-picture-\d+\.png$/);
+		} finally { spy.mockRestore(); }
+	});
+
 	it("keeps photos in storage, brings them back after logging in again without opening the flyout, and deletes them on request", async () => {
 		const rows = new Map<number, SavedPhoto>();
 		const store: PhotoStore = {
@@ -1333,13 +1560,13 @@ describe("manual hand-off", () => {
 		const made = photoPanel.add(new Blob(["made"], { type: "image/png" }), "Your picture from X", photoPanel.current);
 		expect(made).toBe(photoPanel.current);
 		expect(photoPanel.count).toBe(1);
-		expect(panel().textContent).toContain("Your picture from X");
+		expect(panel().querySelector(".lscg-photo-header b")?.textContent).toBe("Your photo");
 		expect(panel().textContent).toContain("Photo");
 		expect(rows.get(photoPanel.current!.renders[0].id)?.of).toBe(photoPanel.current!.id);
 		photoPanel.close();
 		await photoPanel.keep(store);
 		expect(photoPanel.count).toBe(1);
-		expect(photoPanel.current?.renders.map(r => r.title)).toEqual(["Your picture from X"]);
+		expect(photoPanel.current?.renders.map(r => r.title)).toEqual(["Your photo"]);
 		photoPanel.show();
 		// Only the last ten are kept.
 		for (let i = 0; i < 11; i++) photoPanel.add(new Blob([`p${i}`], { type: "image/png" }), `Photo ${i}`);
@@ -1908,6 +2135,8 @@ describe("sharing photos", () => {
 	const lastCall = () => fetchMock.mock.calls.at(-1)!;
 
 	beforeEach(() => {
+		vi.stubGlobal("ServerPlayerExtensionSettingsSync", vi.fn());
+		setShareValue("host", "custom");
 		setShareValue("url", "https://up.example.com/upload");
 		setShareValue("key", "sekret");
 	});
@@ -2015,12 +2244,282 @@ describe("sharing photos", () => {
 		expect(captionOf(items[1])).toBe("Bea · foot pic · Dungeon");
 	});
 
+	describe("to a bucket", () => {
+		/** What the account holds for Photolab, in its own block: not in the mod's settings, which are saved on every change. */
+		const account = () => JSON.parse(String((player() as unknown as { ExtensionSettings?: Record<string, string> }).ExtensionSettings?.LSCG_Photolab || "{}")) as
+			{ share?: Record<string, unknown>; vault?: { data: string; share?: boolean } };
+		const bucket = () => {
+			setShareValue("host", "r2");
+			setShareValue("account", "acct123");
+			setShareValue("bucket", "pics");
+			setShareValue("accessKey", "AKID1234");
+			setShareValue("secretKey", "s3cr3tvalue");
+			setShareValue("publicBase", "https://pics.example.com/");
+			setShareValue("prefix", "photos");
+		};
+
+		it("keeps what isn't secret with the account, and the keys and the endpoint in this browser", () => {
+			bucket();
+			setShareValue("endpoint", "https://s3.example.com");
+			setShareValue("limit", ContentLevel.Exposed);
+			const held = JSON.stringify(account());
+			expect(account().share).toMatchObject({ account: "acct123", bucket: "pics", publicBase: "https://pics.example.com/", prefix: "photos", limit: ContentLevel.Exposed }); // the default host isn't stored
+			expect(held).not.toMatch(/AKID1234|s3cr3tvalue|s3.example.com/);
+			expect(JSON.stringify(player().LSCG)).not.toMatch(/acct123|pics|AKID1234|s3cr3tvalue/); // the mod's own settings carry none of it
+			expect(ServerPlayerExtensionSettingsSync).toHaveBeenCalledWith("LSCG_Photolab");
+			const local = localStorage.getItem("LSCG_1_PhotoShare")!;
+			expect(local).toContain("AKID1234");
+			expect(local).toContain("s3cr3tvalue");
+			expect(local).toContain("s3.example.com");
+			expect(local).not.toMatch(/pics|acct123/);
+			expect(shareConfig()).toMatchObject({ bucket: "pics", accessKey: "AKID1234", endpoint: "https://s3.example.com" });
+			// Back to a default, it's taken out of the account's settings rather than kept.
+			setShareValue("limit", ContentLevel.Restrained);
+			expect(account().share).not.toHaveProperty("limit");
+		});
+
+		it("never sends it to the room", () => {
+			bucket();
+			expect(JSON.stringify(core.publicSettings)).not.toMatch(/acct123|pics.example|AKID1234|s3cr3tvalue/);
+			expect(core.publicSettings.PhotoArtModule).toEqual({ enabled: false, allowance: "Nobody" });
+		});
+
+		it("on a new browser has the setup from the account but isn't ready until the keys are entered", () => {
+			bucket();
+			localStorage.clear(); // another browser: the account's settings come along, the keys don't
+			expect(shareConfig()).toMatchObject({ host: "r2", bucket: "pics", publicBase: "https://pics.example.com/" });
+			expect(shareConfigured(shareConfig())).toBe(false);
+			setShareValue("accessKey", "AKID1234");
+			setShareValue("secretKey", "s3cr3tvalue");
+			expect(shareConfigured(shareConfig())).toBe(true);
+		});
+
+		it("moves what an earlier version kept only in this browser over to the account, leaving the keys", () => {
+			localStorage.setItem("LSCG_1_PhotoShare", JSON.stringify({ host: "r2", account: "acct123", bucket: "old", limit: 3, accessKey: "AKID1234", secretKey: "s3cr3tvalue", endpoint: "https://s3.example.com" }));
+			(player() as unknown as { ExtensionSettings: Record<string, string> }).ExtensionSettings = { LSCG_Photolab: JSON.stringify({ share: { bucket: "newer" } }) }; // the account already has this one
+			migrateShare();
+			expect(account().share).toEqual({ bucket: "newer", host: "r2", account: "acct123", limit: 3 });
+			expect(JSON.parse(localStorage.getItem("LSCG_1_PhotoShare")!)).toEqual({ accessKey: "AKID1234", secretKey: "s3cr3tvalue", endpoint: "https://s3.example.com" });
+			expect(shareConfig().bucket).toBe("newer");
+			migrateShare(); // nothing more to move
+			expect(account().share).toEqual({ bucket: "newer", host: "r2", account: "acct123", limit: 3 });
+		});
+
+		it("moves what a development version kept in the mod's own settings into the account's block", () => {
+			(photos.settings as unknown as { share?: unknown }).share = { bucket: "early", prefix: "p" };
+			migrateShare();
+			expect(account().share).toEqual({ host: "custom", bucket: "early", prefix: "p" }); // beside what the account had
+			expect((photos.settings as unknown as { share?: unknown }).share).toBeUndefined();
+		});
+
+		it("locks settings with a passphrase, and opens them only with it", async () => {
+			const secrets = { backends: { openai: { key: "sk-1234", limit: 2 } }, share: { accessKey: "AKID1234", secretKey: "s3cr3tvalue", endpoint: "https://s3.example.com" } };
+			const vault = await sealVault(secrets, "correct horse battery", 1000);
+			expect(JSON.stringify(vault)).not.toMatch(/sk-1234|AKID1234|s3cr3tvalue|s3\.example/);
+			expect(vault).toMatchObject({ v: 1, iter: 1000 });
+			expect(await openVault(vault, "correct horse battery")).toEqual(secrets);
+			await expect(openVault(vault, "correct horse batterY")).rejects.toThrow("doesn't open the saved keys");
+			await expect(openVault({ ...vault, data: vault.data.slice(0, -4) + "AAAA" }, "correct horse battery")).rejects.toThrow("doesn't open");
+			await expect(openVault({ ...vault, v: 2 } as never, "correct horse battery")).rejects.toThrow("can't read");
+			// Locked twice, it's not the same bytes: nothing to compare between copies.
+			const second = await sealVault(secrets, "correct horse battery", 1000);
+			expect(second.salt).not.toBe(vault.salt);
+			expect(second.data).not.toBe(vault.data);
+			await expect(sealVault(secrets, "short", 1000)).rejects.toThrow("at least 10 characters");
+		});
+
+		it("keeps every key and setting with the account, locked, and brings them back in a browser that has none", async () => {
+			bucket();
+			setShareValue("endpoint", "https://s3.example.com");
+			setBackendValue("openai", "key", "sk-secret");
+			setBackendValue("openai", "limit", ContentLevel.Restrained);
+			setBackendValue("custom", "url", "https://hook.example.com/x");
+			setBackendValue("novelai", "key", "nai-secret");
+			setBackendValue("novelai", "styleImage", "data:image/jpeg;base64,AAAA");
+			expect(needsUnlock()).toBe(false); // it's all right here
+			await expect(saveSecrets("too short")).rejects.toThrow("at least 10 characters");
+			expect(accountVault()).toBeUndefined();
+			await saveSecrets("correct horse battery");
+			expect(accountVault()).toMatchObject({ v: 1, share: true });
+			expect(JSON.stringify(account())).not.toMatch(/AKID1234|s3cr3tvalue|s3\.example\.com|sk-secret|nai-secret|hook\.example\.com|AAAA/);
+			// The locked copy is in the account's own block, so the mod's settings, which are saved over and over, don't carry it.
+			expect(JSON.stringify(player().LSCG)).not.toContain(accountVault()!.data);
+			expect(JSON.stringify(core.publicSettings)).not.toContain(accountVault()!.data);
+
+			// A private window, or another browser: the account's settings, and none of what was kept in the browser.
+			localStorage.clear();
+			expect(needsUnlock()).toBe(true);
+			expect(shareLocked()).toBe(true);
+			expect(shareConfigured(shareConfig())).toBe(false);
+			expect(backendConfig("openai").key).toBeUndefined();
+			await expect(unlockSecrets("not the passphrase")).rejects.toThrow("doesn't open");
+			expect(needsUnlock()).toBe(true);
+			await unlockSecrets("correct horse battery");
+			expect(needsUnlock()).toBe(false);
+			expect(shareLocked()).toBe(false);
+			expect(shareConfig()).toMatchObject({ accessKey: "AKID1234", secretKey: "s3cr3tvalue", endpoint: "https://s3.example.com", bucket: "pics" });
+			expect(shareConfigured(shareConfig())).toBe(true);
+			expect(backendConfig("openai")).toMatchObject({ key: "sk-secret", limit: ContentLevel.Restrained });
+			expect(backendConfig("custom").url).toBe("https://hook.example.com/x");
+			expect(backendConfig("novelai").key).toBe("nai-secret");
+			expect(backendConfig("novelai").styleImage).toBeUndefined(); // too big to keep with the account
+
+			forgetSecrets();
+			expect(accountVault()).toBeUndefined();
+			expect(backendConfig("openai").key).toBe("sk-secret"); // this browser keeps its own
+			await expect(unlockSecrets("correct horse battery")).rejects.toThrow("Nothing is saved");
+		});
+
+		it("keeps everything in this browser if asked, and goes back to syncing when turned off", async () => {
+			bucket();
+			setBackendValue("openai", "key", "sk-secret");
+			await saveSecrets("correct horse battery");
+			expect(account().share).toBeDefined();
+			expect(account().vault).toBeDefined();
+			setKeepLocal(true);
+			expect(keepsLocal()).toBe(true);
+			// What the account held comes here, and the account keeps none of it, nor the locked copy.
+			expect(account()).toEqual({});
+			expect(accountVault()).toBeUndefined();
+			expect(JSON.stringify(player().LSCG)).not.toMatch(/acct123|pics|AKID1234|sk-secret/);
+			expect(shareConfig()).toMatchObject({ account: "acct123", bucket: "pics", publicBase: "https://pics.example.com/", accessKey: "AKID1234" });
+			expect(localStorage.getItem("LSCG_1_PhotoShare")).toContain("acct123");
+			expect(needsUnlock()).toBe(false);
+			// From then on it's all written here.
+			setShareValue("bucket", "other");
+			expect(account()).toEqual({});
+			expect(shareConfig().bucket).toBe("other");
+			migrateShare();
+			expect(account()).toEqual({});
+			await expect(saveSecrets("correct horse battery")).rejects.toThrow("keep everything in this browser only");
+			// Turned off, the synced settings go back to the account, and the keys stay here.
+			setKeepLocal(false);
+			expect(account().share).toMatchObject({ account: "acct123", bucket: "other" });
+			expect(account().share).not.toHaveProperty("accessKey");
+			expect(JSON.parse(localStorage.getItem("LSCG_1_PhotoShare")!)).toMatchObject({ accessKey: "AKID1234", secretKey: "s3cr3tvalue" });
+			expect(JSON.parse(localStorage.getItem("LSCG_1_PhotoShare")!)).not.toHaveProperty("bucket");
+			expect(shareConfig().bucket).toBe("other");
+		});
+
+		it("saves only what's there, and not more than the account can hold", async () => {
+			localStorage.clear(); // the setup around these tests has put a host in
+			await expect(saveSecrets("correct horse battery")).rejects.toThrow("no keys or settings in this browser");
+			setBackendValue("comfyui", "workflow", "x".repeat(200_000));
+			await expect(saveSecrets("correct horse battery")).rejects.toThrow("too big to keep with your account");
+			expect(accountVault()).toBeUndefined();
+		});
+
+		it("has no sharing keys to unlock for a custom host, or if the saved copy has none", async () => {
+			bucket();
+			await saveSecrets("correct horse battery");
+			localStorage.clear();
+			setShareValue("host", "custom");
+			expect(shareLocked()).toBe(false);
+			setShareValue("host", "r2");
+			forgetSecrets();
+			setBackendValue("openai", "key", "sk-secret");
+			await saveSecrets("correct horse battery");
+			expect(accountVault()?.share).toBe(false);
+			localStorage.clear();
+			expect(needsUnlock()).toBe(true);
+			expect(shareLocked()).toBe(false); // it wouldn't help
+		});
+
+		it("signs a request the way AWS documents it", async () => {
+			// The example "GET Object" request in AWS's Signature Version 4 guide.
+			const headers = await signRequest({
+				method: "GET", url: "https://examplebucket.s3.amazonaws.com/test.txt", region: "us-east-1",
+				accessKey: "AKIAIOSFODNN7EXAMPLE", secretKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+				now: new Date(Date.UTC(2013, 4, 24)), headers: { Range: "bytes=0-9" },
+				payloadHash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			});
+			expect(headers.Authorization).toContain("Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request");
+			expect(headers.Authorization).toContain("SignedHeaders=host;range;x-amz-content-sha256;x-amz-date");
+			expect(headers.Authorization).toContain("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41");
+		});
+
+		it("needs the account, bucket, both keys and a public address before it's ready", () => {
+			setShareValue("host", "r2");
+			expect(shareConfigured(shareConfig())).toBe(false);
+			bucket();
+			expect(shareConfigured(shareConfig())).toBe(true);
+			expect(historyAvailable(shareConfig())).toBe(true);
+			setShareValue("history", false);
+			expect(historyAvailable(shareConfig())).toBe(false);
+			setShareValue("account", "");
+			expect(shareConfigured(shareConfig())).toBe(false);
+			setShareValue("host", "s3");
+			expect(shareConfigured(shareConfig())).toBe(false); // no endpoint
+			setShareValue("endpoint", "https://s3.example.com");
+			expect(shareConfigured(shareConfig())).toBe(true);
+		});
+
+		it("puts the file in the bucket, signed, under the folder, with its labels in the name", async () => {
+			bucket();
+			fetchMock.mockResolvedValue(new Response("", { status: 200 }));
+			const link = await uploadPhoto(photo(), shareConfig(), labels);
+			const [url, init] = lastCall();
+			const key = /^https:\/\/acct123\.r2\.cloudflarestorage\.com\/pics\/(photos\/2026-12-10__cozy-room__sera~alice__selfie__[0-9a-f]{32}\.png)$/.exec(url)![1];
+			expect(init?.method).toBe("PUT");
+			const headers = new Headers(init?.headers);
+			expect(headers.get("Authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=AKID1234\/\d{8}\/auto\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/);
+			expect(headers.get("x-amz-content-sha256")).toBe("UNSIGNED-PAYLOAD");
+			expect(headers.get("Content-Type")).toBe("image/png");
+			expect(link).toBe(`https://pics.example.com/${key}`);
+		});
+
+		it("names the file with nothing but a random name where labels are off", async () => {
+			expect(objectName("abc", "jpg")).toBe("abc.jpg");
+			expect(objectName("abc", "jpg", { ...labels, subjects: [], room: "" })).toBe("2026-12-10______selfie__abc.jpg");
+			expect(objectName("abc", "jpg", labels)).toBe("2026-12-10__cozy-room__sera~alice__selfie__abc.jpg");
+		});
+
+		it("reads a file's labels back out of its name", () => {
+			const item = itemFromKey("photos/2026-12-10__cozy-room__sera~alice__selfie__abc.jpg", "https://pics.example.com/x.jpg");
+			expect(item).toMatchObject({ subjects: ["Sera", "Alice"], type: "Selfie", room: "Cozy Room" });
+			expect(item.date).toBe(Date.parse("2026-12-10T12:00:00Z"));
+			expect(itemFromKey("photos/random.jpg", "https://pics.example.com/r.jpg", 5)).toEqual({ url: "https://pics.example.com/r.jpg", subjects: [], date: 5 });
+			const none = itemFromKey("2026-12-10____selfie__abc.jpg", "https://pics.example.com/n.jpg");
+			expect(none.room).toBeUndefined();
+		});
+
+		it("lists the bucket's photos, newest first, as links on the public address", async () => {
+			bucket();
+			fetchMock.mockResolvedValue(new Response(`<?xml version="1.0"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+				<Contents><Key>photos/2026-12-01__dungeon__bea__foot-pic__aaa.jpg</Key><LastModified>2026-12-01T10:00:00.000Z</LastModified></Contents>
+				<Contents><Key>photos/notes.txt</Key><LastModified>2026-12-09T10:00:00.000Z</LastModified></Contents>
+				<Contents><Key>photos/2026-12-10__cozy-room__sera~alice__selfie__bbb.jpg</Key><LastModified>2026-12-10T10:00:00.000Z</LastModified></Contents>
+			</ListBucketResult>`));
+			const items = await fetchHistory(shareConfig());
+			const [url, init] = lastCall();
+			expect(url).toBe("https://acct123.r2.cloudflarestorage.com/pics?list-type=2&max-keys=1000&prefix=photos%2F");
+			expect(init?.method).toBe("GET");
+			expect(items.map(i => i.url)).toEqual([
+				"https://pics.example.com/photos/2026-12-10__cozy-room__sera~alice__selfie__bbb.jpg",
+				"https://pics.example.com/photos/2026-12-01__dungeon__bea__foot-pic__aaa.jpg",
+			]);
+			expect(items[0].subjects).toEqual(["Sera", "Alice"]);
+			expect(items[1].type).toBe("Foot Pic");
+		});
+
+		it("says what the bucket answered, without the keys", async () => {
+			bucket();
+			fetchMock.mockResolvedValue(new Response("<Error><Code>SignatureDoesNotMatch</Code><Message>Check AKID1234 and s3cr3tvalue</Message></Error>", { status: 403 }));
+			const error = await uploadPhoto(photo(), shareConfig(), labels).catch((e: Error) => e);
+			expect((error as Error).message).toContain("403");
+			expect((error as Error).message).toContain("SignatureDoesNotMatch");
+			expect((error as Error).message).not.toMatch(/AKID1234|s3cr3tvalue/);
+			setShareValue("account", "not an id/");
+			await expect(uploadPhoto(photo(), shareConfig(), labels)).rejects.toThrow("account ID");
+		});
+	});
+
 	describe("in the flyout", () => {
 		const panel = () => document.querySelector<HTMLElement>('[aria-label="Photos"]')!;
 		const button = (label: string) => Array.from(panel().querySelectorAll("button")).find(b => b.textContent === label)!;
 		const check = { level: ContentLevel.Clothed, who: [1] };
 		const sharer = (over: Partial<PhotoSharer> = {}): PhotoSharer => ({
-			ready: () => true, auto: () => false, blocked: () => null, upload: vi.fn(async () => LINK), hasHistory: () => false,
+			ready: () => true, locked: () => false, unlock: vi.fn(async () => undefined), blocked: () => null, upload: vi.fn(async () => LINK), hasHistory: () => false,
 			history: vi.fn(async () => []), people: () => [{ id: 2, name: "Alice" }], toRoom: vi.fn(), toPerson: vi.fn(() => null), ...over,
 		});
 		const take = () => photoPanel.add(photo(), "Your photo", undefined, { check, labels });
@@ -2035,10 +2534,11 @@ describe("sharing photos", () => {
 			expect(button("Share to room")).toBeUndefined();
 		});
 
-		it("uploads once on the way to sharing with the room, then only shares", async () => {
+		it("uploads once, as the photo comes, and then only shares it", async () => {
 			const s = photoPanel.sharer = sharer();
 			const entry = take();
-			expect(button("Upload")).toBeTruthy();
+			await vi.waitFor(() => expect(entry.link).toBe(LINK));
+			expect(entry.note).toBe(""); // nothing said about an upload that went to plan
 			button("Share to room").click();
 			await vi.waitFor(() => expect(s.toRoom).toHaveBeenCalledWith(LINK));
 			expect(s.upload).toHaveBeenCalledOnce();
@@ -2055,6 +2555,8 @@ describe("sharing photos", () => {
 		it("sends the link to the person chosen", async () => {
 			const s = photoPanel.sharer = sharer();
 			const entry = take();
+			expect((button("Send") as HTMLButtonElement).disabled).toBe(true); // while it uploads by itself
+			await vi.waitFor(() => expect((button("Send") as HTMLButtonElement).disabled).toBe(false));
 			button("Send").click();
 			await vi.waitFor(() => expect(s.toPerson).toHaveBeenCalledWith(2, LINK));
 			expect(entry.note).toBe("Sent to Alice.");
@@ -2066,6 +2568,7 @@ describe("sharing photos", () => {
 		it("uploads nothing, and says why, where the photo may not be shared", async () => {
 			const s = photoPanel.sharer = sharer({ blocked: () => "Alice doesn't allow photos of them to be sent outside the game." });
 			const entry = take();
+			expect(entry.note).toBe(""); // not uploaded by itself, and not nagging about it
 			button("Share to room").click();
 			await vi.waitFor(() => expect(entry.note).toContain("Alice doesn't allow"));
 			button("Upload").click();
@@ -2073,8 +2576,8 @@ describe("sharing photos", () => {
 			expect(s.toRoom).not.toHaveBeenCalled();
 		});
 
-		it("uploads each photo and each picture made from it as it comes, if that's on", async () => {
-			const s = photoPanel.sharer = sharer({ auto: () => true });
+		it("uploads each photo and each picture made from it as it comes", async () => {
+			const s = photoPanel.sharer = sharer();
 			const entry = take();
 			await vi.waitFor(() => expect(entry.link).toBe(LINK));
 			vi.mocked(s.upload).mockResolvedValue("https://cdn.example.com/render.jpg");
@@ -2088,7 +2591,6 @@ describe("sharing photos", () => {
 			const upload = vi.fn<PhotoSharer["upload"]>().mockRejectedValueOnce(new Error("host.example.com answered 500")).mockResolvedValue(LINK);
 			photoPanel.sharer = sharer({ upload });
 			const entry = take();
-			button("Upload").click();
 			await vi.waitFor(() => expect(entry.note).toBe("Couldn't upload it: host.example.com answered 500"));
 			button("Upload").click();
 			await vi.waitFor(() => expect(entry.link).toBe(LINK));
@@ -2100,7 +2602,6 @@ describe("sharing photos", () => {
 			await photoPanel.keep(store);
 			photoPanel.sharer = sharer();
 			const entry = take();
-			button("Upload").click();
 			await vi.waitFor(() => expect(rows.get(entry.id)?.link).toBe(LINK));
 			expect(rows.get(entry.id)?.check).toEqual(check);
 			expect(rows.get(entry.id)?.labels).toEqual(labels);
@@ -2109,6 +2610,29 @@ describe("sharing photos", () => {
 			expect(photoPanel.current?.link).toBe(LINK);
 			expect(photoPanel.current?.labels?.room).toBe("Cozy Room");
 			await photoPanel.keep(null);
+		});
+
+		it("asks for the passphrase to unlock keys saved with the account, and then offers sharing", async () => {
+			const unlock = vi.fn<PhotoSharer["unlock"]>().mockRejectedValueOnce(new Error("That passphrase doesn't open the saved keys.")).mockResolvedValue(undefined);
+			let locked = true;
+			photoPanel.sharer = sharer({ ready: () => !locked, locked: () => locked, unlock: async p => { await unlock(p); locked = false; } });
+			take();
+			expect(button("Share to room")).toBeUndefined();
+			HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
+			button("Unlock sharing").click();
+			const dialog = document.querySelector<HTMLElement>('[aria-label="Unlock sharing"]')!;
+			const input = dialog.querySelector<HTMLInputElement>("input")!;
+			const go = Array.from(dialog.querySelectorAll("button")).find(b => b.textContent === "Unlock")!;
+			input.value = "wrong one";
+			go.click();
+			await vi.waitFor(() => expect(dialog.textContent).toContain("doesn't open the saved keys"));
+			expect(button("Unlock sharing")).toBeTruthy();
+			input.value = "correct horse battery";
+			go.click();
+			await vi.waitFor(() => expect(button("Share to room")).toBeTruthy());
+			expect(unlock).toHaveBeenLastCalledWith("correct horse battery");
+			expect(button("Unlock sharing")).toBeUndefined();
+			expect(document.querySelector('[aria-label="Unlock sharing"]')).toBeNull();
 		});
 
 		it("opens the history only where there is one to read", () => {
@@ -2131,6 +2655,7 @@ describe("sharing photos", () => {
 
 		it("is ready only once an address is set", () => {
 			localStorage.clear();
+			setShareValue("host", "custom");
 			expect(sharer().ready()).toBe(false);
 			setShareValue("url", "https://up.example.com/upload");
 			expect(sharer().ready()).toBe(true);
@@ -2177,7 +2702,6 @@ describe("sharing photos", () => {
 		it("keeps its address and key apart from the account's settings", () => {
 			expect(JSON.stringify(photos.settings)).not.toContain("sekret");
 			expect(localStorage.getItem("LSCG_1_PhotoShare")).toContain("up.example.com");
-			expect(photos.settings.autoShare).toBe(false);
 		});
 	});
 });
