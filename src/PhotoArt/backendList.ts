@@ -36,6 +36,14 @@ export function makeMain(s: Listed, id: PhotoBackend): void {
     s.alsoSend = [list[0], ...list.slice(1).filter(other => other !== id)];
 }
 
+/** Puts the backends in this order, the first being the main one. Any left out stay, after those given; ones not in the list are ignored. */
+export function reorderBackends(s: Listed, order: PhotoBackend[]): void {
+    const list = backendList(s);
+    const next = [...new Set([...order.filter(id => list.includes(id)), ...list])];
+    s.backend = next[0];
+    s.alsoSend = next.slice(1);
+}
+
 /** What could still be added. */
 export function unlisted(s: Listed): PhotoBackend[] {
     const list = backendList(s);

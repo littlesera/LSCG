@@ -42,8 +42,8 @@ describe("what counts as new", () => {
     it("someone updating hears about every release since the version they had, without a beep", () => {
         (player().LSCG as any).Version = "v0.9.20";
         core.CheckVersionUpdate();
-        expect(unannouncedReleases().map(r => r.version)).toEqual(["0.9.23", "0.9.22", "0.9.21"]);
-        expect(unreadReleases()).toHaveLength(3);
+        expect(unannouncedReleases().map(r => r.version)).toEqual(["0.9.24", "0.9.23", "0.9.22", "0.9.21"]);
+        expect(unreadReleases()).toHaveLength(4);
         expect(beeps).not.toHaveBeenCalled();
     });
 

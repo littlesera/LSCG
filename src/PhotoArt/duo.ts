@@ -63,6 +63,28 @@ export interface Duo {
     /** The one who isn't taking it. */
     values: PromptValues;
     distance: Distance;
+    /** The one taking it has got down to the other's level, because the other is kneeling. */
+    crouched?: boolean;
+}
+
+/** Beside someone kneeling, the one holding the phone gets down too, rather than looking down at them from standing. Only when
+ *  close, where they're sharing the shot: further back, standing is how it would be. Returns the taker as they're then, and whether so. */
+export function getDown(mine: PromptValues, theirs: PromptValues, distance: Distance): { mine: PromptValues; crouched: boolean } {
+    if (distance !== "close" || !theirs.low || mine.low) return { mine, crouched: false };
+    // What was suggested for standing (a stride, a lean on a wall) goes, and so does "standing".
+    const stanceTags = mine.stance?.tags ?? "";
+    const tidy = (text: string) => text.split(", ").filter(part => !!part).join(", ");
+    return {
+        crouched: true,
+        mine: {
+            ...mine,
+            pose: "crouched or squatting down, or kneeling on one knee, to be at their level",
+            attitude: mine.attitude.replace(/; pose: .*$/, ""),
+            mood: tidy(stanceTags ? mine.mood.replace(stanceTags, "") : mine.mood),
+            tags: tidy(`crouching, ${mine.tags.split(", ").filter(tag => tag !== "standing" && !(stanceTags && stanceTags.split(", ").includes(tag))).join(", ")}`),
+            avoid: tidy(`${mine.avoid}, standing`),
+        },
+    };
 }
 
 /** How far off someone is in the room's line-up: next to you, up to 3 places away (more in a big room, where the same gap
@@ -85,7 +107,7 @@ export function distanceTo(other: Character): Distance {
 }
 
 /** Who is who and where, which any prompt for two needs. */
-export function duoDetails(mine: PromptValues, { values: theirs, distance }: Duo): string {
+export function duoDetails(mine: PromptValues, { values: theirs, distance, crouched }: Duo): string {
     // How they carry themselves is for those who know about the picture: it would contradict being surprised or unaware.
     const person = (who: string, v: PromptValues, demeanour = true) => [
         `${who}: ${v.description}. Position: ${v.pose}. Pronouns: ${v.pronouns}.${demeanour ? ` Demeanour: ${v.attitude}.` : ""}`,
@@ -100,6 +122,10 @@ export function duoDetails(mine: PromptValues, { values: theirs, distance }: Duo
         mine.view,
         `In the shot, the character on the right of the reference is ${DISTANCES[distance].words}. Wherever they are, keep all of their `
             + "outfit and features from the reference.",
+        crouched
+            ? "The character on the right is kneeling, so the one taking the selfie has got down to their level, crouching, squatting or "
+                + "kneeling right beside them: both faces at about the same height, the phone held low, and nobody looking down on the other from standing."
+            : "",
         `Awareness of the picture: ${awarenessOf(distance, theirs)}`,
         "The one taking the selfie is composed and looks into the lens with their own expression: they are never surprised, startled or wide-eyed.",
         person("Left, taking the selfie", mine),

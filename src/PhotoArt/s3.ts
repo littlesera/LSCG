@@ -4,6 +4,9 @@
 import { PhotoError, request, safeUrl } from "./providers";
 import type { HistoryItem, ShareConfig } from "./share";
 
+/** The header a file's labels are kept in. A bucket's CORS policy has to expose it for a page to read it. */
+export const LABELS_HEADER = "x-amz-meta-lscg";
+
 const encoder = new TextEncoder();
 
 const hex = (buffer: ArrayBuffer) => Array.from(new Uint8Array(buffer), b => b.toString(16).padStart(2, "0")).join("");
@@ -119,11 +122,14 @@ function plain(error: unknown, cfg: ShareConfig): PhotoError {
 }
 
 /** Puts one file in the bucket, under the folder, and returns the link to it. */
-export async function s3Upload(blob: Blob, name: string, cfg: ShareConfig, signal?: AbortSignal): Promise<string> {
+export async function s3Upload(blob: Blob, name: string, cfg: ShareConfig, signal?: AbortSignal, meta?: string): Promise<string> {
     const key = `${folder(cfg)}${name}`;
     const { url, region } = bucketUrl(cfg, key);
     try {
-        const headers = await signRequest({ method: "PUT", url, region, accessKey: need(cfg.accessKey, "access key"), secretKey: need(cfg.secretKey, "secret key") });
+        const headers = await signRequest({
+            method: "PUT", url, region, accessKey: need(cfg.accessKey, "access key"), secretKey: need(cfg.secretKey, "secret key"),
+            headers: meta ? { [LABELS_HEADER]: meta } : undefined,
+        });
         headers["Content-Type"] = blob.type || "application/octet-stream";
         await request(url, { method: "PUT", headers, body: blob, signal }, { key: cfg.secretKey });
     } catch (error) {
@@ -132,15 +138,34 @@ export async function s3Upload(blob: Blob, name: string, cfg: ShareConfig, signa
     return publicLink(cfg, key);
 }
 
+/** Takes a file back out of the bucket, given the link it was uploaded to. */
+export async function s3Remove(link: string, cfg: ShareConfig, signal?: AbortSignal): Promise<void> {
+    const base = `${safeUrl(need(cfg.publicBase, "public address")).replace(/\/+$/, "")}/`;
+    if (!link.startsWith(base)) throw new PhotoError("That file isn't under this bucket's public address.");
+    const { url, region } = bucketUrl(cfg, link.slice(base.length).split("/").map(decodeURIComponent).join("/"));
+    try {
+        const headers = await signRequest({ method: "DELETE", url, region, accessKey: need(cfg.accessKey, "access key"), secretKey: need(cfg.secretKey, "secret key") });
+        await request(url, { method: "DELETE", headers, signal }, { key: cfg.secretKey });
+    } catch (error) {
+        throw plain(error, cfg);
+    }
+}
+
 const IMAGE = /\.(jpe?g|png|webp|gif)$/i;
 
 const words = (slugged: string) => slugged.split("-").filter(w => !!w).map(w => `${w[0].toUpperCase()}${w.slice(1)}`).join(" ");
 
 /** What a file's name says about it: date, room, who's in it and what kind, as it was named on upload. */
 export function itemFromKey(key: string, link: string, modified?: number): HistoryItem {
-    const parts = (key.split("/").pop() ?? "").replace(/\.[^.]+$/, "").split("__");
-    if (parts.length !== 5 || !/^\d{4}-\d{2}-\d{2}$/.test(parts[0]))
-        return { url: link, subjects: [], date: modified };
+    const base = (key.split("/").pop() ?? "").replace(/\.[^.]+$/, "");
+    const parts = base.split("__");
+    if (parts.length !== 5 || !/^\d{4}-\d{2}-\d{2}$/.test(parts[0])) {
+        // The short name: who in words, "_", the photo's name, and a number for a picture made from it.
+        const short = /^(.+)_([0-9a-z]{6,16})(?:-(\d+))?$/.exec(base);
+        return short
+            ? { url: link, title: words(short[1]) || undefined, subjects: [], date: modified, ref: short[2], n: short[3] ? Number(short[3]) : undefined }
+            : { url: link, subjects: [], date: modified };
+    }
     const [day, room, subjects, type] = parts;
     return {
         url: link,
@@ -150,6 +175,29 @@ export function itemFromKey(key: string, link: string, modified?: number): Histo
         date: modified ?? Date.parse(`${day}T12:00:00Z`),
     };
 }
+
+/** What a file's labels header says, if it's one of ours. */
+export function itemFromMeta(header: string | null | undefined, link: string, modified?: number): Partial<HistoryItem> | undefined {
+    if (!header) return undefined;
+    try {
+        const meta = JSON.parse(decodeURIComponent(header)) as Record<string, unknown>;
+        if (meta?.v !== 1) return undefined;
+        const text = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : undefined;
+        return {
+            url: link,
+            title: text(meta.t), type: text(meta.y), room: text(meta.r),
+            subjects: Array.isArray(meta.s) ? meta.s.map(text).filter((s): s is string => !!s) : [],
+            date: typeof meta.d === "number" ? meta.d : modified,
+            ref: text(meta.g), n: typeof meta.n === "number" ? meta.n : undefined,
+        };
+    } catch {
+        return undefined;
+    }
+}
+
+/** How many of the newest photos have their labels read from the bucket, a request each. Older ones show what their names say. */
+const DETAILED = 60;
+const AT_ONCE = 6;
 
 /** The photos in the bucket's folder, as listed by the bucket. One page of up to a thousand. */
 export async function s3History(cfg: ShareConfig, signal?: AbortSignal): Promise<HistoryItem[]> {
@@ -164,10 +212,27 @@ export async function s3History(cfg: ShareConfig, signal?: AbortSignal): Promise
         throw plain(error, cfg);
     }
     const doc = new DOMParser().parseFromString(text, "text/xml");
-    return Array.from(doc.getElementsByTagName("Contents")).flatMap(entry => {
+    const found = Array.from(doc.getElementsByTagName("Contents")).flatMap(entry => {
         const key = entry.getElementsByTagName("Key")[0]?.textContent ?? "";
         if (!IMAGE.test(key)) return [];
         const modified = Date.parse(entry.getElementsByTagName("LastModified")[0]?.textContent ?? "");
-        return [itemFromKey(key, publicLink(cfg, key), Number.isNaN(modified) ? undefined : modified)];
+        return [{ key, item: itemFromKey(key, publicLink(cfg, key), Number.isNaN(modified) ? undefined : modified) }];
     });
+    // The listing doesn't say what a file's labels are: they're read from the file itself, for the newest. Where that can't be done
+    // (the policy doesn't expose the header, or a file has none), the name still says what it can.
+    const newest = [...found].sort((a, b) => (b.item.date ?? 0) - (a.item.date ?? 0)).slice(0, DETAILED);
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(AT_ONCE, newest.length) }, async () => {
+        while (next < newest.length && !signal?.aborted) {
+            const entry = newest[next++];
+            try {
+                const { url: target } = bucketUrl(cfg, entry.key);
+                const headers = await signRequest({ method: "HEAD", url: target, region, accessKey: need(cfg.accessKey, "access key"), secretKey: need(cfg.secretKey, "secret key") });
+                const res = await request(target, { method: "HEAD", headers, signal }, { key: cfg.secretKey });
+                const meta = itemFromMeta(res.headers.get(LABELS_HEADER), entry.item.url, entry.item.date);
+                if (meta) entry.item = { ...entry.item, ...Object.fromEntries(Object.entries(meta).filter(([, v]) => v !== undefined)) };
+            } catch { /* what the name says will do */ }
+        }
+    }));
+    return found.map(entry => entry.item);
 }

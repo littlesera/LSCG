@@ -8,6 +8,13 @@ export type PhotoZone = "body" | "face" | "neck" | "torso" | "tummy" | "butt" | 
 
 export const PHOTO_ZONES: PhotoZone[] = ["body", "face", "neck", "torso", "tummy", "butt", "thighs", "feet", "hands"];
 
+/** The part of the character's full-length picture (head at 0, soles at 1) that shows what a shot is of. A model given the
+ *  whole figure as its reference draws the whole figure, so the ones that take a reference are given only this much. */
+export const REFERENCE_BAND: Record<PhotoZone, [top: number, bottom: number]> = {
+    body: [0, 1], face: [0, 0.2], neck: [0.08, 0.3], torso: [0.14, 0.5], tummy: [0.3, 0.55], butt: [0.3, 0.68],
+    thighs: [0.45, 0.8], feet: [0.78, 1], hands: [0.33, 0.6],
+};
+
 /** What the picture is called in the photo flyout: "Your portrait", "Foot pic of Alice". */
 export const ZONE_NOUN: Record<PhotoZone, string> = {
     body: "photo", face: "portrait", neck: "neck photo", torso: "chest photo", tummy: "tummy pic", butt: "booty pic", thighs: "thigh photo", feet: "foot pic", hands: "hand pic",
@@ -39,7 +46,7 @@ const REFERENCE = "The reference image is for the character's clothing, appearan
     + "outside the frame.";
 
 /** Whether a mirror could be in the picture. A picture of your own feet, thighs or hand is taken looking down, so never. */
-export const mirrorPossible = (zone: PhotoZone): boolean => zone === "body" || zone === "face" || zone === "torso" || zone === "tummy";
+export const mirrorPossible = (zone: PhotoZone): boolean => zone === "body" || zone === "face" || zone === "torso" || zone === "tummy" || zone === "butt";
 
 /** Whether the character looks at the camera: only where their face is in the shot, and they know of it. */
 export const facesCamera = (zone: PhotoZone): boolean => zone === "body" || zone === "face";
@@ -50,9 +57,14 @@ export const SELFIE_FRAMING = "Framing: a selfie is not a full-length shot, sinc
     + "The reference's full-figure composition does not apply: compose a new picture, framed from about the knees up and large in the "
     + "frame, or closer as a portrait. Never show the whole body from head to feet.";
 
+/** What is at the waist: "covered" where a corset or a long garment is worn, "bare" where nothing is worn on the torso or the
+ *  garment's name says it's cropped, and otherwise "reference": nothing is known from the items, so the picture decides. */
+export type Waist = "covered" | "reference" | "bare";
+
 /** How feet or a hand are held in a picture of them. Without one, the model copies the reference's stiff, wide stance and
- *  its arm and hand positions, which are only placeholders. `posture` is how the whole body is, where that changes. */
-export interface PartPose { words: string; tags: string; posture?: string }
+ *  its arm and hand positions, which are only placeholders. `posture` is how the whole body is, where that changes.
+ *  `raises`: the arms go up, which lifts a top and bares the midriff under it. */
+export interface PartPose { words: string; tags: string; posture?: string; raises?: boolean }
 
 export const FOOT_POSES: PartPose[] = [
     { posture: "sitting", words: "legs crossed at the ankles, toes relaxed", tags: "sitting, crossed ankles" },
@@ -96,12 +108,17 @@ export const NECK_POSES: PartPose[] = [
 
 export const TUMMY_POSES: PartPose[] = [
     { posture: "standing", words: "standing relaxed with the weight on one leg and the arms loose at their sides, the waist gently curved", tags: "standing, arms at sides" },
-    { posture: "standing", words: "stretching one arm overhead, the body long and relaxed", tags: "standing, stretching, arm up" },
+    { posture: "standing", words: "stretching both arms overhead, the fingers laced, the body long and relaxed", tags: "standing, stretching, arms up", raises: true },
+    { posture: "standing", words: "stretching one arm overhead, the body long and relaxed", tags: "standing, stretching, arm up", raises: true },
     { posture: "standing", words: "turned a quarter to one side, the line of the waist clear", tags: "standing, from the side, waist" },
     { posture: "sitting", words: "sitting and leaning back a little on their hands, the torso long and relaxed", tags: "sitting, leaning back" },
     { posture: "lounging", words: "lounging back, the arms resting out to the sides", tags: "lounging, arms out" },
     { posture: "standing", words: "hands clasped behind the back, the chest a little forward", tags: "standing, arms behind back" },
-    { posture: "lying back", words: "lying on their back, the torso relaxed and the arms loose above the head", tags: "lying, on back, arms up" },
+    { posture: "standing", words: "both hands resting on the hips, the thumbs round the back, the elbows a little out", tags: "standing, hands on hips" },
+    { posture: "standing", words: "one hand resting lightly on the waist, the other arm loose at their side", tags: "standing, hand on own waist" },
+    { posture: "standing", words: "both hands resting at the waist, fingers relaxed, the thumbs just touching the hem or waistband", tags: "standing, hands on waist" },
+    { posture: "sitting", words: "sitting with one hand resting on the stomach and the other on the thigh, the torso relaxed", tags: "sitting, hand on stomach" },
+    { posture: "lying back", words: "lying on their back, the torso relaxed and the arms loose above the head", tags: "lying, on back, arms up", raises: true },
 ];
 
 export const THIGH_POSES: PartPose[] = [
@@ -125,8 +142,16 @@ export const BUTT_POSES: PartPose[] = [
     { posture: "sitting", words: "sitting on the floor or a bed with the legs folded to one side, turned away from the camera", tags: "sitting, wariza, legs to side" },
 ];
 
-export const partPoseFor = (zone: PhotoZone, random: () => number = Math.random, down = false, previous?: PartPose): PartPose | undefined => {
-    const all = zone === "feet" ? FOOT_POSES : zone === "hands" ? HAND_POSES : zone === "thighs" ? THIGH_POSES : zone === "tummy" ? TUMMY_POSES : zone === "butt" ? BUTT_POSES : zone === "neck" ? NECK_POSES : undefined;
+/** Their back to a mirror, to show it off: turned away and glancing back, or bent forward, the phone held up where the reflection shows it. */
+export const BUTT_MIRROR_POSES: PartPose[] = [
+    { posture: "standing", words: "standing with their back to the mirror, a hip shifted to one side, glancing back over one shoulder at the reflection, one hand holding the phone up toward the mirror", tags: "standing, looking back, hip shift, holding phone" },
+    { posture: "standing", words: "bent forward at the waist with the back arched, one hand resting on a knee or the wall and the other holding the phone up toward the mirror, glancing back over a shoulder", tags: "bent over, arched back, looking back, holding phone" },
+    { posture: "standing", words: "turned three-quarters away from the mirror, one hand on the hip and the other holding the phone at chest height, glancing back", tags: "standing, from behind, hand on hip, looking back, holding phone" },
+    { posture: "kneeling upright", words: "kneeling upright on a bed or the floor with their back to the mirror, one hand holding the phone up toward it, glancing back over a shoulder", tags: "kneeling, looking back, holding phone" },
+];
+
+export const partPoseFor = (zone: PhotoZone, random: () => number = Math.random, down = false, previous?: PartPose, mirror = false): PartPose | undefined => {
+    const all = zone === "butt" && mirror ? BUTT_MIRROR_POSES : zone === "feet" ? FOOT_POSES : zone === "hands" ? HAND_POSES : zone === "thighs" ? THIGH_POSES : zone === "tummy" ? TUMMY_POSES : zone === "butt" ? BUTT_POSES : zone === "neck" ? NECK_POSES : undefined;
     // Down low, nothing stands: kneeling is how players sit, so the sitting, lounging and lying poses are the ones left.
     const pool = down ? all?.filter(pose => pose.posture !== "standing") : all;
     if (!pool?.length) return undefined;
@@ -172,6 +197,8 @@ const NATURAL_ANGLE = " Keep it a mild, natural angle: no tilted horizon, fishey
  *  feet, thighs or hand, or a mirror, where the mirror decides. */
 export function viewFor(zone: PhotoZone, selfie: boolean, mirror: boolean, random: () => number = Math.random): string {
     // The framing is from behind, which no random angle may undo.
+    if (zone === "butt" && selfie && !mirror)
+        return `Camera angle: ${BUTT_SELFIE_VIEWS[Math.min(BUTT_SELFIE_VIEWS.length - 1, Math.floor(random() * BUTT_SELFIE_VIEWS.length))]}.${NATURAL_ANGLE}`;
     if (zone === "feet" || zone === "butt" || (selfie && (zone === "thighs" || zone === "tummy")) || (selfie && mirror)) return "";
     const pool = zone === "hands" ? HAND_VIEWS : selfie ? SELFIE_VIEWS : VIEWS;
     return `Camera angle: ${pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]}.${NATURAL_ANGLE}`;
@@ -182,10 +209,58 @@ export function viewFor(zone: PhotoZone, selfie: boolean, mirror: boolean, rando
 const FROM_BEHIND = "The reference only shows the character from the front, so work in two steps. First, take in the character and "
     + "outfit exactly as the reference shows them. Then move the camera 180 degrees around them in space, to stand directly behind, "
     + "and draw only what that view shows: the back of the character and of every garment. Nothing at the front can be seen from "
-    + "there, so no neckline, collar, chest, buttons, zip, front pockets, logo or pattern placed on the front, necklace "
-    + "or face is drawn, and nothing on the front is mirrored onto the back. What wraps round or hangs at the back is shown "
+    + "there, so no neckline, collar, chest, buttons, zip, front pockets, logo or pattern placed on the front, necklace, choker charm, "
+    + "pendant, front lacing or face is drawn, and nothing on the front is mirrored onto the back. A pendant, charm, bow or lacing that "
+    + "the reference shows at the front stays at the front, out of sight, and is never moved round to the back: the back shows only what "
+    + "that garment would really have there. What wraps round or hangs at the back is shown "
     + "in the same colours: hems, waistbands, ties and bows, back straps and lacing, a tail, hair falling down the back, and the "
     + "back of the skirt, shorts or other lower garment, drawn as the back of that garment would really be cut.";
+/** A mirror selfie of the back: the reflection is the picture, the mirror behind them, and the phone in their hand is in it. */
+const BUTT_MIRROR: Framing = {
+    words: `Framing: a mirror selfie of the character's own back view, the whole picture being their reflection: full length, or from the head down to the knees, `
+        + `with the hips and the back of the outfit as the focus. ${REFERENCE} ${FROM_BEHIND} `
+        + "They have turned their back to the mirror, or bent forward away from it, so the reflection shows them from behind, at most a cheek and the line "
+        + "of the jaw in profile as they glance back; the face itself is not shown. The phone is clearly visible in their hand in the reflection, held up "
+        + "toward the mirror or at the hip. Show it as a reflection, with part of the mirror's frame or edge in view so it reads as one.",
+    tags: "from behind, back view, facing away, looking back, mirror selfie, reflection, holding phone, ass focus",
+    avoid: "face, front view, facing viewer, from front, chest, neckline, navel, necklace, looking at viewer",
+};
+
+/** The same, for a selfie: the camera is the phone in their own hand, at an angle the view below gives, not straight behind. */
+const FROM_BEHIND_SELFIE = FROM_BEHIND.replace("to stand directly behind,", "to a position behind them, at the angle given below,");
+/** Where the phone is when someone takes a picture of their own back: held out to the side, or up over the shoulder. */
+export const BUTT_SELFIE_VIEWS = [
+    "a three-quarter rear view from behind and to one side, the phone held out at arm's length to that side at about hip height, so the back and one hip are seen at a slight angle",
+    "an over-the-shoulder shot, the phone held up behind one shoulder, looking down and back along the back to the waist and hips",
+];
+
+/** With the hands behind the back they aren't in the reference at all, so there is nothing there to copy, and a model invents
+ *  what they wear (gloves, from a bodysuit's name) unless it's told they're bare. What's worn on them is listed, if anything. */
+const HANDS_BEHIND_LOOK = (dressed?: boolean): string => dressed
+    ? "The hands aren't visible in the reference: draw on them only what is listed as worn below, and nothing else."
+    : "The hands aren't visible in the reference: draw them as plain bare hands in the character's own skin tone, with nothing on them, "
+        + "whatever else is worn: no gloves, mittens, wraps, cuffs or bracelets.";
+/** How the arms are held behind the back, by the game's pose. The box tie bends them, one hand holding the other forearm; the cuffs
+ *  clasp the hands behind, arms down and back; and the elbow touch pulls them further back and straight, the elbows together or
+ *  nearly. Any other ("" is any other) keeps the hands together where the reference has them. */
+const BEHIND_ARMS: Record<string, { words: string; tags: string }> = {
+    BackBoxTie: {
+        words: "the upper arms hang down at the sides and the elbows are bent at about 90 degrees, so the two forearms lie one above the other across "
+            + "the small of the back as two parallel, horizontal lines, the hand of one holding the other forearm near the wrist. Draw the arms plainly "
+            + "and clearly: exactly two arms, each running from its own shoulder through its own bent elbow to its own hand, never crossed in an X, "
+            + "merged, tangled or doubled.",
+        tags: "holding own arm, bent arms, parallel forearms",
+    },
+    BackCuffs: {
+        words: "the arms hang down and back with the elbows a little apart, and the hands are clasped together at the small of the back.",
+        tags: "own hands together, clasped hands",
+    },
+    BackElbowTouch: {
+        words: "the arms are pulled back and straight, the elbows together or nearly touching, and the hands are clasped at the small of the back.",
+        tags: "own hands together, straight arms, elbows together",
+    },
+    "": { words: "keep both hands and wrists together at the small of the back, in the same position and the same way round.", tags: "" },
+};
 const BEHIND_AVOID = "face, front view, facing viewer, from front, chest, neckline, navel, necklace, full body, feet";
 
 const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framing }> = {
@@ -230,13 +305,13 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
     },
     tummy: {
         selfie: {
-            words: `Framing: a self-taken close shot of the middle of the torso, from the waist and belly area. ${REFERENCE} Centred on the waist, from just below the bust to the hips, `
+            words: `Framing: a self-taken close shot of the middle of the torso, the waist. ${REFERENCE} Centred on the waist, from just below the bust to the hips, `
                 + "exactly as dressed, seen as the phone sees it held out in front of them and pointing down a little. The head is out of "
                 + "frame, cropped above the chest, and so are the legs: the focus is the waist and whatever covers it, and the face is not shown.",
             tags: "waist focus, cropped torso, head out of frame, close-up, pov", avoid: "face, full body, legs, feet, looking at viewer, breast focus",
         },
         other: {
-            words: `Framing: a close photo of the middle of the torso, the waist and belly area. ${REFERENCE} Centred on the waist, from just below the bust to the hips, exactly as dressed. `
+            words: `Framing: a close photo of the middle of the torso, the waist. ${REFERENCE} Centred on the waist, from just below the bust to the hips, exactly as dressed. `
                 + "The head is out of frame, cropped above the chest, and so are the legs: the focus is the waist and whatever covers it, "
                 + "and the face is not shown.",
             tags: "waist focus, cropped torso, head out of frame, close-up", avoid: "face, full body, legs, feet, breast focus",
@@ -244,8 +319,9 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
     },
     butt: {
         selfie: {
-            words: `Framing: a self-taken close shot of their own back view, from just above the waist to the upper thighs: the lower back, hips and the back of the outfit. ${REFERENCE} ${FROM_BEHIND} `
-                + "It is taken with the phone held out behind them, low and angled back at themselves, so the camera looks at their back. "
+            words: `Framing: a self-taken close shot of their own back view, from just above the waist to the upper thighs: the lower back, hips and the back of the outfit. ${REFERENCE} ${FROM_BEHIND_SELFIE} `
+                + "They have turned their back toward the lens and are taking it themselves, so the camera is the phone in their own outstretched hand, "
+                + "seeing their back from a natural selfie angle rather than straight behind. "
                 + "The head is out of frame, cropped above the shoulder blades, and so are the legs below the thighs: the focus is the back "
                 + "of the outfit, and the face is not shown.",
             tags: "from behind, back view, facing away, ass focus, pov, cropped torso, head out of frame, close-up", avoid: BEHIND_AVOID + ", looking at viewer",
@@ -278,13 +354,13 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
                 + "held at their own eye level and pointing down: their feet and ankles fill the lower part of the frame, the legs "
                 + "foreshortened above them, with the floor around. The shot holds feet, ankles, shins, the floor and perhaps a dress hem, with no "
                 + "face: any of the rest of the body that reaches the edge of the frame is cropped by it, still attached to the legs.",
-            tags: "pov, foot focus, feet, from above, close-up", avoid: "full body, face, looking at viewer",
+            tags: "pov, foot focus, feet, from above, close-up, lower body, head out of frame", avoid: "full body, face, head, upper body, torso, looking at viewer",
         },
         other: {
             words: `Framing: a close photo of the character's feet. ${REFERENCE} Taken from a low angle a step or two away, the feet and ankles `
                 + "fill the frame with the lower legs rising behind them, and the floor around. The shot holds feet, ankles, shins and "
                 + "the floor, with no face: any of the rest of the body that reaches the edge of the frame is cropped by it, still attached to the legs.",
-            tags: "foot focus, feet, close-up, from below", avoid: "full body, face",
+            tags: "foot focus, feet, close-up, from below, lower body, head out of frame", avoid: "full body, face, head, upper body, torso, looking at viewer",
         },
     },
     hands: {
@@ -308,10 +384,10 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
 
 /** How to frame a photo: of a part of the character, taken by them or by someone else, with the part held as `part` if it
  *  has a pose. A whole-body photo of someone else needs no words, but a selfie of the whole body is framed from the knees up. */
-export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, worn: { shod?: boolean; shoes?: boolean; warmers?: boolean; mirror?: boolean; look?: Look; covered?: boolean; handsBehind?: boolean; hogtied?: boolean } = {}): Framing {
+export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, worn: { shod?: boolean; shoes?: boolean; warmers?: boolean; mirror?: boolean; look?: Look; waist?: Waist; handsBehind?: boolean; armsPose?: string; handsDressed?: boolean; hogtied?: boolean } = {}): Framing {
     if (zone === "body")
         return selfie ? { words: SELFIE_FRAMING, tags: "cowboy shot", avoid: "full body" } : { words: "", tags: "", avoid: "" };
-    const base = ZONES[zone][selfie ? "selfie" : "other"];
+    const base = zone === "butt" && selfie && worn.mirror ? BUTT_MIRROR : ZONES[zone][selfie ? "selfie" : "other"];
     const framing = { ...base };
     // How it's held, straight after the framing and ahead of the details: it replaces the reference's pose outright.
     if (part) {
@@ -320,13 +396,18 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
         const shoed = zone === "feet" && worn.shod;
         const words = shoed ? part.words.replace(/\btoes\b/g, "shoe tips") : part.words;
         const tags = shoed ? part.tags.split(", ").filter(tag => !/\btoes\b/.test(tag)).join(", ") : part.tags;
-        framing.words += ` ${what}: ${words}. This pose replaces the reference's pose entirely: whatever the reference's legs, feet, arms and hands are doing, such as a wide, straight, flat-footed stance, the picture must not copy it, and must show this pose instead.`;
+        framing.words += ` ${what}: ${words}. This pose replaces the reference's pose entirely: whatever the reference's legs, feet, arms and hands are doing, such as a wide, straight stance, the picture must not copy it, and must show this pose instead.`;
         framing.tags = `${framing.tags}, ${tags}`;
     }
     // They're taking it, so the arm holding the phone is partly in the picture, at its edge.
     if (selfie) framing.words += worn.mirror
-        ? " Their arm holding the phone is partly in the frame."
-        : " Their arm, the one holding the phone, reaches into the edge of the frame and is partly visible; the phone itself stays out of sight. "
+        ? zone === "butt" ? "" : " Their arm holding the phone is partly in the frame."
+        : zone === "butt"
+            // Reaching "into the frame" there gets a giant arm across the picture: it stays at the edge, and in scale.
+            ? " The arm holding the phone is mostly out of frame: at most the upper arm or elbow enters at the very edge, in ordinary scale for the rest of "
+                + "them (never enlarged by being near the lens), joined to the shoulder and in the same skin, with a sleeve only if the reference's outfit "
+                + "has one; the phone itself is out of sight."
+            : " Their arm, the one holding the phone, reaches into the edge of the frame and is partly visible; the phone itself stays out of sight. "
             + "It is a real arm, joined to the shoulder and in the same skin as the rest of them, with a sleeve only if the reference's "
             + "outfit has one: bare skin for a strapless or sleeveless garment.";
     // Framing is all this does: what's on the feet or hands stays as it is.
@@ -356,19 +437,40 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
             + "the shoulders and jaw, with the collarbones symmetrical and no extra folds or doubled chin.";
         framing.avoid += ", long neck, deformed neck, extra neck, bad collarbone";
     } else if (zone === "tummy") {
-        // The reference decides what is bare: nothing here dresses or undresses them. Dressed in BC means a top and a bottom, not a
-        // covered stomach: a tied shirt over a swimsuit, or a top above a skirt, leave the midriff bare, and it must stay so.
-        framing.words += " Show the waist exactly as the reference does, no more and no less covered. Whatever covers it there (a bodice, top, "
-            + "shirt, dress, corset, belt or waistband) stays on, at its full length, and in place. Where the reference shows a bare "
-            + "midriff, such as a top tied or ending above a skirt or waistband, keep that skin bare and fully visible, with its navel: "
-            + "do not cover it, lengthen the top, lower the hem or raise the skirt. If the reference shows no bare stomach, none is drawn. "
-            + "No hand or arm crosses the front of the midriff: the front of the outfit is clear. Never lift, shorten or "
-            + "open a garment, or draw a navel that clothing hides. Anatomy for this shot: one torso in natural, symmetrical "
-            + "proportion with a natural waist and hips, and any arm or hand in view having five fingers and belonging to the character.";
-        framing.avoid += ", extra navel, deformed navel, bad anatomy, long torso";
-        // Tags of a bare midriff draw one on anybody, so they're only for a character with nothing worn over the torso. Dressed, the
-        // tags say nothing either way, and the picture decides.
-        if (!worn.covered) framing.tags += ", midriff, navel, stomach focus";
+        const waist = worn.waist ?? "bare";
+        // The reference is the character as the player posed them, so a hand or arm may be in front of the waist in it. That's allowed.
+        const HANDS = "Hands and arms may be in view, as the pose has them. If the reference has one in front of the waist, it only hides it there: "
+            + "draw what is beneath continuing around it, as it would be without the hand. ";
+        const ANATOMY = HANDS + "Anatomy for this shot: one torso in natural, symmetrical proportion with a natural waist and hips, and any arm or hand in view having five fingers and belonging to the character.";
+        // A raised arm takes the top up with it: the hem rides up as it really would, so what the reference covers may show a little,
+        // and the frame reaches up to the underarms and the base of the arm.
+        const raised = !!part?.raises;
+        if (raised) {
+            framing.words += " The frame reaches up far enough to take in the underarms and the base of each raised arm at its upper edge, "
+                + "the arm leaving the frame above. Raising the arm lifts the top with it, as it really would, so its hem may ride up and show "
+                + "a little of the waist beneath: draw that as the movement naturally would, and no more.";
+            framing.tags += ", armpits, arms up";
+        }
+        if (waist === "covered") {
+            // Said as what IS there, in garments: a model told what not to show (a navel, a bare midriff) draws it.
+            framing.words += raised
+                ? " The garments listed below hang over the waist, down to the waistband or hem, with their seams, folds and fastenings. " + ANATOMY
+                : " The reference has the waist covered: the garments listed below run unbroken over the whole of it, down to the waistband "
+                    + "or hem, so only fabric is drawn there, with its seams, folds, hems and fastenings, and no skin shows between top and bottom. "
+                    + "Never lift, shorten or open a garment. " + ANATOMY;
+            framing.avoid += raised ? ", bad anatomy, long torso" : ", bare midriff, exposed stomach, navel, lifted shirt, crop top, bad anatomy, long torso";
+        } else if (waist === "reference") {
+            framing.words += raised
+                ? " Show the waist as the reference does: what covers it there stays on and in place, and any skin the reference shows there "
+                    + "stays as shown. " + ANATOMY
+                : " Show the waist exactly as the reference does, no more and no less covered: what covers it there stays on, at its full "
+                    + "length and in place, and any skin the reference shows there stays as shown. Never lift, shorten, open or remove a garment. " + ANATOMY;
+            framing.avoid += ", bad anatomy, long torso";
+        } else {
+            framing.words += " The reference shows the waist bare, so the skin there is drawn as the reference shows it, with its navel. " + ANATOMY;
+            framing.avoid += ", extra navel, deformed navel, bad anatomy, long torso";
+            framing.tags += ", midriff, navel, stomach focus";
+        }
     } else if (zone === "butt") {
         framing.words += " Anatomy for this shot: one back in natural, symmetrical proportion, a smooth waist curve "
             + "into the hips and two thighs running unbroken below them, with left and right the right way round for a view from behind. "
@@ -380,18 +482,18 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
             framing.words = framing.words
                 .replace("close photo of the character from behind", "close photo of the character from above")
                 .replace("to stand directly behind,", "to stand directly over them, high above, looking straight down at their back,");
-            framing.words += " The character is hogtied, lying on their front with the knees bent and the ankles drawn up toward the wrists bound "
-                + "behind the back. Seen from above, the picture shows the lower back and hips, with the bound hands and wrists at the small of the back "
-                + "and the ties holding them, exactly as the reference's restraints are worn. Each hand has five fingers and joins its own wrist.";
+            framing.words += " The character lies face down with the knees bent and the feet raised behind them, and their hands rest together "
+                + "at the small of the back, exactly as in the reference. Seen from above, the picture shows the lower back and hips with the hands "
+                + "and wrists at the small of the back. " + HANDS_BEHIND_LOOK(worn.handsDressed) + " Each hand has five fingers and joins its own wrist.";
             framing.words = framing.words.replace("for a view from behind", "for a view from above");
-            framing.tags = framing.tags.replace("from behind, back view, facing away", "from above, high angle, looking down, back view, facing away") + ", hogtied, arms behind back, on stomach";
+            framing.tags = framing.tags.replace("from behind, back view, facing away", "from above, high angle, looking down, back view, facing away") + ", lying on stomach, hands behind back";
             framing.avoid += ", from behind, eye level, from below, standing, arms at sides, hidden hands, missing hands";
         } else if (worn.handsBehind) {
-            framing.words += " The character's hands are held behind their back, as the reference shows, so they are in this view: keep both hands "
-                + "and wrists at the small of the back, in the same position and the same way round, with any gloves, cuffs, rope or other binding "
-                + "on them exactly as worn. Each hand has five fingers and joins its own wrist.";
-            framing.tags += ", arms behind back, hands behind back";
-            framing.avoid += ", arms at sides, hidden hands, missing hands";
+            const arms = BEHIND_ARMS[worn.armsPose ?? ""] ?? BEHIND_ARMS[""];
+            framing.words += ` The character's hands are held behind their back, as the reference shows, so they are in this view: ${arms.words} `
+                + HANDS_BEHIND_LOOK(worn.handsDressed) + " Each hand has five fingers and joins its own wrist.";
+            framing.tags += `, hands behind back${arms.tags ? `, ${arms.tags}` : ""}`;
+            framing.avoid += ", arms at sides, hidden hands, missing hands, extra arms, fused arms, tangled arms, merged limbs, extra hands";
         }
     } else if (zone === "thighs") {
         framing.words += " Anatomy for this shot: exactly two legs, each one continuous thigh into knee, with the hips or hem joining them "
@@ -410,7 +512,7 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
         framing.tags = framing.tags.replace("breast focus", "chest focus");
     }
     // What makes the part look good, for this kind of character.
-    const aesthetic = aestheticFor(zone, worn.look ?? "neutral", worn.shod, worn.covered);
+    const aesthetic = aestheticFor(zone, worn.look ?? "neutral", worn.shod, worn.waist);
     framing.words += aesthetic.words;
     framing.tags += aesthetic.tags;
     framing.avoid += aesthetic.avoid;

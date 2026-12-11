@@ -47,9 +47,9 @@ export class CommandModule extends BaseModule {
 			},
 		}, {
 			Tag: "photos",
-			Description: ": Open the photos you've taken, including ones kept from earlier",
+			Description: ": Open the camera roll: the photos you've taken, in stacks with their renderings",
 			Action: () => {
-				if (!photoPanel.show() && !photoPanel.showHistory()) LSCG_SendLocal("You have no photos yet. Take one with a camera or phone.", false);
+				if (!photoPanel.showStacks()) LSCG_SendLocal("You have no photos yet. Take one with a camera or phone.", false);
 			},
 		}, {
 			Tag: "show-triggers",

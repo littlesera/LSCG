@@ -5,6 +5,14 @@
 export const QUALITY_GUARD = "Quality: sharp, clean and finished, with crisp edges, consistent lighting and the character in clear focus. "
     + "No blur, smudged or garbled details, compression artifacts, watermarks or signatures.";
 
+/** Said of every picture of one character: a model drawing a hand on a waist or a thigh will happily give it to someone else. The
+ *  selfie with someone is the one picture that has two, and leaves this out. */
+export const ONE_CHARACTER = "Only one character is in the picture: every hand, arm and leg in view is that character's own. No other person is drawn, "
+    + "and no part of anyone else (no second pair of hands, no extra arm or hand reaching in) appears.";
+
+/** The same for a model that is told what to leave out. */
+export const ONE_CHARACTER_AVOID = "another person's hand, extra hands, extra arms, second person, multiple people";
+
 /** The guards above are about correctness, not realism. Said last, so the picture's style isn't taken for a wish for a photo. */
 export const styleHold = (style: string) => `Style: keep the ${style} look throughout. The perspective, quality and lighting advice above is about getting things right, `
     + "not about realism: do not make the picture more photographic, glossy or 3D-rendered than that style.";

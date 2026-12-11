@@ -11,7 +11,6 @@ import type { PhotoArtModule } from "./photo-art";
 import { distanceTo } from "PhotoArt/duo";
 import { frameSelfie, heldCamera } from "PhotoArt/describe";
 import { PhotoZone, ZONE_ACTIVITIES } from "PhotoArt/framing";
-import { referencePose } from "PhotoArt/shot";
 import { ICONS } from "../utils";
 
 export const ScreenItems: string[] = [
@@ -1557,48 +1556,15 @@ export class ItemUseModule extends BaseModule {
 			return;
 		}
 
-		const pose = referencePose(zone, C.PoseMapping?.BodyUpper);
-		if (pose && this.reposing) return; // the last one is still being drawn
 		frameSelfie(zone);
 		sendLSCGCommand(C, "photo");
-		if (!pose) return this.finishPhoto(C, zone);
-
-		// The pose's pictures have to arrive before it can be drawn: a picture taken at once has no clothes or arms in it.
-		this.reposing = true;
-		void this.withUpperPose(C, pose, () => this.finishPhoto(C, zone)).finally(() => { this.reposing = false; });
+		this.finishPhoto(C, zone);
 	}
-
-	private reposing = false;
 
 	/** Draws the pictures and hands them over: a flyout with the options to send it out, if those are on. */
 	private finishPhoto(C: Character, zone: PhotoZone): void {
 		const PhotoImg = this.RenderPhoto(C);
 		getModule<PhotoArtModule>("PhotoArtModule")?.OnPhoto(C, PhotoImg, this.RenderPhoto(C, false), zone);
-	}
-
-	/** Runs `take` with `C`'s upper body drawn in `pose`, once all the pictures that needs have loaded (or a few seconds have
-	 *  passed), then puts their own pose back. It's only for the picture; nothing is sent to anyone. */
-	private async withUpperPose(C: Character, pose: string, take: () => void): Promise<void> {
-		const own = C.PoseMapping;
-		const apply = () => {
-			if (C.PoseMapping?.BodyUpper === pose) return;
-			C.PoseMapping = { ...C.PoseMapping, BodyUpper: pose as AssetPoseName };
-			CharacterLoadCanvas(C);
-		};
-		try {
-			apply();
-			// Asking for the pictures is what starts them loading, and building the canvas is what asks.
-			const cache = (globalThis as unknown as { DrawCacheImage?: Map<string, HTMLImageElement> }).DrawCacheImage;
-			const loading = () => !!cache && [...cache.values()].some(image => !image.complete);
-			for (const start = Date.now(); loading() && Date.now() - start < 5000;)
-				await new Promise(resolve => setTimeout(resolve, 100));
-			apply(); // the game may have put their own pose back meanwhile
-			CharacterLoadCanvas(C); // with everything that has arrived
-			take();
-		} finally {
-			C.PoseMapping = own;
-			CharacterLoadCanvas(C);
-		}
 	}
 
 	/** `C` in front of the room's blurred background, or alone on white, as a PNG data URL. Draws over MainCanvas, which

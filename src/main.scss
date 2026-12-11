@@ -576,6 +576,12 @@
 		align-items: center;
 		gap: var(--lscg-photo-gap);
 
+		.lscg-photo-when {
+			font-size: 0.85em;
+			opacity: 0.8;
+			white-space: nowrap;
+		}
+
 		b {
 			flex: 1;
 			overflow: hidden;
@@ -623,6 +629,28 @@
 		font-size: 0;
 	}
 
+	// Photolab's settings: there when wanted, and otherwise out of the way.
+	.lscg-photo-cog {
+		flex: none;
+		min-height: 0;
+		padding: 0.15em;
+		background: none;
+		border-color: transparent;
+		line-height: 0;
+		opacity: 0.5;
+
+		.lscg-photo-glyph {
+			width: 1.1em;
+			height: 1.1em;
+		}
+
+		&:hover:not(:disabled),
+		&:focus-visible {
+			background: none;
+			opacity: 1;
+		}
+	}
+
 	.lscg-photo-icon-prev { background-image: url("Icons/Prev.png"); }
 	.lscg-photo-icon-next { background-image: url("Icons/Next.png"); }
 
@@ -640,7 +668,7 @@
 	flex-direction: column;
 	gap: var(--lscg-photo-gap);
 	box-sizing: border-box;
-	width: min(max(260px, 22dvw), 92dvw);
+	width: min(max(320px, 27dvw), 94dvw);
 	max-height: 94dvh;
 	overflow: hidden auto;
 
@@ -660,31 +688,12 @@
 		}
 	}
 
-	hr {
-		width: 100%;
-		margin: 0;
-		border: 0;
-		border-top: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
-	}
-
 	.lscg-photo-picture {
 		align-self: center;
 		max-width: 100%;
-		max-height: 35dvh;
+		max-height: 42dvh;
 		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
 		cursor: zoom-in;
-	}
-
-	// A hand-off adds a column of buttons below, so the picture gives them room.
-	&:has(hr) .lscg-photo-picture {
-		max-height: 22dvh;
-	}
-
-	.lscg-photo-pager {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: calc(2 * var(--lscg-photo-gap));
 	}
 
 	.lscg-photo-row {
@@ -692,6 +701,273 @@
 		grid-auto-columns: minmax(0, 1fr);
 		grid-auto-flow: column;
 		gap: var(--lscg-photo-gap);
+	}
+
+	// The picture, with the tools in a rail beside it, like the game's own item menus.
+	.lscg-photo-stage {
+		--lscg-photo-rail: calc(var(--lscg-photo-icon-size) * 1.5);
+		--lscg-photo-popover-gap: 0.8em;
+		--lscg-photo-arrow: 0.9em;
+		position: relative;
+		display: flex;
+		align-items: stretch;
+		gap: var(--lscg-photo-gap);
+	}
+
+	.lscg-photo-pictures {
+		position: relative;
+		display: flex;
+		flex: 1;
+		align-items: center;
+		justify-content: center;
+		min-width: 0;
+	}
+
+	.lscg-photo-flip {
+		position: absolute;
+		top: 50%;
+		transform: translateY(-50%);
+		opacity: 0.9;
+		font-size: 0;
+	}
+
+	.lscg-photo-flip-prev { left: 2px; }
+	.lscg-photo-flip-next { right: 2px; }
+
+	.lscg-photo-rail {
+		display: flex;
+		flex: none;
+		flex-direction: column;
+		gap: var(--lscg-photo-gap);
+		width: var(--lscg-photo-rail);
+	}
+
+	.lscg-photo-tool {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: var(--lscg-photo-rail);
+		padding: 0;
+
+		&[aria-expanded="true"] {
+			background-color: var(--lscg-hover-color);
+		}
+
+		.lscg-photo-glyph {
+			width: 58%;
+			height: 58%;
+		}
+	}
+
+	.lscg-photo-tool-apart { margin-top: calc(2 * var(--lscg-photo-gap)); }
+	.lscg-photo-tool-end { margin-top: auto; }
+
+	// How many are waiting to be sent.
+	.lscg-photo-badge {
+		position: absolute;
+		top: -0.5em;
+		right: -0.4em;
+		min-width: 1.3em;
+		box-sizing: border-box;
+		padding: 0 0.25em;
+		background-color: var(--lscg-tooltip-color);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		border-radius: 1em;
+		color: black;
+		font-size: 0.75em;
+		font-weight: bold;
+		line-height: 1.3;
+		pointer-events: none;
+	}
+
+	// Green: it's been uploaded, and has a link.
+	.lscg-photo-dot {
+		position: absolute;
+		top: -0.3em;
+		right: -0.3em;
+		width: 0.7em;
+		height: 0.7em;
+		background-color: #2e9e4f;
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		border-radius: 50%;
+		pointer-events: none;
+	}
+
+	.lscg-photo-popover {
+		position: absolute;
+		top: 0;
+		// Room for the arrow between it and the rail.
+		right: calc(var(--lscg-photo-rail) + var(--lscg-photo-popover-gap));
+		z-index: 2;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		box-sizing: border-box;
+		width: min(19em, calc(100% - var(--lscg-photo-rail) - var(--lscg-photo-popover-gap)));
+		max-height: 100%;
+		padding: var(--lscg-photo-gap);
+		overflow: hidden auto;
+		background-color: var(--lscg-background-color);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		box-shadow: var(--lscg-shadow);
+		text-align: left;
+	}
+
+	// From the menu's edge to the button that opened it: a square on a point, with only its outer two sides drawn, over the menu's own border.
+	.lscg-photo-popover-arrow {
+		position: absolute;
+		z-index: 3;
+		right: calc(var(--lscg-photo-rail) + var(--lscg-photo-popover-gap) - var(--lscg-photo-arrow) / 2);
+		width: var(--lscg-photo-arrow);
+		height: var(--lscg-photo-arrow);
+		margin-top: calc(var(--lscg-photo-arrow) / -2);
+		box-sizing: border-box;
+		background-color: var(--lscg-background-color);
+		border-top: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		border-right: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		pointer-events: none;
+		transform: rotate(45deg);
+	}
+
+	.lscg-photo-popover-rule {
+		width: 100%;
+		margin: var(--lscg-photo-gap) 0;
+		border: 0;
+		border-top: max(1px, var(--lscg-border-width)) solid color-mix(in srgb, var(--lscg-border-color) 40%, transparent);
+	}
+
+	.lscg-photo-popover-title,
+	.lscg-photo-popover-empty {
+		padding: 0 0.6em;
+		font-size: 0.85em;
+		opacity: 0.8;
+	}
+
+	.lscg-photo-row-button,
+	.lscg-photo-check {
+		display: flex;
+		align-items: center;
+		gap: 0.6em;
+		box-sizing: border-box;
+		min-height: calc(var(--lscg-photo-icon-size) * 1.3);
+		padding: 0.2em 0.6em;
+		background: transparent;
+		border: 0;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+		text-align: left;
+
+		&:hover {
+			background-color: var(--lscg-hover-color);
+		}
+
+		.lscg-photo-glyph {
+			flex: none;
+			width: 1.5em;
+			height: 1.5em;
+		}
+	}
+
+	.lscg-photo-danger {
+		color: var(--lscg-danger-color, #a00);
+	}
+
+	.lscg-photo-check {
+		input {
+			flex: none;
+			width: 1.2em;
+			height: 1.2em;
+		}
+
+		small {
+			display: block;
+			font-size: 0.8em;
+			opacity: 0.8;
+		}
+
+		&[aria-disabled="true"] {
+			cursor: auto;
+			opacity: 0.6;
+
+			&:hover {
+				background: transparent;
+			}
+		}
+	}
+
+	.lscg-photo-send {
+		margin-top: var(--lscg-photo-gap);
+		font-weight: bold;
+	}
+
+	// The photo, and the pictures made from it.
+	.lscg-photo-strip {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--lscg-photo-gap);
+	}
+
+	.lscg-photo-spinner {
+		display: block;
+		width: 40%;
+		aspect-ratio: 1;
+		box-sizing: border-box;
+		border: 0.2em solid var(--lscg-border-color);
+		border-top-color: transparent;
+		border-radius: 50%;
+		animation: lscg-photo-spin 0.9s linear infinite;
+
+		@media (prefers-reduced-motion: reduce) {
+			animation-duration: 3s;
+		}
+	}
+
+	.lscg-photo-thumb {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: calc(var(--lscg-photo-icon-size) * 1.6);
+		height: calc(var(--lscg-photo-icon-size) * 2);
+		padding: 0;
+		overflow: hidden;
+
+		img {
+			display: block;
+			width: 100%;
+			height: 100%;
+			max-width: none;
+			max-height: none;
+			margin: 0;
+			border: 0;
+			object-fit: cover;
+		}
+
+		&[aria-pressed="true"] {
+			outline: calc(2 * max(1px, var(--lscg-border-width))) solid var(--lscg-hover-color);
+			outline-offset: 1px;
+		}
+
+		// A rendering that hasn't come back yet.
+		&.lscg-photo-pending {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			box-sizing: border-box;
+			border: max(1px, var(--lscg-border-width)) dashed var(--lscg-border-color);
+			background-color: var(--lscg-button-color);
+		}
+
+		&.lscg-photo-new {
+			border-style: dashed;
+
+			.lscg-photo-glyph {
+				width: 50%;
+				height: 50%;
+			}
+		}
 	}
 
 	// BC's tooltip yellow, for what just happened.
@@ -711,6 +987,16 @@
 		color: black;
 	}
 
+	.lscg-photo-reference {
+		display: block;
+		width: 100%;
+		max-height: 40vh;
+		object-fit: contain;
+		box-sizing: border-box;
+		background: #fff;
+		border-radius: 4px;
+	}
+
 	.lscg-photo-sent {
 		width: 100%;
 		box-sizing: border-box;
@@ -719,32 +1005,31 @@
 		resize: vertical;
 	}
 
-	.lscg-photo-menu {
-		summary {
-			list-style: none;
-
-			&::after {
-				content: " \25BE";
-			}
-		}
-
-		&[open] summary::after {
-			content: " \25B4";
-		}
-
-		> .lscg-photo-button {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			width: 100%;
-			margin-top: var(--lscg-photo-gap);
-		}
-	}
-
 	input[type="file"] {
 		display: none;
 	}
 
+}
+
+// A button's picture: the game's own as an image, or ours as a line icon in the text colour.
+.lscg-photo-glyph {
+	display: inline-block;
+	flex: none;
+	background-position: center;
+	background-repeat: no-repeat;
+	background-size: contain;
+	width: 1.4em;
+	height: 1.4em;
+
+	svg {
+		display: block;
+		width: 100%;
+		height: 100%;
+		max-width: none;
+		max-height: none;
+		margin: 0;
+		border: 0;
+	}
 }
 
 .lscg-photo-viewer.lscg-photo-unlock {
@@ -760,41 +1045,290 @@
 	}
 }
 
-// The uploaded photos, as a scrolling grid of small ones with their labels.
-.lscg-photo-viewer.lscg-photo-history {
-	width: min(96dvw, 60em);
-	overflow-y: auto;
+// The camera roll: past photos as stacks, a photo with everything made from it.
+.lscg-photo-viewer.lscg-photo-stacks {
+	width: min(96dvw, 56em);
+	height: min(92dvh, 50em);
+
+	&[open] {
+		display: flex;
+		flex-direction: column;
+		gap: var(--lscg-photo-gap);
+	}
+
+	> * {
+		flex: none;
+	}
 
 	.lscg-photo-row {
-		margin-top: var(--lscg-photo-gap);
+		display: flex;
+		gap: var(--lscg-photo-gap);
+
+		input {
+			flex: 1;
+			min-width: 0;
+		}
+	}
+
+	.lscg-photo-row > .lscg-photo-button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.4em;
+	}
+
+	.lscg-photo-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--lscg-photo-gap);
+
+		&:empty {
+			display: none;
+		}
+	}
+
+	.lscg-photo-chip {
+		min-height: 0;
+		border-radius: 1em;
 	}
 
 	.lscg-photo-note {
-		margin: var(--lscg-photo-gap) 0;
-	}
-
-	.lscg-photo-history-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(11em, 1fr));
-		gap: calc(2 * var(--lscg-photo-gap));
-	}
-
-	.lscg-photo-history-item {
 		margin: 0;
+	}
+
+	.lscg-photo-stack-grid {
+		flex: 1 1 auto;
+		min-height: 0;
+		padding: var(--lscg-photo-gap);
+		// Always the same width, scrollbar or not, so the cards stay put when something is picked or the list changes.
+		overflow: hidden auto;
+		scrollbar-gutter: stable;
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		text-align: left;
+
+	}
+
+	// Rows are placed by the roll, which draws only the ones in view: see layoutStacks.
+	.lscg-photo-stack-canvas {
+		position: relative;
+	}
+
+	.lscg-photo-day,
+	.lscg-photo-stack-row {
+		position: absolute;
+		left: 0;
+		right: 0;
+		box-sizing: border-box;
+		margin: 0;
+	}
+
+	.lscg-photo-day {
+		display: flex;
+		align-items: flex-end;
+		padding-bottom: 0.3em;
+		border-bottom: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		// Rows are placed in em (see layoutStacks), so this one must be in the same size as the others: the text is smaller inside it.
+		font-size: 1em;
+
+		span {
+			font-size: 0.9em;
+		}
+	}
+
+	.lscg-photo-stack-row {
+		display: grid;
+		gap: 0 0.8em;
+		padding-top: 0.5em;
+	}
+
+	.lscg-photo-stack {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2em;
+		box-sizing: border-box;
+		height: 14.2em;
+		min-width: 0;
+		overflow: hidden;
+		padding: 0.4em;
+		background: transparent;
+		border: max(1px, var(--lscg-border-width)) solid transparent;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+		text-align: left;
+
+		&[aria-pressed="true"] {
+			background-color: var(--lscg-hover-color);
+			border-color: var(--lscg-border-color);
+		}
+	}
+
+	.lscg-photo-stack-who {
+		overflow: hidden;
+		font-weight: bold;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.lscg-photo-stack-what {
+		display: -webkit-box;
+		overflow: hidden;
+		font-size: 0.8em;
+		opacity: 0.85;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+
+	// The photo on top, and edges peeking out behind it for what's been made from it.
+	.lscg-photo-pile {
+		position: relative;
+		display: block;
+		height: 9em;
+		margin: 0.4em 0.5em 0 0;
+
+		img {
+			position: absolute;
+			z-index: 1;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			max-width: none;
+			max-height: none;
+			margin: 0;
+			object-fit: cover;
+		}
+
+		&::before,
+		&::after {
+			content: "";
+			position: absolute;
+			inset: 0;
+			background-color: var(--lscg-button-color);
+			border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		}
+
+		&::before { transform: translate(0.5em, -0.4em); }
+		&::after { transform: translate(0.25em, -0.2em); }
+
+		&[data-layers="1"]::before,
+		&[data-layers="1"]::after,
+		&[data-layers="2"]::before {
+			display: none;
+		}
+	}
+
+	// The photo the pictures were made from, small in the corner of the newest of them.
+	.lscg-photo-inset {
+		position: absolute;
+		z-index: 2;
+		left: 0.25em;
+		bottom: 0.25em;
+		width: 34%;
+		height: 38%;
+		box-sizing: border-box;
+		background-color: var(--lscg-background-color);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		box-shadow: 0 0 0.25em rgba(0, 0, 0, 0.5);
+
+		img {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			max-width: none;
+			max-height: none;
+			margin: 0;
+			object-fit: cover;
+			object-position: top;
+		}
+	}
+
+	.lscg-photo-count {
+		position: absolute;
+		z-index: 2;
+		right: -0.5em;
+		bottom: -0.4em;
+		min-width: 1.6em;
+		box-sizing: border-box;
+		padding: 0 0.4em;
+		background: black;
+		border-radius: 1em;
+		color: white;
+		font-size: 0.8em;
+		font-weight: bold;
+		text-align: center;
+	}
+
+	.lscg-photo-uploaded {
+		position: absolute;
+		z-index: 2;
+		left: 0.2em;
+		top: 0.2em;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.6em;
+		height: 1.6em;
+		background-color: var(--lscg-background-color);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+
+		.lscg-photo-glyph {
+			width: 80%;
+			height: 80%;
+		}
+	}
+
+	// A fixed height, so picking a stack doesn't take room from the grid above it and make its cards reflow.
+	.lscg-photo-stack-detail {
+		box-sizing: border-box;
+		display: flex;
+		flex-wrap: wrap;
+		align-content: center;
+		height: 9em;
+		overflow: hidden auto;
+		align-items: center;
+		gap: var(--lscg-photo-gap);
+		padding: var(--lscg-photo-gap);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		text-align: left;
+
+		.lscg-photo-stack-info {
+			flex: 1;
+			min-width: 10em;
+		}
+
+		.lscg-photo-row {
+			flex: none;
+			flex-wrap: wrap;
+		}
+	}
+
+	.lscg-photo-thumb {
+		display: flex;
+		width: 3em;
+		height: 4em;
+		padding: 0;
+		overflow: hidden;
 
 		img {
 			width: 100%;
+			height: 100%;
 			max-width: none;
-			max-height: 16em;
-			object-fit: contain;
+			max-height: none;
 			margin: 0;
-			cursor: zoom-in;
+			border: 0;
+			object-fit: cover;
 		}
 
-		figcaption {
-			font-size: 0.85em;
-			min-height: 2.4em;
+		&[aria-pressed="true"] {
+			outline: calc(2 * max(1px, var(--lscg-border-width))) solid var(--lscg-hover-color);
+			outline-offset: 1px;
 		}
+	}
+
+	.lscg-photo-strip {
+		display: flex;
+		gap: var(--lscg-photo-gap);
 	}
 }
 
@@ -813,5 +1347,156 @@
 		max-height: calc(90dvh - var(--lscg-photo-icon-size));
 		margin: var(--lscg-photo-gap) auto 0;
 		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+	}
+}
+
+// Where Photolab's keys stand (kept here only, locked, changed since): a chip and a line, and a chip for each part.
+.lscg-kit .lscg-photo-keys {
+	display: flex;
+	flex-direction: column;
+	gap: min(0.8dvh, 0.4dvw);
+	padding: min(1dvh, 0.5dvw) min(1.5dvh, 0.75dvw);
+	border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+	border-radius: 0.4em;
+	font-size: var(--lscg-font-small);
+
+	&[hidden] {
+		display: none;
+	}
+
+	.lscg-photo-keys-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5em;
+	}
+
+	.lscg-photo-keys-items {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4em 1.2em;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+
+		li {
+			display: flex;
+			align-items: center;
+			gap: 0.4em;
+		}
+	}
+}
+
+// Setup instructions: numbered steps and short lists, left aligned in the settings' own text size, with text to copy in a box.
+.lscg-kit {
+	.lscg-photo-help,
+	.lscg-photo-facts {
+		font-size: var(--lscg-font-small);
+		text-align: left;
+	}
+
+	.lscg-photo-steps,
+	.lscg-photo-facts {
+		display: flex;
+		flex-direction: column;
+		gap: min(1dvh, 0.5dvw);
+		margin: 0;
+		padding-left: 1.6em;
+		line-height: 1.35;
+	}
+
+	.lscg-photo-steps > li > strong {
+		display: block;
+	}
+
+	.lscg-photo-code {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 0.5em;
+		margin-top: 0.4em;
+
+		pre {
+			flex: 1 1 14em;
+			min-width: 0;
+			margin: 0;
+			padding: 0.4em 0.6em;
+			border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+			border-radius: 0.3em;
+			background-color: color-mix(in srgb, currentColor 8%, transparent);
+			font-family: monospace;
+			font-size: 0.9em;
+			text-align: left;
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+		}
+	}
+}
+
+// What the upload test found: a badge, what it means, and the link.
+.lscg-kit .lscg-photo-result {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4em 0.6em;
+	font-size: var(--lscg-font-small);
+	text-align: left;
+
+	&[hidden] {
+		display: none;
+	}
+
+	a {
+		flex-basis: 100%;
+		color: inherit;
+		overflow-wrap: anywhere;
+	}
+}
+
+@keyframes lscg-photo-spin {
+	to { transform: rotate(360deg); }
+}
+
+// The backends in the settings, put in order by dragging.
+.lscg-kit .lscg-photo-backends {
+	.lscg-photo-grip {
+		// Two columns of three dots, drawn here rather than as a character: a font with no braille shows an empty box, and it's
+		// not part of the row's text this way either.
+		&::before {
+			content: "";
+			display: inline-block;
+			width: 0.7em;
+			height: 1.1em;
+			vertical-align: middle;
+			background: radial-gradient(circle, currentColor 0.09em, transparent 0.11em) 0 0 / 0.35em 0.37em;
+		}
+
+		margin-right: 0.5em;
+		padding: 0 0.3em;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		line-height: 1;
+		cursor: grab;
+		opacity: 0.7;
+
+		&:hover,
+		&:focus-visible {
+			opacity: 1;
+		}
+	}
+
+	.lscg-photo-dragging {
+		opacity: 0.4;
+	}
+
+	// Where it would land: a line above the row, or under the last.
+	.lscg-photo-drop-before {
+		box-shadow: 0 -3px 0 0 var(--lscg-accent, #4a90d9);
+	}
+
+	&.lscg-photo-drop-end {
+		box-shadow: 0 3px 0 0 var(--lscg-accent, #4a90d9);
 	}
 }

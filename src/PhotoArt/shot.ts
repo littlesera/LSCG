@@ -4,7 +4,7 @@
 
 import { ANATOMY_GUARD } from "./anatomy";
 import { PhotoZone } from "./framing";
-import { PERSPECTIVE_GUARD, PERSPECTIVE_GUARD_CLOSE, QUALITY_GUARD } from "./quality";
+import { ONE_CHARACTER, PERSPECTIVE_GUARD, PERSPECTIVE_GUARD_CLOSE, QUALITY_GUARD } from "./quality";
 
 /** Said for every shot, whole or close: how the body sits is what makes a picture look like a moment rather than a pose. */
 const CANDID = "Keep it natural and candid, as if caught in a moment rather than posed: the body's weight makes sense for the position "
@@ -75,13 +75,6 @@ const NEEDS: Record<PhotoZone, ShotNeeds> = {
     hands: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, shows: except(HEAD, FEET, LEGS, UPPER, PELVIS), keepWhere: "the hand and wrist", keeps: () => true },
 };
 
-/** The upper-body pose to draw the reference in, for shots where the arms would hide what is being photographed: the
- *  hands go behind the back, so the front of the outfit is clear. Only where the arms are free: a restraint's own pose is
- *  part of the picture, and is kept. */
-export function referencePose(zone: PhotoZone, upper?: string): string | undefined {
-    return zone === "tummy" && (!upper || upper === "BaseUpper") ? "BackElbowTouch" : undefined;
-}
-
 /** A dress, gown or robe that hangs to the legs and feet. BC says how long a garment is only in its name. */
 const LONG_GARMENT = /dress|gown|robe|qipao|maxi|long|cloak|cape|kimono|yukata|sari|abaya|kaftan|jumpsuit/i;
 export const reachesLegs = (slot: string, name: string): boolean =>
@@ -94,7 +87,7 @@ export const posingFor = (zone: PhotoZone): string => NEEDS[zone].posing ? NATUR
 
 /** Perspective, anatomy and quality: the ones that matter for this shot, one to a line. */
 export const guardsFor = (zone: PhotoZone): string =>
-    [NEEDS[zone].scene ? PERSPECTIVE_GUARD : PERSPECTIVE_GUARD_CLOSE, NEEDS[zone].anatomy, QUALITY_GUARD].filter(line => !!line).join("\n");
+    [NEEDS[zone].scene ? PERSPECTIVE_GUARD : PERSPECTIVE_GUARD_CLOSE, NEEDS[zone].anatomy, ONE_CHARACTER, QUALITY_GUARD].filter(line => !!line).join("\n");
 
 /** For a close shot of a part that wears things, says what must be on it: the reference is small and models drop what they
  *  can't make out, or invent what isn't there. `worn` are the descriptions of what's on it. */

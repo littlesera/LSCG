@@ -3,7 +3,7 @@
 // (see localConfig). Nothing here chooses a host, and nothing is uploaded unless it's asked for.
 import { ContentLevel } from "./describe";
 import { fillTemplate, need, parseObject, PhotoError, readJson, request, safeUrl } from "./providers";
-import { s3Configured, s3History, s3Upload } from "./s3";
+import { s3Configured, s3History, s3Remove, s3Upload } from "./s3";
 
 export type ShareFormat = "jpeg" | "webp" | "png";
 
@@ -63,6 +63,10 @@ export interface ShareLabels {
     room: string;
     /** When it was taken, in ms. */
     date: number;
+    /** Shared by a photo and every picture made from it, so they can be found together later. Made when the photo is. */
+    ref?: string;
+    /** Which picture made from the photo this is, from 1. None for the photo itself. */
+    n?: number;
 }
 
 /** One photo in the history. */
@@ -73,6 +77,10 @@ export interface HistoryItem {
     type?: string;
     room?: string;
     date?: number;
+    /** The photo it, or the photo it was made from, goes by: the same for all of them. */
+    ref?: string;
+    /** Which picture made from that photo it is. None for the photo itself. */
+    n?: number;
 }
 
 /** The part of the setup that goes with the account, so a new browser needs only the keys again. Nothing secret is here, and nothing
@@ -113,6 +121,11 @@ export function shareConfigured(cfg: ShareConfig): boolean {
 
 /** A bucket the requests are signed for here. */
 const hosted = (cfg: ShareConfig) => cfg.host === "r2" || cfg.host === "s3";
+
+/** Whether an upload can be taken back off the host: only a bucket can be asked to. */
+export function removalAvailable(cfg: ShareConfig): boolean {
+    return hosted(cfg) && s3Configured(cfg);
+}
 
 /** Whether there is a history to read. */
 export function historyAvailable(cfg: ShareConfig): boolean {
@@ -159,12 +172,31 @@ function randomName(): string {
     return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** A bucket file's name, with its labels in it for the history to read: day, room, who, kind, then a name nobody could guess.
- *  Each part is lower case words joined by dashes, so "__" never occurs inside one, and names are joined by "~". */
-export function objectName(random: string, ext: string, labels?: ShareLabels): string {
-    if (!labels) return `${random}.${ext}`;
-    const parts = [dayOf(labels.date), slug(labels.room), labels.subjects.map(slug).filter(s => !!s).join("~"), slug(labels.type), random];
-    return `${parts.join("__")}.${ext}`;
+/** A short name for a photo and all that's made from it: nobody could guess it in a few tries, and it's short enough to share. */
+export function newRef(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(10));
+    return Array.from(bytes, b => (b % 36).toString(36)).join("");
+}
+
+const REF = /^[0-9a-z]{6,16}$/;
+
+/** A bucket file's name, short enough to share: who's in it, in words, then "_" and the photo's own name. A picture made from the
+ *  photo adds its number: "fake-sera_k3f9a2xq7m-2.jpg". Everything else about it (the kind of photo, the room, the day) is kept with
+ *  the file (see labelsMeta). Without labels it's only the name. */
+export function objectName(ref: string, ext: string, labels?: ShareLabels): string {
+    if (!labels) return `${ref}.${ext}`;
+    const hint = slug(labels.subjects.join(" ")).slice(0, 40).replace(/-+$/, "") || "photo";
+    return `${hint}_${ref}${labels.n ? `-${labels.n}` : ""}.${ext}`;
+}
+
+/** The labels, as a short header value (percent-encoded, so only ASCII) kept with the file, for the history to read back where the
+ *  name only hints. */
+export function labelsMeta(labels: ShareLabels, ref: string): string {
+    const cut = (text: string, length: number) => text.slice(0, length);
+    const meta = { v: 1, t: cut(labels.title, 80), s: labels.subjects.slice(0, 6).map(s => cut(s, 40)), y: cut(labels.type, 40), r: cut(labels.room, 60), d: labels.date, g: ref, n: labels.n };
+    const text = encodeURIComponent(JSON.stringify(meta));
+    // A header can't be long: names that are all symbols could be, so the rest goes.
+    return text.length <= 1800 ? text : encodeURIComponent(JSON.stringify({ v: 1, d: labels.date, g: ref, n: labels.n }));
 }
 
 /** Safe in an address or a header, and in a file name: lower case letters, digits and dashes. */
@@ -181,19 +213,27 @@ function headersFor(cfg: ShareConfig, values: Record<string, string>): Headers {
     return new Headers(fillTemplate(Object.fromEntries(wanted), values) as Record<string, string>);
 }
 
+/** Takes an upload back off the host, where that can be done: in a bucket. Resolves to whether it was removed; a custom host has no
+ *  way to say so, and the file stays. */
+export async function removeUpload(link: string, cfg: ShareConfig, signal?: AbortSignal): Promise<boolean> {
+    if (!hosted(cfg)) return false;
+    await s3Remove(link, cfg, signal);
+    return true;
+}
+
 /** Uploads one picture and returns the https link to it. Errors never contain the key or the address, which may itself be a secret.
  *  The labels go in the form's fields (POST), or are there to use in the address and headers as {{title}}, {{subjects}},
  *  {{type}}, {{room}} and {{date}} (the day, as 2026-12-10); all but the date are lower case words joined by dashes. */
 export async function uploadPhoto(photo: Blob, cfg: ShareConfig, labels?: ShareLabels, signal?: AbortSignal): Promise<string> {
     const { blob, ext } = await encodeForShare(photo, cfg.format);
-    const sent = cfg.labels === false ? undefined : labels;
-    if (hosted(cfg)) return s3Upload(blob, objectName(randomName(), ext, sent), cfg, signal);
+    const sent = cfg.labels === false || !labels ? undefined : { ...labels, ref: labels.ref && REF.test(labels.ref) ? labels.ref : newRef() };
+    if (hosted(cfg)) return s3Upload(blob, sent ? objectName(sent.ref, ext, sent) : `${randomName()}.${ext}`, cfg, signal, sent ? labelsMeta(sent, sent.ref) : undefined);
     const base = need(cfg.url, "upload address");
     const name = `${randomName()}.${ext}`;
     const values = {
         name, key: cfg.key ?? "",
         title: slug(sent?.title ?? ""), subjects: slug(sent?.subjects.join(" ") ?? ""), type: slug(sent?.type ?? ""),
-        room: slug(sent?.room ?? ""), date: sent ? dayOf(sent.date) : "",
+        room: slug(sent?.room ?? ""), date: sent ? dayOf(sent.date) : "", ref: sent?.ref ?? "",
     };
     const url = safeUrl(fillTemplate(base, values) as string);
 
@@ -210,6 +250,8 @@ export async function uploadPhoto(photo: Blob, cfg: ShareConfig, labels?: ShareL
             form.append("subjects", sent.subjects.join(", "));
             form.append("type", sent.type);
             form.append("room", sent.room);
+            form.append("ref", sent.ref);
+            if (sent.n) form.append("n", String(sent.n));
             form.append("date", new Date(sent.date).toISOString());
             form.append("meta", JSON.stringify({ ...sent, date: new Date(sent.date).toISOString() }));
         }

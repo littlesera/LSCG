@@ -3,7 +3,7 @@
 // and anyone who is neither is given a balanced look rather than either. It never changes who they are: the reference
 // still decides that.
 
-import type { Framing, PhotoZone } from "./framing";
+import type { Framing, PhotoZone, Waist } from "./framing";
 
 export type Look = "female" | "male" | "neutral";
 
@@ -71,13 +71,13 @@ const LOOKS: Record<Exclude<CloseZone, "feet">, Record<Look, Framing>> = {
     },
 };
 
-/** A tummy on someone dressed is flattered as the reference has it: skin that is bare stays bare, and what is covered stays covered. */
+/** A tummy on someone dressed is flattered as the clothing has it: fabric, with no word of skin, which a model then draws. */
 const COVERED_TUMMY: Record<Look, Framing> = {
-    female: look("Make the tummy shot aesthetically pleasing: the clothing draping cleanly over a gentle waist curve, with crisp fabric lines and flattering soft light. Any bare midriff the reference shows (between a top and a skirt, say) stays bare and is just as smooth and flattering, with a neat navel.",
+    female: look("Make the tummy shot aesthetically pleasing: the clothing draping cleanly over a gentle waist curve, with crisp fabric lines and flattering soft light.",
         "detailed fabric, narrow waist, soft lighting"),
-    male: look("Make the tummy shot aesthetically pleasing: the clothing fitting cleanly over a firm, flat midriff and a clean waist line, with crisp fabric lines and flattering light. Any bare midriff the reference shows stays bare, firm and natural.",
+    male: look("Make the tummy shot aesthetically pleasing: the clothing fitting cleanly over a firm, flat waist and a clean waist line, with crisp fabric lines and flattering light.",
         "detailed fabric, soft lighting"),
-    neutral: look("Make the tummy shot aesthetically pleasing: the clothing draping cleanly over a natural waist, with crisp fabric lines and flattering light. Any bare midriff the reference shows stays bare, smooth and natural.",
+    neutral: look("Make the tummy shot aesthetically pleasing: the clothing draping cleanly over a natural waist, with crisp fabric lines and flattering light.",
         "detailed fabric, soft lighting"),
 };
 
@@ -105,7 +105,7 @@ const FEET: Record<Look, { bare: Framing; shod: Framing }> = {
 };
 
 /** What to add to a close shot's framing so what's in it looks good, for this kind of character. */
-export function aestheticFor(zone: CloseZone, who: Look, shod = false, covered = false): Framing {
-    if (zone === "tummy" && covered) return COVERED_TUMMY[who];
+export function aestheticFor(zone: CloseZone, who: Look, shod = false, waist: Waist = "bare"): Framing {
+    if (zone === "tummy" && waist !== "bare") return COVERED_TUMMY[who];
     return zone === "feet" ? FEET[who][shod ? "shod" : "bare"] : LOOKS[zone][who];
 }

@@ -2,7 +2,8 @@
 // backends the photo may be sent to.
 
 import { getDominance } from "utils";
-import { facesCamera, framingFor, mirrorPossible, partPoseFor, PartPose, PhotoZone, viewFor } from "./framing";
+import { facesCamera, framingFor, mirrorPossible, partPoseFor, PartPose, PhotoZone, viewFor, Waist } from "./framing";
+import { ONE_CHARACTER_AVOID } from "./quality";
 import { guardsFor, isHandSlot, keepFor, posingFor, reachesLegs, shotNeeds } from "./shot";
 import { ECHO_EYE_LAYERS } from "./echoEyes";
 import { stateTags } from "./tags";
@@ -79,9 +80,10 @@ const ownCamera = (C: Character, item: Item) =>
 let mirrorShot = false;
 
 /** Settles how the next picture of yourself is taken, before it's drawn, so the picture and the words agree: at arm's
- *  length, or sometimes in a mirror where there'd be one. */
+ *  length, or sometimes in a mirror where there'd be one. In a bathroom there's always one, so it always is. */
 export function frameSelfie(zone: PhotoZone = "body"): void {
-    mirrorShot = mirrorPossible(zone) && MIRROR_ROOM.test(ChatRoomData?.Background ?? "") && Math.random() < 0.5;
+    const room = ChatRoomData?.Background ?? "";
+    mirrorShot = mirrorPossible(zone) && MIRROR_ROOM.test(room) && (BATHROOM.test(room) || Math.random() < 0.5);
 }
 
 /** At arm's length your phone is what's taking the picture, so it can't be in it. A mirror shows it. */
@@ -342,10 +344,15 @@ const YOUTH_CODED: [RegExp, string][] = [
 const grownUp = (text: string) => YOUTH_CODED.reduce((result, [word, instead]) => result.replace(word, instead), text)
     .replace(/ {2,}/g, " ").trim();
 
-/** Item names that moderated image services refuse on sight, though the garment is only what it is and its look is in the
- *  reference. Left in for the backends that don't moderate. */
-const MODERATED_NAMES = /crotch ?less ?|open[- ]crotch ?/gi;
-export const forModeration = (prompt: string): string => prompt.replace(MODERATED_NAMES, "").replace(/ {2,}/g, " ");
+/** Item names that say a garment is open at the crotch. Moderated services refuse them on sight, and a tag model takes them as
+ *  a request to show it, cutting away the skirt over it, though the garment is only what it is and its look is in the
+ *  reference. So they're left out of every prompt. */
+const OPEN_NAMES = /crotch[- ]?less ?|(?:open|split)[- ]crotch ?/gi;
+export const forModeration = (prompt: string): string => prompt.replace(OPEN_NAMES, "").replace(/ {2,}/g, " ");
+
+/** What to keep out of a tag model's picture where something worn is open at the crotch: its name is never sent, but the
+ *  model still draws the garment as the reference has it, and not the skirt cut away to show it. */
+const KEEP_COVERED = "crotchless, upskirt, lifted skirt, cut-away skirt";
 
 /** An unmistakable word for a child in text the player wrote, which is theirs to remove rather than ours to rewrite. */
 export function youthWord(text: string): string | undefined {
@@ -365,7 +372,7 @@ function attitude(dominance: number): string {
 /** A way to stand for each of those ranges, for a character whose body nothing holds in place. Without one every
  *  photo is the same front-on stance, whoever it is. One is picked at random per photo. They say "free hand", so they
  *  hold in a selfie, where the other hand has the phone, and none names who or what is nearby. Tags go to the tag models. */
-export interface Stance { words: string; tags: string }
+export interface Stance { words: string; tags: string; /** Only for someone wearing something with pockets. */ pockets?: true }
 export type Bearing = "dominant" | "confident" | "neutral" | "yielding" | "submissive";
 export const STANCES: Record<Bearing, Stance[]> = {
     dominant: [
@@ -378,7 +385,8 @@ export const STANCES: Record<Bearing, Stance[]> = {
         { words: "hair tossed back over one shoulder, chin high, a small curl of the lip", tags: "hair over shoulder, chin up" },
     ],
     confident: [
-        { words: "weight on one leg, free hand tucked into a pocket or resting at the hip", tags: "hand on hip, weight on one leg" },
+        { words: "weight on one leg, free hand resting at the hip", tags: "hand on hip, weight on one leg" },
+        { words: "weight on one leg, free hand tucked into a pocket", tags: "hand in pocket, weight on one leg", pockets: true },
         { words: "free hand tucking hair behind an ear, a self-assured half smile", tags: "tucking hair behind ear, half smile" },
         { words: "mid-stride, glancing toward the camera as if just noticed", tags: "walking, glancing at viewer" },
         { words: "leaning forward a little, engaged and curious, head tilted", tags: "leaning forward, head tilt" },
@@ -390,7 +398,8 @@ export const STANCES: Record<Bearing, Stance[]> = {
         { words: "head tilted, a small natural smile, free hand lifted in a casual wave", tags: "head tilt, waving" },
         { words: "caught mid-thought, looking off to one side, shoulders loose", tags: "looking to the side, relaxed" },
         { words: "laughing softly, eyes crinkled, free hand loose at the side", tags: "laughing, closed eyes" },
-        { words: "easy slouch, free hand in a pocket, one foot turned out", tags: "hand in pocket, relaxed" },
+        { words: "easy slouch, free hand loose at the side, one foot turned out", tags: "slouching, relaxed" },
+        { words: "easy slouch, free hand in a pocket, one foot turned out", tags: "hand in pocket, relaxed", pockets: true },
         { words: "leaning to one side as if resting, glancing at the camera", tags: "leaning, glancing at viewer" },
     ],
     yielding: [
@@ -414,9 +423,18 @@ export const STANCES: Record<Bearing, Stance[]> = {
 export const bearingOf = (dominance: number): Bearing =>
     dominance >= 60 ? "dominant" : dominance >= 20 ? "confident" : dominance <= -60 ? "submissive" : dominance <= -20 ? "yielding" : "neutral";
 
-/** One of the stances for how they carry themselves, at random. */
-export function stanceFor(dominance: number, random: () => number = Math.random): Stance {
-    const pool = STANCES[bearingOf(dominance)];
+/** Whether what they wear has pockets to put a hand in: trousers, jeans, shorts, or a jacket, hoodie or coat. Not a skirt, a dress or
+ *  leggings, which a hand in a pocket would be drawn into regardless. */
+const POCKETED = /jeans|trousers|shorts|pants|jacket|hoodie|blazer|coat|suit/i;
+const POCKETLESS = /lace|latex|yoga|harem|legging|bodysuit|swimsuit|catsuit|bikini|babydoll/i;
+const hasPockets = (items: Item[]): boolean => items.some(item => {
+    const name = `${item.Asset.Name} ${item.Asset.Description ?? ""}`;
+    return ["ClothLower", "Cloth", "ClothOuter"].includes(slotOf(item)) && POCKETED.test(name) && !POCKETLESS.test(name);
+});
+
+/** One of the stances for how they carry themselves, at random. A hand in a pocket is only for someone who has one. */
+export function stanceFor(dominance: number, random: () => number = Math.random, pockets = false): Stance {
+    const pool = STANCES[bearingOf(dominance)].filter(stance => pockets || !stance.pockets);
     return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];
 }
 
@@ -533,6 +551,22 @@ const posesOf = (C: Character): readonly string[] => C.DrawPose?.length ? C.Draw
 
 /** The poses that put someone down low: the one thing a close shot still takes from the game's pose. */
 const LOW_POSES = ["Kneel", "KneelingSpread", "AllFours"];
+
+/** Garments that sit on the torso. BC says how long a top is only in its name, and most names say nothing about it, so the
+ *  waist is judged from a name only where the name says it outright; otherwise the reference picture is what decides. */
+const WAIST_SLOTS = ["Cloth", "ClothOuter", "Suit", "Corset"];
+/** Names that say outright the midriff is bare. */
+const SAYS_BARE = /crop|midriff|bikini|bandeau|bralette|belly/i;
+
+/** What is at the waist: "covered" where a corset or a dress, gown or the like is worn, "bare" where nothing is worn on the torso
+ *  or every top says it is cropped, and otherwise "reference": nothing is known, and the picture shows it. */
+export function waistOf(items: Item[]): Waist {
+    const tops = items.filter(item => WAIST_SLOTS.includes(slotOf(item)));
+    if (!tops.length) return "bare";
+    const nameOf = (item: Item) => `${item.Asset.Name} ${item.Asset.Description ?? ""}`;
+    if (tops.some(item => slotOf(item) === "Corset" || reachesLegs(slotOf(item), nameOf(item)))) return "covered";
+    return tops.every(item => SAYS_BARE.test(nameOf(item))) ? "bare" : "reference";
+}
 
 /** The poses that hold the hands behind the back. */
 const ARMS_BEHIND = ["BackBoxTie", "BackCuffs", "BackElbowTouch", "Hogtied"];
@@ -683,6 +717,9 @@ function build(C: Character): { words: string; tags: string; avoid: string; noun
  *  by the BC background under it, which is also what the photo shows. */
 const MIRROR_ROOM = /^(?!asylum).*(bathroom|bedroom|boudoir|dressing|boutique|lingerie|salon|lockerroom|shower|gymnasium|ballet)/i;
 
+/** Where a selfie is always in the mirror over the sink, never at arm's length. */
+const BATHROOM = /^(?!asylum).*bathroom/i;
+
 export const ARMS_LENGTH = "The view is from the phone itself: it is taking the picture, so it can't be seen. No mirror, and no "
     + "phone or camera in any hand of whoever is taking it.";
 export const IN_A_MIRROR = "Show it as a reflection, with the phone in the taker's hand and part of the mirror's frame or edge in view, "
@@ -725,8 +762,15 @@ export interface PromptValues {
     body: string;
     /** Their Dominant (positive) or submissive (negative) reputation, -100 to 100. */
     dominance?: number;
+    /** Whether they're down low: kneeling, or on all fours. */
+    low?: boolean;
+    /** The stance suggested for them, kept to be taken back out of what's said when it doesn't fit the shot. */
+    stance?: Stance;
     /** What to keep out, for backends that take that separately. */
     avoid: string;
+    /** Extra things for a tag model to keep out because of what is worn (see KEEP_COVERED), sent to those only: a service that
+     *  moderates refuses the very words. */
+    covers: string;
     /** How to pose them, for a shot of the whole body. Empty for a close one, whose framing says it. */
     posing: string;
     /** Perspective, anatomy and quality advice for this kind of shot, a line each. */
@@ -741,7 +785,19 @@ const lastPart: Partial<Record<PhotoZone, PartPose>> = {};
 /** Forgets what the last close shots were posed as, so the next is chosen freely. */
 export const forgetPoses = (): void => { for (const zone of Object.keys(lastPart) as PhotoZone[]) delete lastPart[zone]; };
 
-export function promptValues(C: Character, includeCraft = false, zone: PhotoZone = "body"): PromptValues {
+/** The game draws every bare foot pointing down, as if in heels, so everyone in the reference looks to be on tiptoe. A model
+ *  copies it unless told it's only how the game draws them, and what unshod feet really do. */
+const UNSHOD_STANCE = "In the reference, feet without shoes are drawn pointing down on tiptoe, as if in heels: that is only how the game draws them, "
+    + "so do not copy it. Unshod feet rest naturally: soles flat on the floor, the weight shifting onto one foot while the other is relaxed, "
+    + "flat too, or with its heel lifted a little, its toes tipped up, or crossed over the other, as a barefoot person really stands.";
+
+/** Whether they're bound or held: something restraining is showing, or BC says they can't move. */
+export const isRestrained = (C: Character): boolean =>
+    !!C.IsRestrained?.() || C.Appearance.some(item => item.Asset.IsRestraint && shows(C, item));
+
+/** `minDominance` lifts how they carry themselves to at least that, for a picture where who they are with calls for it. */
+export function promptValues(C: Character, includeCraft = false, zone: PhotoZone = "body", minDominance = -Infinity): PromptValues {
+    const dominance = Math.max(minDominance, getDominance(C));
     const items = worn(C);
     // What this kind of shot is of decides what is said about the character: a hand has no hair or shoes in it.
     const needs = shotNeeds(zone);
@@ -750,7 +806,10 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
     const handsBehind = zone === "butt" && posesOf(C).some(pose => ARMS_BEHIND.includes(pose));
     // Hogtied they lie on their front, and the view that shows their back is from above.
     const hogtied = zone === "butt" && posesOf(C).includes("Hogtied");
-    const shown = items.filter(item => needs.shows(slotOf(item)) || hangsOver(item) || (handsBehind && isHandSlot(slotOf(item))));
+    const selfieText = selfie(C, items, zone);
+    // In a mirror the picture can be of them full length, so all of what they wear is in it.
+    const mirrorButt = zone === "butt" && mirrorShot && !!selfieText;
+    const shown = items.filter(item => mirrorButt || needs.shows(slotOf(item)) || hangsOver(item) || (handsBehind && isHandSlot(slotOf(item))));
     const isBody = (item: Item) => DESCRIBED_BODY_SLOTS.includes(baseGroup(item));
     const isLips = (item: Item) => baseGroup(item) === "Mouth";
     const isHair = (item: Item) => baseGroup(item).startsWith("Hair");
@@ -776,16 +835,18 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
     const low = posesOf(C).filter(pose => LOW_POSES.includes(pose));
     const poses = zoomed ? low : posesOf(C);
     const state = stateTags(items.map(item => ({ item, color: colorOf(item), variant: variant(item) })), poses);
-    const demeanour = attitude(getDominance(C));
+    const demeanour = attitude(dominance);
     const basePose = state.pet?.pose ?? poseText(C, poses);
     // Something is only suggested where nothing holds the body: standing, with no restraint placing a limb. A whole body
     // gets a stance, and feet or a hand get how they're held, which may sit them down.
     // Legs open or closed is how they chose to stand, not something holding them.
     const held = posesOf(C).filter(p => !p.startsWith("Base") && !CHOSEN_POSES.includes(p));
     const free = zoomed ? !state.pet : !state.pet && !held.length && !state.placed.length;
-    const stance = zone === "body" && free ? stanceFor(getDominance(C)) : undefined;
+    const stance = zone === "body" && free ? stanceFor(dominance, Math.random, hasPockets(items)) : undefined;
     // Down low, they're not standing: a pose that has them sit, lounge or lie is chosen.
-    const part = free ? partPoseFor(zone, Math.random, low.length > 0, lastPart[zone]) : undefined;
+    const waist = waistOf(items);
+    // With the hands behind the back that's the pose: a random one that moves the arms would contradict it.
+    const part = free && !handsBehind ? partPoseFor(zone, Math.random, low.length > 0, lastPart[zone], mirrorButt) : undefined;
     if (part) lastPart[zone] = part;
     const pose = part?.posture ?? basePose;
     const background = grownUp(words(ChatRoomData?.Background ?? "plain"));
@@ -797,8 +858,7 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
     const barefoot = !shod && !socked;
     const warmers = !shod && items.some(isFootless);
     const placed = state.placed.length > 1 ? `${state.placed.slice(0, -1).join(", ")} and ${state.placed.at(-1)}` : state.placed[0];
-    const selfieText = selfie(C, items, zone);
-    const framing = framingFor(zone, !!selfieText, part, { shod: shod || socked, shoes: shod, warmers, mirror: mirrorShot, covered: items.some(item => ["Cloth", "ClothOuter", "Suit", "Corset"].includes(slotOf(item))), handsBehind, hogtied, look: build(C).noun === "man" ? "male" : pronounsOf(C).tag === "female" ? "female" : "neutral" });
+    const framing = framingFor(zone, !!selfieText, part, { shod: shod || socked, shoes: shod, warmers, mirror: mirrorShot, waist, handsBehind, armsPose: posesOf(C).find(pose => ARMS_BEHIND.includes(pose) && pose !== "Hogtied"), handsDressed: items.some(item => isHandSlot(slotOf(item))), hogtied, look: build(C).noun === "man" ? "male" : pronounsOf(C).tag === "female" ? "female" : "neutral" });
     // One worn thing in words: "Hemp Rope (box tie, on arms, white)".
     const describeItem = (item: Item): string => {
         if (eyes && isEye(item)) return item === firstEye ? eyes.description : "";
@@ -828,7 +888,8 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
         selfie: selfieText,
         frame: framing.words + keepFor(zone, kept),
         view: viewFor(zone, !!selfieText, mirrorShot),
-        mood: [moodTags(getDominance(C), !!state.pet, state.gagged), stance?.tags].filter(v => !!v).join(", "),
+        // A smile and a look at the viewer are for a shot with a face in it: in one of a foot they draw the face.
+        mood: [needs.demeanour ? moodTags(dominance, !!state.pet, state.gagged) : "", stance?.tags].filter(v => !!v).join(", "),
         held: state.held ? state.tags.join(", ") : "",
         scene: `An adult${noun ? ` ${noun}` : ""}, ${pose}${placed ? `, with ${placed}` : ""}. The setting is the ${background}.`,
         // "Hemp Rope (box tie, on arms, white); Hat: Bandana (white)"
@@ -850,12 +911,15 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
         attitude: !needs.demeanour ? "" : [state.pet ? "playful, pet-like body language, looking up at the viewer" : state.gagged ? demeanour.replace(", knowing smile", "") : demeanour,
             stance ? `pose: ${stance.words}` : ""].filter(v => !!v).join("; "),
         pronouns: pronounsOf(C).words,
-        dominance: getDominance(C),
-        posing: posingFor(zone),
+        dominance,
+        low: low.length > 0,
+        stance,
+        posing: [posingFor(zone), needs.footwear && !shod ? UNSHOD_STANCE : ""].filter(v => !!v).join(" "),
         guards: guardsFor(zone),
         // Models enlarge a bust under a corset or low neckline, and copy the reference's too: smaller sizes are held to.
         body: !needs.build ? "" : [build(C).words, bust?.keep ? `Bust size: ${bust.keep}, modest and in proportion to the frame. This overrides the reference image and its proportions: if the reference looks fuller, draw this size anyway. Do not enlarge, push up or exaggerate it, whatever the clothing, neckline, corset or pose.` : "", state.pet?.words].filter(v => !!v).join("\n\n"),
-        avoid: [build(C).avoid, framing.avoid, bust?.avoid, outlineOnly(shown), ...state.avoid, selfieText && !mirrorShot ? "holding phone, phone, smartphone, camera" : "", shod || !needs.footwear ? "" : "shoes, high heels, boots, sandals"].filter(v => !!v).join(", "),
+        covers: items.some(item => new RegExp(OPEN_NAMES.source, "i").test(`${item.Asset.Description ?? ""} ${item.Asset.Name}`)) ? KEEP_COVERED : "",
+        avoid: [build(C).avoid, framing.avoid, bust?.avoid, outlineOnly(shown), ...state.avoid, ONE_CHARACTER_AVOID, selfieText && !mirrorShot ? "holding phone, phone, smartphone, camera" : "", shod || !needs.footwear ? "" : "shoes, high heels, boots, sandals, tiptoes, standing on tiptoes"].filter(v => !!v).join(", "),
     };
 }
 
@@ -871,7 +935,7 @@ function outlineOnly(items: Item[]): string {
 /** Fills a template's placeholders. A line that only had placeholders to give, and got nothing, goes: "Demeanour:" alone is noise. */
 export function fillPrompt(template: string, values: PromptValues): string {
     const holes = /\{\{(description|tags|pose|background|attitude|pronouns|body|scene|selfie|frame|view|posing|guards)\}\}/g;
-    const given = (name: string) => values[name as Exclude<keyof PromptValues, "mirror" | "dominance">];
+    const given = (name: string) => values[name as Exclude<keyof PromptValues, "mirror" | "dominance" | "low" | "stance">];
     return template.split("\n").map(line => {
         const names = [...line.matchAll(holes)].map(match => match[1]);
         return names.length && names.every(name => !given(name)) ? undefined : line.replace(holes, (_, name: string) => given(name));

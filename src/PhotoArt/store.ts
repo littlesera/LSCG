@@ -9,6 +9,14 @@ export interface SavedPhoto {
     photo: Blob;
     /** What was sent to make it, or to process it, if anything. */
     sent?: string;
+    /** The backend that made it, if it's a picture made from a photo. */
+    from?: string;
+    /** The reference picture the backend was shown, if it was sent one made for it (cropped and padded). */
+    reference?: Blob;
+    /** Where its backend was in the player's order when it was made: pictures sit in the strip in that order. */
+    rank?: number;
+    /** Its number among the pictures made from the photo, which stays with it (it's part of the file's name on upload). */
+    n?: number;
     /** The photo this is a picture made from, if it is one: they share a slot. */
     of?: number;
     savedAt: number;
