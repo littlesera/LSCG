@@ -10,6 +10,8 @@ import { CommandListener } from "./core";
 import type { PhotoArtModule } from "./photo-art";
 import { distanceTo } from "PhotoArt/duo";
 import { frameSelfie, heldCamera } from "PhotoArt/describe";
+import { PhotoZone, ZONE_ACTIVITIES } from "PhotoArt/framing";
+import { referencePose } from "PhotoArt/shot";
 import { ICONS } from "../utils";
 
 export const ScreenItems: string[] = [
@@ -1492,6 +1494,32 @@ export class ItemUseModule extends BaseModule {
             CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
         });
 
+		// A photo of one part of someone: the picture still shows the whole of them, and the prompt says what to frame.
+		for (const zone of ZONE_ACTIVITIES) {
+			this.activities.AddActivity({
+				Activity: <Activity>{
+					Name: zone.name as ActivityName,
+					MaxProgress: 50,
+					MaxProgressSelf: 50,
+					Prerequisite: ["UseHands", "Needs-CameraItem"],
+				},
+				Targets: zone.groups.map(group => <ActivityTarget>{
+					Name: group,
+					TargetLabel: zone.label,
+					TargetSelfLabel: zone.selfLabel,
+					SelfAllowed: true,
+					TargetAction: zone.action,
+					TargetSelfAction: zone.selfAction,
+				}),
+				CustomAction: {
+					Func: (target) => {
+						this.TakePhoto(target, zone.zone);
+					},
+				},
+				CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
+			});
+		}
+
 		this.activities.AddActivity({
 			Activity: <Activity>{
 				Name: "SelfieWith" as ActivityName,
@@ -1524,17 +1552,53 @@ export class ItemUseModule extends BaseModule {
 		getModule<PhotoArtModule>("PhotoArtModule")?.OnSelfieWith(C, photo, distance);
 	}
 
-	TakePhoto(C: Character | null) {
+	TakePhoto(C: Character | null, zone: PhotoZone = "body") {
 		if (!C) {
 			return;
 		}
 
-		frameSelfie();
-		const PhotoImg = this.RenderPhoto(C);
-
+		const pose = referencePose(zone, C.PoseMapping?.BodyUpper);
+		if (pose && this.reposing) return; // the last one is still being drawn
+		frameSelfie(zone);
 		sendLSCGCommand(C, "photo");
-		// Shows the photo in a flyout, with the options to send it out if those are on.
-		getModule<PhotoArtModule>("PhotoArtModule")?.OnPhoto(C, PhotoImg, this.RenderPhoto(C, false));
+		if (!pose) return this.finishPhoto(C, zone);
+
+		// The pose's pictures have to arrive before it can be drawn: a picture taken at once has no clothes or arms in it.
+		this.reposing = true;
+		void this.withUpperPose(C, pose, () => this.finishPhoto(C, zone)).finally(() => { this.reposing = false; });
+	}
+
+	private reposing = false;
+
+	/** Draws the pictures and hands them over: a flyout with the options to send it out, if those are on. */
+	private finishPhoto(C: Character, zone: PhotoZone): void {
+		const PhotoImg = this.RenderPhoto(C);
+		getModule<PhotoArtModule>("PhotoArtModule")?.OnPhoto(C, PhotoImg, this.RenderPhoto(C, false), zone);
+	}
+
+	/** Runs `take` with `C`'s upper body drawn in `pose`, once all the pictures that needs have loaded (or a few seconds have
+	 *  passed), then puts their own pose back. It's only for the picture; nothing is sent to anyone. */
+	private async withUpperPose(C: Character, pose: string, take: () => void): Promise<void> {
+		const own = C.PoseMapping;
+		const apply = () => {
+			if (C.PoseMapping?.BodyUpper === pose) return;
+			C.PoseMapping = { ...C.PoseMapping, BodyUpper: pose as AssetPoseName };
+			CharacterLoadCanvas(C);
+		};
+		try {
+			apply();
+			// Asking for the pictures is what starts them loading, and building the canvas is what asks.
+			const cache = (globalThis as unknown as { DrawCacheImage?: Map<string, HTMLImageElement> }).DrawCacheImage;
+			const loading = () => !!cache && [...cache.values()].some(image => !image.complete);
+			for (const start = Date.now(); loading() && Date.now() - start < 5000;)
+				await new Promise(resolve => setTimeout(resolve, 100));
+			apply(); // the game may have put their own pose back meanwhile
+			CharacterLoadCanvas(C); // with everything that has arrived
+			take();
+		} finally {
+			C.PoseMapping = own;
+			CharacterLoadCanvas(C);
+		}
 	}
 
 	/** `C` in front of the room's blurred background, or alone on white, as a PNG data URL. Draws over MainCanvas, which

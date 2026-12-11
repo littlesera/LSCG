@@ -4,6 +4,7 @@
 import type { PhotoBackend } from "Settings/Models/photoArt";
 import { ContentLevel } from "./describe";
 import { BackendConfig, BACKENDS } from "./providers";
+import { SHARE_DEFAULTS, ShareConfig } from "./share";
 
 type Stored = Partial<Record<PhotoBackend, BackendConfig>>;
 
@@ -29,6 +30,29 @@ export function setBackendValue<K extends keyof BackendConfig>(backend: PhotoBac
     if (value === "" || value === undefined) delete config[field];
     stored[backend] = config;
     localStorage.setItem(storageKey(), JSON.stringify(stored));
+}
+
+const shareKey = () => `LSCG_${Player.MemberNumber}_PhotoShare`;
+
+function loadShare(): ShareConfig {
+    try {
+        return JSON.parse(localStorage.getItem(shareKey()) ?? "{}") ?? {};
+    } catch {
+        return {};
+    }
+}
+
+/** Where photos are uploaded to share them: the saved values over the defaults. Its address and key stay together here too. */
+export function shareConfig(): ShareConfig {
+    return { ...SHARE_DEFAULTS, ...loadShare() };
+}
+
+/** An empty value goes back to the default. */
+export function setShareValue<K extends keyof ShareConfig>(field: K, value: ShareConfig[K]): void {
+    const stored = loadShare();
+    if (value === "" || value === undefined || value === SHARE_DEFAULTS[field]) delete stored[field];
+    else stored[field] = value;
+    localStorage.setItem(shareKey(), JSON.stringify(stored));
 }
 
 export function contentLimit(backend: PhotoBackend): ContentLevel {

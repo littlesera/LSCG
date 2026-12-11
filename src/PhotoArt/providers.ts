@@ -2,6 +2,8 @@
 // backend only receives (a webhook, say). Error messages reach the chat log, so they never contain the key
 // or the full URL (a webhook's URL is itself a secret).
 import type { PhotoBackend } from "Settings/Models/photoArt";
+import { ANATOMY_AVOID } from "./anatomy";
+import { PERSPECTIVE_AVOID, QUALITY_AVOID } from "./quality";
 import { ContentLevel } from "./describe";
 
 export interface PhotoRequest {
@@ -124,7 +126,7 @@ export function cameraAngle(choice = "varied", random = Math.random()): { tags: 
     return { tags: CAMERA_ANGLES[angle], avoid: angle === "front" ? "" : "straight-on, front view" };
 }
 
-async function request(url: string, init: RequestInit, cfg: BackendConfig): Promise<Response> {
+export async function request(url: string, init: RequestInit, cfg: BackendConfig): Promise<Response> {
     const host = new URL(url).host;
     let res: Response;
     try {
@@ -146,9 +148,9 @@ async function request(url: string, init: RequestInit, cfg: BackendConfig): Prom
 }
 
 /** An answer's JSON, whose shape we only check as far as we read it. */
-const readJson = (res: Response) => res.json() as Promise<any>;
+export const readJson = (res: Response) => res.json() as Promise<any>;
 
-function need(value: string | undefined, what: string): string {
+export function need(value: string | undefined, what: string): string {
     if (!value?.trim()) throw new PhotoError(`Set the ${what} in the Photolab settings first.`);
     return value.trim();
 }
@@ -167,7 +169,7 @@ export function safeUrl(url: string): string {
     return parsed.href;
 }
 
-function parseObject(text: string, what: string): Record<string, any> {
+export function parseObject(text: string, what: string): Record<string, any> {
     try {
         const value = JSON.parse(text);
         if (value && typeof value === "object" && !Array.isArray(value)) return value;
@@ -563,7 +565,7 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
         configured: () => true,
     },
     openai: {
-        label: "OpenAI", defaultLimit: ContentLevel.Clothed, maxLimit: ContentLevel.Restrained,
+        label: "OpenAI", defaultLimit: ContentLevel.Clothed, maxLimit: ContentLevel.Exposed,
         defaults: { model: "gpt-image-2.6-flare", size: "1024x1536" },
         configured: cfg => !!cfg.key, generate: openai,
     },
@@ -580,7 +582,7 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
     pixai: {
         label: "PixAI", defaultLimit: ContentLevel.Restrained, maxLimit: ContentLevel.Exposed,
         // The model is Tsubaki.3's version ID.
-        defaults: { model: "2024383379556065549", size: "9:16", style: "semi-realistic" },
+        defaults: { model: "2024383379556065549", size: "9:16", style: "semi-realistic", negative: `${QUALITY_AVOID}, ${ANATOMY_AVOID}, ${PERSPECTIVE_AVOID}` },
         configured: cfg => !!cfg.key, generate: pixai,
     },
     novelai: {
@@ -590,10 +592,10 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
             // Ordered and worded after NovelAI's V5 guide: what matters first, its own quality tags last.
             prompt: "solo, full body, anime coloring, clean lineart, cel shading, vivid colors, {{angle}}, {{tags}}, {{attitude}}, {{background}}, detailed background, "
                 + "high complexity, {{scene}} very aesthetic, masterpiece, no text",
-            // NovelAI's "human focus" list for V5, plus what makes characters look like toys.
-            negative: "lowres, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, "
-                + "dithering, halftone, screentone, multiple views, logo, too many watermarks, negative space, blank page, mismatched pupils, bad anatomy, "
-                + "bad hands, blurry background, simple background, mannequin, figurine, photorealistic, realistic, 3d",
+            // NovelAI's "Human Focus" list for V5 (docs.novelai.net/en/image/undesiredcontent), plus what makes characters look like toys.
+            negative: "lowres, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, "
+                + "dithering, halftone, screentone, multiple views, logo, too many watermarks, negative space, blank page, @_@, mismatched pupils, glowing eyes, "
+                + `${ANATOMY_AVOID}, blurry background, simple background, mannequin, figurine, photorealistic, realistic, 3d`,
             mode: "text",
             angle: "varied",
             size: "normal",
@@ -614,7 +616,7 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
     },
     comfyui: {
         label: "ComfyUI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed,
-        defaults: { url: "http://127.0.0.1:8188" },
+        defaults: { url: "http://127.0.0.1:8188", negative: `${QUALITY_AVOID}, ${ANATOMY_AVOID}, ${PERSPECTIVE_AVOID}` },
         configured: cfg => !!cfg.workflow, generate: comfyui,
     },
 };

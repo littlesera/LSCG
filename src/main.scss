@@ -595,6 +595,12 @@
 		min-height: var(--lscg-photo-icon-size);
 		padding: 0.2em 0.6em;
 
+		// Which of a photo and its pictures is showing.
+		&[aria-pressed="true"] {
+			background-color: var(--lscg-hover-color);
+			font-weight: bold;
+		}
+
 		&:hover:not(:disabled) {
 			background-color: var(--lscg-hover-color);
 		}
@@ -705,6 +711,14 @@
 		color: black;
 	}
 
+	.lscg-photo-sent {
+		width: 100%;
+		box-sizing: border-box;
+		font-family: monospace;
+		font-size: 0.8em;
+		resize: vertical;
+	}
+
 	.lscg-photo-menu {
 		summary {
 			list-style: none;
@@ -731,6 +745,44 @@
 		display: none;
 	}
 
+}
+
+// The uploaded photos, as a scrolling grid of small ones with their labels.
+.lscg-photo-viewer.lscg-photo-history {
+	width: min(96dvw, 60em);
+	overflow-y: auto;
+
+	.lscg-photo-row {
+		margin-top: var(--lscg-photo-gap);
+	}
+
+	.lscg-photo-note {
+		margin: var(--lscg-photo-gap) 0;
+	}
+
+	.lscg-photo-history-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(11em, 1fr));
+		gap: calc(2 * var(--lscg-photo-gap));
+	}
+
+	.lscg-photo-history-item {
+		margin: 0;
+
+		img {
+			width: 100%;
+			max-width: none;
+			max-height: 16em;
+			object-fit: contain;
+			margin: 0;
+			cursor: zoom-in;
+		}
+
+		figcaption {
+			font-size: 0.85em;
+			min-height: 2.4em;
+		}
+	}
 }
 
 .lscg-photo-viewer {

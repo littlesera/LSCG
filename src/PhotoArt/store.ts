@@ -1,0 +1,55 @@
+// Where photos are kept between sessions: IndexedDB, in this browser only. A picture is far too big for localStorage,
+// whose 5 MB would hold two or three. Nothing here is sent anywhere, and each account has a store of its own.
+
+import type { ShareCheck, ShareLabels } from "./share";
+
+export interface SavedPhoto {
+    id: number;
+    title: string;
+    photo: Blob;
+    /** What was sent to make it, or to process it, if anything. */
+    sent?: string;
+    /** The photo this is a picture made from, if it is one: they share a slot. */
+    of?: number;
+    savedAt: number;
+    /** Where it's been uploaded to, if it has. */
+    link?: string;
+    /** What it shows, to decide whether it may be uploaded: kept on the photo itself, not its pictures. */
+    check?: ShareCheck;
+    labels?: ShareLabels;
+}
+
+export interface PhotoStore {
+    load(): Promise<SavedPhoto[]>;
+    put(photo: SavedPhoto): Promise<void>;
+    remove(id: number): Promise<void>;
+    clear(): Promise<void>;
+}
+
+const TABLE = "photos";
+
+/** A store in this browser's IndexedDB, or none where there isn't one. */
+export function indexedDbStore(name: string): PhotoStore | null {
+    if (typeof indexedDB === "undefined") return null;
+    let opened: Promise<IDBDatabase> | undefined;
+    const database = () => opened ??= new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name, 1);
+        request.onupgradeneeded = () => request.result.createObjectStore(TABLE, { keyPath: "id" });
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => { opened = undefined; reject(request.error); };
+    });
+    const run = async <T>(mode: IDBTransactionMode, use: (table: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+        const db = await database();
+        return new Promise<T>((resolve, reject) => {
+            const request = use(db.transaction(TABLE, mode).objectStore(TABLE));
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    };
+    return {
+        load: async () => ((await run("readonly", table => table.getAll())) as SavedPhoto[]).sort((a, b) => a.savedAt - b.savedAt || a.id - b.id),
+        put: async photo => { await run("readwrite", table => table.put(photo)); },
+        remove: async id => { await run("readwrite", table => table.delete(id)); },
+        clear: async () => { await run("readwrite", table => table.clear()); },
+    };
+}

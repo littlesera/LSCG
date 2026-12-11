@@ -1,0 +1,435 @@
+// How a photo is framed: which part of the character it's of, and whether they took it themselves. The reference image
+// is always the whole character, so every detail can be copied; the framing is said in the prompt.
+
+import { aestheticFor, Look } from "./aesthetics";
+
+/** What Take Photo was aimed at. */
+export type PhotoZone = "body" | "face" | "neck" | "torso" | "tummy" | "butt" | "thighs" | "feet" | "hands";
+
+export const PHOTO_ZONES: PhotoZone[] = ["body", "face", "neck", "torso", "tummy", "butt", "thighs", "feet", "hands"];
+
+/** What the picture is called in the photo flyout: "Your portrait", "Foot pic of Alice". */
+export const ZONE_NOUN: Record<PhotoZone, string> = {
+    body: "photo", face: "portrait", neck: "neck photo", torso: "chest photo", tummy: "tummy pic", butt: "butt pic", thighs: "thigh photo", feet: "foot pic", hands: "hand pic",
+};
+
+export interface Framing {
+    /** For models that take a written prompt. */
+    words: string;
+    /** For tag-based models. */
+    tags: string;
+    /** What to keep out, for the backends that take that separately. */
+    avoid: string;
+}
+
+/** A close shot of feet or a hand is where models go wrong most: the parts are big in the frame, and the view from above
+ *  foreshortens a leg into a stump. */
+const LEG_ANATOMY = " Anatomy for this shot: exactly two legs, each running unbroken from the hip or hem to its own foot, with the "
+    + "ankle joining shin to foot, and left and right the right way round. Both legs are joined at the hips to one body: whatever of the "
+    + "hips, thighs or torso is in the frame is drawn complete and attached, never floating, detached or missing, and a leg never "
+    + "ends in nothing. The downward view foreshortens the legs, but the thighs, "
+    + "knees and shins stay in natural, slim proportion and are not widened or shortened. Each foot is natural in size and points "
+    + "the way its leg does, with five toes where bare, and stockings, straps and shoes run continuously over the ankle.";
+const HAND_ANATOMY = " Anatomy for this shot: one hand with exactly five fingers, a thumb on the correct side and natural finger "
+    + "lengths, joined to a wrist that continues into the forearm. The knuckles, nails and joints are natural, and no finger is "
+    + "fused, doubled or bent the wrong way.";
+
+const REFERENCE = "The reference image is for the character's clothing, appearance and details only, never for pose, stance, limb positions or "
+    + "composition: it is a flat render of a stiff standing figure. Compose a new picture, cropped to this framing, and draw nothing "
+    + "outside the frame.";
+
+/** Whether a mirror could be in the picture. A picture of your own feet, thighs or hand is taken looking down, so never. */
+export const mirrorPossible = (zone: PhotoZone): boolean => zone === "body" || zone === "face" || zone === "torso" || zone === "tummy";
+
+/** Whether the character looks at the camera: only where their face is in the shot, and they know of it. */
+export const facesCamera = (zone: PhotoZone): boolean => zone === "body" || zone === "face";
+
+/** What a selfie of someone is framed as, which isn't ever the whole body from head to feet: a phone's wide lens at arm's
+ *  length warps that. */
+export const SELFIE_FRAMING = "Framing: a selfie is not a full-length shot, since a phone's wide lens at arm's length warps one. "
+    + "The reference's full-figure composition does not apply: compose a new picture, framed from about the knees up and large in the "
+    + "frame, or closer as a portrait. Never show the whole body from head to feet.";
+
+/** How feet or a hand are held in a picture of them. Without one, the model copies the reference's stiff, wide stance and
+ *  its arm and hand positions, which are only placeholders. `posture` is how the whole body is, where that changes. */
+export interface PartPose { words: string; tags: string; posture?: string }
+
+export const FOOT_POSES: PartPose[] = [
+    { posture: "sitting", words: "legs crossed at the ankles, toes relaxed", tags: "sitting, crossed ankles" },
+    { posture: "sitting on the edge of a seat or bed", words: "heels dangling off the edge, toes pointed down", tags: "sitting, dangling feet, pointed toes" },
+    { posture: "lying back", words: "one leg raised, toes pointed at the ceiling, the other leg stretched out", tags: "lying, legs up, pointed toes" },
+    { posture: "sitting", words: "one leg crossed over the other, the top foot hanging free with the toes pointed", tags: "sitting, legs crossed, pointed toes" },
+    { posture: "standing", words: "one foot resting on top of the other, toes curled", tags: "standing, foot on foot, curled toes" },
+    { posture: "standing", words: "up on tiptoe, heels lifted off the floor", tags: "standing, tiptoes" },
+    { posture: "sitting", words: "knees together, feet turned inward so the toes almost touch", tags: "sitting, pigeon-toed, knees together" },
+    { posture: "standing", words: "one foot crossed in front of the other at the ankle, toes pointed", tags: "standing, crossed legs, pointed toes" },
+    { posture: "sitting", words: "legs stretched out ahead, ankles crossed, feet relaxed and toes loose", tags: "sitting, legs outstretched, crossed ankles" },
+    { posture: "lounging", words: "one knee raised and that foot flat, the other foot swinging free, toes pointed", tags: "lounging, knee up, pointed toes" },
+    { posture: "standing", words: "one heel lifted mid-step, the other foot flat, toes pointed", tags: "standing, mid-step, lifted heel" },
+];
+
+export const HAND_POSES: PartPose[] = [
+    { words: "held up toward the camera, fingers spread, palm out", tags: "outstretched hand, spread fingers, palm" },
+    { words: "curled loosely into a soft fist, the back of the hand toward the camera", tags: "curled fingers, back of hand" },
+    { words: "reaching toward the camera, fingers extended and the wrist turned a little", tags: "reaching toward viewer, outstretched hand" },
+    { words: "resting flat against a wall, fingers splayed", tags: "hand on wall, splayed fingers" },
+    { words: "wrist turned up, palm open as if offering something", tags: "open palm, outstretched hand" },
+    { words: "two fingers raised in a gentle peace sign", tags: "v, peace sign" },
+    { words: "delicately posed, two fingers extended and the little finger lifted", tags: "delicate fingers, pinky out" },
+    { words: "wrapped around a railing or a door frame, the fingers curled over it", tags: "hand on railing, gripping" },
+    { words: "lying open on a table, the fingertips tapping lightly", tags: "hand on table, fingers on table, flat hand" },
+    { words: "held up with the fingers fanned and tilted, catching the light on the nails", tags: "fanned fingers, raised hand" },
+    { words: "relaxed in mid-air, fingers softly curled, the wrist loose and the back of the hand turned to the side", tags: "relaxed hand, curled fingers, from the side" },
+    { words: "lifted with the index finger extended, as if beckoning", tags: "beckoning, index finger" },
+    { words: "pressed palm-down on a pillow or blanket, the fingers lightly spread", tags: "hand on bedding, spread fingers" },
+    { words: "held out with the fingers pointing up and the thumb tucked in, the palm turned inward", tags: "raised hand, fingers up, from the side" },
+];
+
+export const NECK_POSES: PartPose[] = [
+    { words: "head tilted back, chin lifted, the throat long and bare", tags: "chin up, head tilted back" },
+    { words: "head turned to one side in profile, the line of the neck clear", tags: "profile, turned head" },
+    { words: "chin lowered, the collar sitting snug under the jaw", tags: "chin down, head down" },
+    { words: "hair swept over one shoulder to bare the nape and side of the neck", tags: "hair over shoulder, bare neck" },
+    { words: "head tilted to one side, the neck stretched and the collarbone showing", tags: "head tilt, collarbone" },
+    { words: "head turned a little away, shoulders relaxed and slightly dropped", tags: "looking away, relaxed shoulders" },
+];
+
+export const TUMMY_POSES: PartPose[] = [
+    { posture: "standing", words: "standing relaxed with the weight on one leg and the arms loose at their sides, the waist gently curved", tags: "standing, arms at sides" },
+    { posture: "standing", words: "stretching one arm overhead, the body long and relaxed", tags: "standing, stretching, arm up" },
+    { posture: "standing", words: "turned a quarter to one side, the line of the waist clear", tags: "standing, from the side, waist" },
+    { posture: "sitting", words: "sitting and leaning back a little on their hands, the torso long and relaxed", tags: "sitting, leaning back" },
+    { posture: "lounging", words: "lounging back, the arms resting out to the sides", tags: "lounging, arms out" },
+    { posture: "standing", words: "hands clasped behind the back, the chest a little forward", tags: "standing, arms behind back" },
+    { posture: "lying back", words: "lying on their back, the torso relaxed and the arms loose above the head", tags: "lying, on back, arms up" },
+];
+
+export const THIGH_POSES: PartPose[] = [
+    { posture: "sitting", words: "legs crossed at the knee, one thigh resting over the other", tags: "sitting, crossed legs" },
+    { posture: "sitting", words: "knees together and angled to one side, the hem smoothed over them", tags: "sitting, knees together" },
+    { posture: "sitting on the edge of a seat or bed", words: "legs relaxed and slightly apart at the knee, a hand's width between them", tags: "sitting, legs relaxed" },
+    { posture: "sitting", words: "one knee drawn up toward the chest, the other leg stretched out", tags: "sitting, knee up" },
+    { posture: "lounging", words: "legs stretched out and crossed at the ankle, the thighs long and relaxed", tags: "lounging, legs outstretched, crossed ankles" },
+    { posture: "standing", words: "weight on one leg, the other knee bent and turned in a little", tags: "standing, weight on one leg, bent knee" },
+    { posture: "sitting", words: "perched on the edge of a seat, thighs together and angled, knees touching", tags: "sitting, thighs together" },
+];
+
+/** Seen from behind: the face is out of frame, so these are how the body stands, leans or lies. */
+export const BUTT_POSES: PartPose[] = [
+    { posture: "standing", words: "standing relaxed with the weight on one leg, a hip gently shifted and the arms loose at their sides", tags: "standing, weight on one leg, arms at sides" },
+    { posture: "standing", words: "standing with one knee a little bent and a hand resting on the hip", tags: "standing, hand on hip" },
+    { posture: "standing", words: "leaning a shoulder against a wall, one foot crossed over the other, seen from behind", tags: "standing, leaning against wall, crossed legs" },
+    { posture: "standing", words: "stretching one arm up and the other loose, the back long and the waist curved", tags: "standing, stretching, arm up" },
+    { posture: "lying on their front", words: "lying on their front on a bed, the legs relaxed and one knee a little bent", tags: "lying, on stomach, bent knee" },
+    { posture: "kneeling upright", words: "kneeling upright on a bed or the floor with the hands resting on the thighs, seen from behind", tags: "kneeling, hands on thighs" },
+    { posture: "sitting", words: "sitting on the floor or a bed with the legs folded to one side, turned away from the camera", tags: "sitting, wariza, legs to side" },
+];
+
+export const partPoseFor = (zone: PhotoZone, random: () => number = Math.random, down = false, previous?: PartPose): PartPose | undefined => {
+    const all = zone === "feet" ? FOOT_POSES : zone === "hands" ? HAND_POSES : zone === "thighs" ? THIGH_POSES : zone === "tummy" ? TUMMY_POSES : zone === "butt" ? BUTT_POSES : zone === "neck" ? NECK_POSES : undefined;
+    // Down low, nothing stands: kneeling is how players sit, so the sitting, lounging and lying poses are the ones left.
+    const pool = down ? all?.filter(pose => pose.posture !== "standing") : all;
+    if (!pool?.length) return undefined;
+    const at = Math.min(pool.length - 1, Math.floor(random() * pool.length));
+    // Not the one just taken: two pictures in a row in the same pose look like the same picture.
+    return pool[pool[at] === previous && pool.length > 1 ? (at + 1) % pool.length : at];
+};
+
+/** Where the camera is, varied from photo to photo: without it every picture is shot straight on at eye level, like the
+ *  game's own render. Mild angles only, as a tilted horizon or an extreme one warps the picture. */
+export const VIEWS = [
+    "from eye level, straight-on but a little off-centre",
+    "a three-quarter view from the character's left, at eye level",
+    "a three-quarter view from the character's right, at eye level",
+    "from slightly above, looking down a little",
+    "from slightly below, looking up a little",
+    "from the side, nearly in profile",
+    "a candid angle, a step off to one side, as if caught in the moment",
+];
+
+export const SELFIE_VIEWS = [
+    "the phone held a little above eye level and tilted down, the classic selfie angle",
+    "the phone held straight out at eye level",
+    "the phone held out to one side, giving a three-quarter view",
+    "the phone held low, at chest height, tilted up a little",
+    "the phone held high and to one side, angled down",
+];
+
+/** For a hand, where the camera is is about the hand alone: nothing here brings the rest of them into the picture. */
+export const HAND_VIEWS = [
+    "looking down at the hand from above",
+    "level with the hand, from the side",
+    "from slightly below the hand, looking up a little",
+    "a three-quarter angle across the knuckles",
+    "from the fingertips, looking along the back of the hand",
+    "from the wrist end, looking along the fingers",
+    "from above and to one side, the hand turned a little toward the lens",
+];
+
+const NATURAL_ANGLE = " Keep it a mild, natural angle: no tilted horizon, fisheye or extreme foreshortening.";
+
+/** A camera position for this photo, at random. None where the framing already fixes it: a first-person look down at their own
+ *  feet, thighs or hand, or a mirror, where the mirror decides. */
+export function viewFor(zone: PhotoZone, selfie: boolean, mirror: boolean, random: () => number = Math.random): string {
+    // The framing is from behind, which no random angle may undo.
+    if (zone === "feet" || zone === "butt" || (selfie && (zone === "thighs" || zone === "tummy")) || (selfie && mirror)) return "";
+    const pool = zone === "hands" ? HAND_VIEWS : selfie ? SELFIE_VIEWS : VIEWS;
+    return `Camera angle: ${pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]}.${NATURAL_ANGLE}`;
+}
+
+/** The reference is the front of the character, and a model asked for their back copies the front onto it: a neckline,
+ *  a bust, a navel. So it is told to turn the camera, and what that leaves out. */
+const FROM_BEHIND = "The reference only shows the character from the front, so work in two steps. First, take in the character and "
+    + "outfit exactly as the reference shows them. Then move the camera 180 degrees around them in space, to stand directly behind, "
+    + "and draw only what that view shows: the back of the character and of every garment. Nothing at the front can be seen from "
+    + "there, so no neckline, collar, bust, cleavage, buttons, zip, front pockets, logo or pattern placed on the chest, necklace, "
+    + "navel or face is drawn, and nothing on the front is mirrored onto the back. What wraps round or hangs at the back is shown "
+    + "in the same colours: hems, waistbands, ties and bows, back straps and lacing, a tail, hair falling down the back, and the "
+    + "seat of the skirt, shorts or panties, drawn as the back of the garment would really be cut.";
+const BEHIND_AVOID = "face, front view, facing viewer, from front, breasts, cleavage, navel, necklace, full body, feet";
+
+const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framing }> = {
+    face: {
+        selfie: {
+            words: `Framing: a portrait selfie. ${REFERENCE} Head and shoulders only, the face large, sharp and centred, the phone held at `
+                + "arm's length and the face drawn without wide-angle stretching. Nothing below the chest is in the frame.",
+            tags: "portrait, close-up, face focus, upper body", avoid: "full body, lower body, legs, feet",
+        },
+        other: {
+            words: `Framing: a portrait. ${REFERENCE} Head and shoulders only, the face large, sharp and centred, shot from a natural `
+                + "portrait distance without wide-angle distortion. Nothing below the chest is in the frame.",
+            tags: "portrait, close-up, face focus, upper body", avoid: "full body, lower body, legs, feet",
+        },
+    },
+    neck: {
+        selfie: {
+            words: `Framing: a self-taken close shot of the neck. ${REFERENCE} The view is from the phone held out in front of them: the neck `
+                + "and collarbone fill the frame, from the jaw down to the tops of the shoulders, with the head cropped at the lips "
+                + "or chin so the face is mostly out of frame.",
+            tags: "neck focus, close-up, collarbone, head out of frame", avoid: "face, full body, legs, feet, torso, looking at viewer",
+        },
+        other: {
+            words: `Framing: a close photo of the neck. ${REFERENCE} The neck and collarbone fill the frame, from the jaw down to the tops of the `
+                + "shoulders, with the head cropped at the lips or chin so the face is mostly out of frame.",
+            tags: "neck focus, close-up, collarbone, head out of frame", avoid: "face, full body, legs, feet, torso",
+        },
+    },
+    torso: {
+        selfie: {
+            words: `Framing: a self-taken close shot of the chest. ${REFERENCE} Centred on the bust, from the collarbone to the ribs, `
+                + "exactly as dressed, seen as the phone sees it held in front of them. The head is out of frame, cropped above the "
+                + "chin, and so are the legs and the rest of the body: the focus is the bust and what covers it, and the face is not shown.",
+            tags: "breast focus, cropped torso, head out of frame, close-up, upper body", avoid: "face, full body, legs, feet, looking at viewer",
+        },
+        other: {
+            words: `Framing: a close photo of the chest. ${REFERENCE} Centred on the bust, from the collarbone to the ribs, exactly as `
+                + "dressed. The head is out of frame, cropped above the chin, and so are the legs and the rest of the body: the focus "
+                + "is the bust and what covers it, and the face is not shown.",
+            tags: "breast focus, cropped torso, head out of frame, close-up, upper body", avoid: "face, full body, legs, feet",
+        },
+    },
+    tummy: {
+        selfie: {
+            words: `Framing: a self-taken close shot of the middle of the torso, from the waist and belly area. ${REFERENCE} Centred on the waist, from just below the bust to the hips, `
+                + "exactly as dressed, seen as the phone sees it held out in front of them and pointing down a little. The head is out of "
+                + "frame, cropped above the chest, and so are the legs: the focus is the waist and whatever covers it, and the face is not shown.",
+            tags: "waist focus, cropped torso, head out of frame, close-up, pov", avoid: "face, full body, legs, feet, looking at viewer, breast focus",
+        },
+        other: {
+            words: `Framing: a close photo of the middle of the torso, the waist and belly area. ${REFERENCE} Centred on the waist, from just below the bust to the hips, exactly as dressed. `
+                + "The head is out of frame, cropped above the chest, and so are the legs: the focus is the waist and whatever covers it, "
+                + "and the face is not shown.",
+            tags: "waist focus, cropped torso, head out of frame, close-up", avoid: "face, full body, legs, feet, breast focus",
+        },
+    },
+    butt: {
+        selfie: {
+            words: `Framing: a self-taken close shot of their own rear, from just above the waist to the upper thighs. ${REFERENCE} ${FROM_BEHIND} `
+                + "It is taken with the phone held out behind them, low and angled back at themselves, so the camera looks at their back. "
+                + "The head is out of frame, cropped above the shoulder blades, and so are the legs below the thighs: the focus is the rear "
+                + "and whatever covers it, and the face is not shown.",
+            tags: "from behind, back view, facing away, ass focus, pov, cropped torso, head out of frame, close-up", avoid: BEHIND_AVOID + ", looking at viewer",
+        },
+        other: {
+            words: `Framing: a close photo of the character's rear, from just above the waist to the upper thighs. ${REFERENCE} ${FROM_BEHIND} `
+                + "The head is out of frame, cropped above the shoulder blades, and so are the legs below the thighs: the focus is the rear "
+                + "and whatever covers it, and the face is not shown.",
+            tags: "from behind, back view, facing away, ass focus, cropped torso, head out of frame, close-up", avoid: BEHIND_AVOID,
+        },
+    },
+    thighs: {
+        selfie: {
+            words: `Framing: a self-taken close shot of their own thighs. ${REFERENCE} The view is first-person, from the phone held at `
+                + "their own eye level and pointing down, seen from the front: the thighs fill the frame from the hips or hem to the "
+                + "knees, exactly as dressed, with stockings, garters, straps and skirt hem as shown. The head, torso and feet are out "
+                + "of frame and the face is not shown.",
+            tags: "pov, thigh focus, thighs, lower body, from above, head out of frame", avoid: "face, full body, feet, back view, from behind, looking at viewer",
+        },
+        other: {
+            words: `Framing: a close photo of the character's thighs. ${REFERENCE} Seen from the front, from the hips or hem to the knees, `
+                + "exactly as dressed, with stockings, garters, straps and skirt hem as shown. The head, torso and feet are out of "
+                + "frame and the face is not shown.",
+            tags: "thigh focus, thighs, lower body, head out of frame", avoid: "face, full body, feet, back view, from behind",
+        },
+    },
+    feet: {
+        selfie: {
+            words: `Framing: a picture of the character's own feet, taken by them. ${REFERENCE} The view is first-person, from the phone `
+                + "held at their own eye level and pointing down: their feet and ankles fill the lower part of the frame, the legs "
+                + "foreshortened above them, with the floor around. The shot holds feet, ankles, shins, the floor and perhaps a dress hem, with no "
+                + "face: any of the rest of the body that reaches the edge of the frame is cropped by it, still attached to the legs.",
+            tags: "pov, foot focus, feet, from above, close-up", avoid: "full body, face, looking at viewer",
+        },
+        other: {
+            words: `Framing: a close photo of the character's feet. ${REFERENCE} Taken from a low angle a step or two away, the feet and ankles `
+                + "fill the frame with the lower legs rising behind them, and the floor around. The shot holds feet, ankles, shins and "
+                + "the floor, with no face: any of the rest of the body that reaches the edge of the frame is cropped by it, still attached to the legs.",
+            tags: "foot focus, feet, close-up, from below", avoid: "full body, face",
+        },
+    },
+    hands: {
+        selfie: {
+            words: `Framing: a picture of the character's own hand, as if showing off their nails, taken by them. ${REFERENCE} The view is `
+                + "first-person, from the phone: one hand is held out toward the lens and fills the frame, sharp and close, with the nails "
+                + "turned toward the camera and the fingers, nails and any rings or bracelets in clear focus, and a little of the forearm. "
+                + "The character is not in the picture: no face, hair, shoulders or body appears anywhere in the frame, not even blurred in "
+                + "the background. Behind the hand is only the room, softly out of focus.",
+            tags: "pov, hand focus, close-up, fingers, nails, solo focus, no humans in background", avoid: "face, head, hair, shoulders, upper body, torso, full body, person in background, looking at viewer, multiple girls, 2girls",
+        },
+        other: {
+            words: `Framing: a close photo of the character's hand, showing off the nails. ${REFERENCE} One hand fills the frame, sharp and `
+                + "close, with the fingers, nails and any rings or bracelets in clear focus, and a little of the forearm. The character is "
+                + "not otherwise in the picture: no face, hair, shoulders or body appears anywhere in the frame, not even blurred in the "
+                + "background. Behind the hand is only the room, softly out of focus.",
+            tags: "hand focus, close-up, fingers, nails, solo focus, no humans in background", avoid: "face, head, hair, shoulders, upper body, torso, full body, person in background, multiple girls, 2girls",
+        },
+    },
+};
+
+/** How to frame a photo: of a part of the character, taken by them or by someone else, with the part held as `part` if it
+ *  has a pose. A whole-body photo of someone else needs no words, but a selfie of the whole body is framed from the knees up. */
+export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, worn: { shod?: boolean; shoes?: boolean; warmers?: boolean; mirror?: boolean; look?: Look; covered?: boolean } = {}): Framing {
+    if (zone === "body")
+        return selfie ? { words: SELFIE_FRAMING, tags: "cowboy shot", avoid: "full body" } : { words: "", tags: "", avoid: "" };
+    const base = ZONES[zone][selfie ? "selfie" : "other"];
+    const framing = { ...base };
+    // How it's held, straight after the framing and ahead of the details: it replaces the reference's pose outright.
+    if (part) {
+        const what = zone === "feet" ? "Pose the feet and legs" : zone === "thighs" ? "Pose the legs" : zone === "tummy" ? "Pose the torso and arms" : zone === "butt" ? "Pose the body, seen from behind" : zone === "neck" ? "Pose the head and neck" : "Pose the hand";
+        // A shoe has no toes to point or curl: it's the shoe that points.
+        const shoed = zone === "feet" && worn.shod;
+        const words = shoed ? part.words.replace(/\btoes\b/g, "shoe tips") : part.words;
+        const tags = shoed ? part.tags.split(", ").filter(tag => !/\btoes\b/.test(tag)).join(", ") : part.tags;
+        framing.words += ` ${what}: ${words}. This pose replaces the reference's pose entirely: whatever the reference's legs, feet, arms and hands are doing, such as a wide, straight, flat-footed stance, the picture must not copy it, and must show this pose instead.`;
+        framing.tags = `${framing.tags}, ${tags}`;
+    }
+    // They're taking it, so the arm holding the phone is partly in the picture, at its edge.
+    if (selfie) framing.words += worn.mirror
+        ? " Their arm holding the phone is partly in the frame."
+        : " Their arm, the one holding the phone, reaches into the edge of the frame and is partly visible; the phone itself stays out of sight. "
+            + "It is a real arm, joined to the shoulder and in the same skin as the rest of them, with a sleeve only if the reference's "
+            + "outfit has one: bare skin for a strapless or sleeveless garment.";
+    // Framing is all this does: what's on the feet or hands stays as it is.
+    if (zone === "feet") {
+        framing.words += " Whatever is on the feet in the reference stays on them exactly as shown, whether shoes, heels, boots, socks, "
+            + "stockings, anklets or nothing: never draw bare feet through footwear.";
+        // Toes are only for bare feet: a model draws them through a shoe or a sock unless told the footwear covers them.
+        framing.words += worn.shod && !worn.warmers ? LEG_ANATOMY.replace("with five toes where bare, and stockings", "with stockings") : LEG_ANATOMY;
+        framing.words += " Both feet are a matched pair, the same size and shape: the nearer one may look only slightly larger from perspective, "
+            + "never much bigger than the other, and each is in proportion to its own leg.";
+        if (worn.shoes) framing.words += " The feet are inside their shoes: each shoe's upper covers the toes and the top of the foot, so no toes, toenails or bare skin of the foot show "
+            + "through, above or beside it, unless the shoe is visibly open-toed or strappy in the reference. The toe shape is the shoe's own (pointed, round or square), not the foot's.";
+        else if (worn.warmers) framing.words += " The warmers on their legs are plain loose knit tubes, slouching around the ankle and hanging down over the heel "
+            + "and the back of the foot, so the heel is covered. Only the toes and a little of the front of the foot peek out below the hem, "
+            + "exactly as in the reference. The warmers are the whole of it: nothing extra is drawn under or below them, so no stirrup, strap, band, "
+            + "toe loop, heel cup, sock or second layer of any colour, and no covering over the toes.";
+        else if (worn.shod) framing.words += " The feet are in their socks or stockings: the fabric covers the toes and the foot, so no bare toes or toenails show, "
+            + "only the faint shape of the toes under the fabric, and only where it is sheer.";
+        framing.avoid += ", bad feet, deformed feet, extra toes, missing toes, fused toes, extra legs, malformed legs, short legs, disembodied legs, detached legs, missing torso, floating limbs, mismatched feet, one big foot, huge foot, different sized feet";
+        if (worn.warmers) framing.avoid += ", stirrup leggings, footless tights, foot strap, toe loop, black band under the foot, heel strap, extra legwear";
+        // Warmers leave the toes out, so the no-toes terms are only for feet that are covered.
+        if (worn.shod && !worn.warmers) framing.avoid += ", visible toes, toenails, toes through shoes, bare toes";
+        if (worn.shod && !worn.warmers) framing.avoid += ", bare feet, barefoot, toes";
+    } else if (zone === "neck") {
+        framing.words += " Whatever is worn on the neck (collar, choker, necklace, pendant, scarf, ribbon) stays exactly as shown, and is the "
+            + "focus, sitting naturally against the skin. Anatomy for this shot: one neck of natural length and width, joined smoothly to "
+            + "the shoulders and jaw, with the collarbones symmetrical and no extra folds or doubled chin.";
+        framing.avoid += ", long neck, deformed neck, extra neck, bad collarbone";
+    } else if (zone === "tummy") {
+        // The reference decides what is bare: nothing here dresses or undresses them. Dressed in BC means a top and a bottom, not a
+        // covered stomach: a tied shirt over a swimsuit, or a top above a skirt, leave the midriff bare, and it must stay so.
+        framing.words += " Show the waist exactly as the reference does, no more and no less covered. Whatever covers it there (a bodice, top, "
+            + "shirt, dress, corset, belt or waistband) stays on, at its full length, and in place. Where the reference shows a bare "
+            + "midriff, such as a top tied or ending above a skirt or waistband, keep that skin bare and fully visible, with its navel: "
+            + "do not cover it, lengthen the top, lower the hem or raise the skirt. If the reference shows no bare stomach, none is drawn. "
+            + "No hand or arm crosses the front of the midriff: the front of the outfit is clear. Never lift, shorten or "
+            + "open a garment, or draw a navel that clothing hides. Anatomy for this shot: one torso in natural, symmetrical "
+            + "proportion with a natural waist and hips, and any arm or hand in view having five fingers and belonging to the character.";
+        framing.avoid += ", extra navel, deformed navel, bad anatomy, long torso";
+        // Tags of a bare midriff draw one on anybody, so they're only for a character with nothing worn over the torso. Dressed, the
+        // tags say nothing either way, and the picture decides.
+        if (!worn.covered) framing.tags += ", midriff, navel, stomach focus";
+    } else if (zone === "butt") {
+        framing.words += " Anatomy for this shot: one back and one pair of hips in natural, symmetrical proportion, a smooth waist curve "
+            + "into the hips and two thighs running unbroken from the rear, with left and right the right way round for a view from behind. "
+            + "Nothing from the front shows through or at the sides. Any arm or hand in view has five fingers and belongs to the character.";
+        framing.avoid += ", extra legs, bad anatomy, long torso, deformed hips, front view";
+    } else if (zone === "thighs") {
+        framing.words += " Anatomy for this shot: exactly two legs, each one continuous thigh into knee, with the hips or hem joining them "
+            + "correctly. The downward view foreshortens them, but they stay in natural, slim proportion, not widened or shortened, and "
+            + "left and right are the right way round. Stockings, straps and hems run continuously across the skin.";
+        framing.avoid += ", extra legs, malformed legs, short legs, fused legs";
+    } else if (zone === "hands") {
+        framing.words += " Gloves, rings, bracelets and nails stay exactly as shown." + HAND_ANATOMY
+            + " The hand is held out in the air or against a plain surface, clear of the clothes: it is not resting at the character's side or on their thigh, "
+            + "which the reference only shows because it is a stiff standing figure.";
+        framing.avoid += ", bad hands, extra fingers, missing fingers, fused fingers, mutated hands, thighs, lap, legs, clothing, trousers";
+    }
+    // The chest of someone who isn't a woman is a chest, not a bust.
+    if (zone === "torso" && worn.look !== "female") {
+        framing.words = framing.words.replace(/\bbust\b/g, "chest");
+        framing.tags = framing.tags.replace("breast focus", "chest focus");
+    }
+    // What makes the part look good, for this kind of character.
+    const aesthetic = aestheticFor(zone, worn.look ?? "neutral", worn.shod, worn.covered);
+    framing.words += aesthetic.words;
+    framing.tags += aesthetic.tags;
+    framing.avoid += aesthetic.avoid;
+    return framing;
+}
+
+/** What Take Photo offers on each part: the name of the activity and its labels, and the places it can be clicked. */
+export const ZONE_ACTIVITIES: { zone: Exclude<PhotoZone, "body">; name: string; groups: string[]; label: string; selfLabel: string; action: string; selfAction: string }[] = [
+    {
+        zone: "face", name: "TakePortrait", groups: ["ItemNose", "ItemMouth", "ItemHead"], label: "Take Portrait", selfLabel: "Take Portrait Selfie",
+        action: "SourceCharacter snaps a portrait of TargetCharacter.", selfAction: "SourceCharacter takes a selfie portrait.",
+    },
+    {
+        zone: "neck", name: "TakeNeckPhoto", groups: ["ItemNeck"], label: "Take Neck Photo", selfLabel: "Take Neck Selfie",
+        action: "SourceCharacter snaps a photo of TargetCharacter's neck.", selfAction: "SourceCharacter takes a selfie of PronounPossessive neck.",
+    },
+    {
+        zone: "torso", name: "TakeChestPhoto", groups: ["ItemBreast", "ItemNipples", "ItemNipplesPiercings"], label: "Take Chest Photo", selfLabel: "Take Chest Selfie",
+        action: "SourceCharacter snaps a photo of TargetCharacter's chest.", selfAction: "SourceCharacter takes a selfie of PronounPossessive chest.",
+    },
+    {
+        zone: "tummy", name: "TakeTummyPic", groups: ["ItemTorso", "ItemTorso2", "ItemPelvis"], label: "Take Tummy Pic", selfLabel: "Take Tummy Pic",
+        action: "SourceCharacter snaps a tummy pic of TargetCharacter.", selfAction: "SourceCharacter takes a picture of PronounPossessive own tummy.",
+    },
+    {
+        zone: "butt", name: "TakeButtPic", groups: ["ItemButt"], label: "Take Butt Pic", selfLabel: "Take Butt Pic",
+        action: "SourceCharacter snaps a butt pic of TargetCharacter.", selfAction: "SourceCharacter takes a picture of PronounPossessive own butt.",
+    },
+    {
+        zone: "thighs", name: "TakeThighPhoto", groups: ["ItemLegs"], label: "Take Thigh Photo", selfLabel: "Take Thigh Selfie",
+        action: "SourceCharacter snaps a photo of TargetCharacter's thighs.", selfAction: "SourceCharacter takes a picture of PronounPossessive own thighs.",
+    },
+    {
+        zone: "feet", name: "TakeFootPic", groups: ["ItemFeet", "ItemBoots"], label: "Take Foot Pic", selfLabel: "Take Foot Pic",
+        action: "SourceCharacter snaps a foot pic of TargetCharacter's feet.", selfAction: "SourceCharacter takes a picture of PronounPossessive own feet.",
+    },
+    {
+        zone: "hands", name: "TakeHandPic", groups: ["ItemHands"], label: "Take Hand Pic", selfLabel: "Take Hand Pic",
+        action: "SourceCharacter snaps a hand pic of TargetCharacter's hand.", selfAction: "SourceCharacter takes a picture of PronounPossessive own hand.",
+    },
+];

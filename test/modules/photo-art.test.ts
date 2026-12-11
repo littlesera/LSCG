@@ -1,11 +1,18 @@
 // Photolab: who may be photographed, what may be sent where, what each backend is sent, and where keys are kept.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreModule } from "Modules/core";
-import { canSendPhotoOf, PhotoArtModule, PhotoJob } from "Modules/photo-art";
-import { colorName, contentCheck, ContentLevel, fillPrompt, frameSelfie, promptValues } from "PhotoArt/describe";
-import { distanceTo, duoCaptions } from "PhotoArt/duo";
-import { backendConfig, contentLimit, setBackendValue } from "PhotoArt/localConfig";
-import { handOffPrompt, handOffUrl, photoPanel } from "PhotoArt/panel";
+import { canSendPhotoOf, DEFAULT_PHOTO_PROMPT, PhotoArtModule, PhotoJob } from "Modules/photo-art";
+import { colorName, contentCheck, ContentLevel, fillPrompt, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES } from "PhotoArt/describe";
+import { ANATOMY_AVOID } from "PhotoArt/anatomy";
+import { FOOT_POSES, HAND_POSES, HAND_VIEWS, NECK_POSES, PhotoZone, THIGH_POSES, TUMMY_POSES, ZONE_ACTIVITIES } from "PhotoArt/framing";
+import { PERSPECTIVE_AVOID, QUALITY_AVOID } from "PhotoArt/quality";
+import { guardsFor, posingFor, referencePose } from "PhotoArt/shot";
+import { distanceInRoom, distanceTo, duoCaptions } from "PhotoArt/duo";
+import { backendConfig, contentLimit, setBackendValue, setShareValue, shareConfig } from "PhotoArt/localConfig";
+import { fetchHistory, historyItem, ShareLabels, slug, uploadPhoto } from "PhotoArt/share";
+import { captionOf, filterHistory } from "PhotoArt/history";
+import { handOffPrompt, handOffUrl, PhotoSharer, photoPanel } from "PhotoArt/panel";
+import { PhotoStore, SavedPhoto } from "PhotoArt/store";
 import { BACKENDS, blobToDataUrl, dataUrlToBlob, fillTemplate, PhotoRequest, safeUrl, cameraAngle } from "PhotoArt/providers";
 import { deflateRawSync } from "node:zlib";
 import { boot, resetWorld, player, addToRoom } from "../harness/world";
@@ -20,6 +27,18 @@ function put(C: FixtureCharacter, group: string, name: string, extra: Record<str
 	wear(C, item);
 	return C;
 }
+/** A character with nothing on the feet is also told to be barefoot. Most tests are about something else, so it's left out
+ *  of what they compare; the "feet" tests below look at it. */
+const promptValues = (...args: Parameters<typeof promptValuesWithFeet>) => {
+	const v = promptValuesWithFeet(...args);
+	const without = (list: string, sep: string, drop: (part: string) => boolean) => list.split(sep).filter(part => !drop(part)).join(sep);
+	return {
+		...v,
+		description: without(v.description, "; ", part => part.startsWith("no footwear")),
+		tags: without(v.tags, ", ", part => part === "barefoot"),
+		avoid: without(v.avoid, ", ", part => ["shoes", "high heels", "boots", "sandals"].includes(part)),
+	};
+};
 const dressed = (C: FixtureCharacter) => put(put(C, "Cloth", "Shirt"), "ClothLower", "Skirt");
 const level = (C: FixtureCharacter) => contentCheck(C as unknown as Character).level;
 
@@ -36,6 +55,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+	forgetPoses();
 	resetWorld({ MemberNumber: 1, Nickname: "Sera", LSCG: { GlobalModule: { enabled: true } } });
 	photos.registerDefaultSettings();
 	dressed(player());
@@ -54,7 +74,7 @@ afterEach(() => {
 });
 
 const job = (extra: Partial<PhotoJob> = {}): PhotoJob =>
-	({ memberNumber: 1, level: ContentLevel.Clothed, values: { description: "shirt", tags: "shirt", pose: "standing", background: "plain", attitude: "relaxed", pronouns: "she/her", body: "", avoid: "", mood: "", held: "", scene: "", selfie: "" }, photo: dataUrlToBlob(PNG), ...extra });
+	({ memberNumber: 1, level: ContentLevel.Clothed, values: { description: "shirt", tags: "shirt", pose: "standing", background: "plain", attitude: "relaxed", pronouns: "she/her", body: "", avoid: "", mood: "", held: "", scene: "", selfie: "", posing: posingFor("body"), guards: guardsFor("body") }, photo: dataUrlToBlob(PNG), ...extra });
 
 describe("content level", () => {
 	it("covered is clothed, and items BC doesn't call restraints don't count", () => {
@@ -88,6 +108,179 @@ describe("content level", () => {
 		frameSelfie();
 	});
 
+	it("frames a selfie from the knees up, and a photo of one part as that part", () => {
+		const me = () => Object.assign(makeCharacter(), { IsPlayer: () => true }) as unknown as Character;
+		const other = () => makeCharacter() as unknown as Character;
+		// Of someone else, whole: nothing is added. Of yourself: never the whole body, which a phone's lens warps.
+		expect(promptValues(other()).frame).toBe("");
+		const selfieBody = promptValues(me());
+		expect(selfieBody.frame).toContain("framed from about the knees up");
+		expect(selfieBody.frame).toContain("Never show the whole body from head to feet");
+		expect(selfieBody.tags).toContain("cowboy shot");
+		expect(selfieBody.avoid).toContain("full body");
+		// Each part, by someone else and by themselves.
+		const zones: [PhotoZone, RegExp, string][] = [
+			["face", /Head and shoulders only/, "portrait"],
+			["neck", /The neck and collarbone fill the frame|neck and collarbone fill/, "neck focus"],
+			["torso", /Centred on the bust, from the collarbone to the ribs/, "breast focus"],
+			["thighs", /thighs/, "thigh focus"],
+			["feet", /feet/, "foot focus"],
+			["hands", /One hand fills the frame|own hand/, "hand focus"],
+		];
+		for (const [zone, words, tag] of zones) {
+			for (const C of [me(), other()]) {
+				const v = promptValues(C, false, zone);
+				expect(v.frame).toMatch(words);
+				expect(v.frame).toContain("for the character's clothing, appearance and details only, never for pose");
+				expect(v.tags).toContain(tag);
+				expect(v.avoid).toContain("full body");
+				// Where it's not a portrait or the whole of them, the face is left out.
+				if (zone !== "face") expect(v.avoid).toContain("face");
+			}
+		}
+		expect(promptValues(other(), false, "torso").frame).toContain("The head is out of frame");
+		expect(promptValues(other(), false, "thighs").frame).toContain("The head, torso and feet are out of frame");
+		// A picture of your own feet is first-person, looking down, and nobody looks into the lens or into a mirror.
+		vi.stubGlobal("ChatRoomData", { Background: "DressingRoom1" });
+		vi.spyOn(Math, "random").mockReturnValue(0.1);
+		frameSelfie("feet");
+		const feet = promptValues(me(), false, "feet");
+		expect(feet.frame).toContain("first-person");
+		expect(feet.selfie).toContain("at arm's length");
+		expect(feet.selfie).not.toContain("looks into the lens");
+		expect(feet.tags).toContain("pov");
+		// A portrait does look at it, and a mirror is possible for it.
+		frameSelfie("face");
+		expect(promptValues(me(), false, "face").selfie).toContain("mirror selfie");
+		vi.restoreAllMocks();
+		vi.stubGlobal("ChatRoomData", { Background: "MainHall" });
+		frameSelfie();
+		expect(promptValues(me(), false, "face").selfie).toContain("looks into the lens");
+		// Poses to suggest are for a shot of the whole of them.
+		expect(promptValues(me(), false, "feet").attitude).not.toContain(";");
+	});
+
+	it("poses feet and a hand differently each time, and sits them down where the pose says so", () => {
+		const me = () => Object.assign(makeCharacter(), { IsPlayer: () => true }) as unknown as Character;
+		const seen = new Set<string>();
+		for (let i = 0; i < FOOT_POSES.length; i++) {
+			vi.spyOn(Math, "random").mockReturnValue(i / FOOT_POSES.length);
+			const v = promptValues(me(), false, "feet");
+			const pose = FOOT_POSES[i];
+			expect(v.frame).toContain(`Pose the feet and legs: ${pose.words}`);
+			expect(v.frame).toContain("This pose replaces the reference's pose entirely");
+			expect(v.tags).toContain(pose.tags);
+			expect(v.pose).toBe(pose.posture);
+			// A seated pose isn't also "standing", in the pose or in the tags.
+			if (pose.posture !== "standing") expect(v.tags.split(", ")).not.toContain("standing");
+			seen.add(pose.words);
+			vi.restoreAllMocks();
+		}
+		expect(seen.size).toBe(FOOT_POSES.length);
+		expect(FOOT_POSES.some(p => /crossed/.test(p.words)) && FOOT_POSES.some(p => /dangling/.test(p.words)) && FOOT_POSES.some(p => /pointed/.test(p.words))).toBe(true);
+		for (let i = 0; i < THIGH_POSES.length; i++) {
+			vi.spyOn(Math, "random").mockReturnValue(i / THIGH_POSES.length);
+			const v = promptValues(me(), false, "thighs");
+			expect(v.frame).toContain(`Pose the legs: ${THIGH_POSES[i].words}`);
+			expect(v.pose).toBe(THIGH_POSES[i].posture);
+			if (THIGH_POSES[i].posture !== "standing") expect(v.tags.split(", ")).not.toContain("standing");
+			vi.restoreAllMocks();
+		}
+		for (let i = 0; i < NECK_POSES.length; i++) {
+			vi.spyOn(Math, "random").mockReturnValue(i / NECK_POSES.length);
+			const v = promptValues(me(), false, "neck");
+			expect(v.frame).toContain(`Pose the head and neck: ${NECK_POSES[i].words}`);
+			expect(v.tags).toContain(NECK_POSES[i].tags);
+			vi.restoreAllMocks();
+		}
+		for (let i = 0; i < HAND_POSES.length; i++) {
+			vi.spyOn(Math, "random").mockReturnValue(i / HAND_POSES.length);
+			const v = promptValues(me(), false, "hands");
+			expect(v.frame).toContain(`Pose the hand: ${HAND_POSES[i].words}`);
+			expect(v.pose).toBe("standing");
+			vi.restoreAllMocks();
+		}
+		// A whole-body photo gets no part pose.
+		expect(promptValues(me()).frame).not.toContain("Pose the");
+		// In a close shot the game's pose is ignored, but for being down low: kneeling or on all fours, which players use for
+		// sitting, means a pose that sits, lounges or lies, never one that stands.
+		const posed = (...DrawPose: string[]) => Object.assign(makeCharacter(), { IsPlayer: () => true, DrawPose, ActivePose: [] }) as unknown as Character;
+		for (const pose of ["Kneel", "KneelingSpread", "AllFours"]) {
+			for (let i = 0; i < FOOT_POSES.length; i++) {
+				vi.spyOn(Math, "random").mockReturnValue(i / FOOT_POSES.length);
+				const v = promptValues(posed(pose), false, "feet");
+				expect(v.frame).toContain("Pose the feet and legs");
+				expect(v.pose).not.toBe("standing");
+				expect(v.tags.split(", ")).not.toContain("standing");
+				vi.restoreAllMocks();
+			}
+		}
+		// Arms bound behind the back, or any other pose, aren't carried into it; not being down low means anything goes, standing too.
+		const bound = promptValues(posed("BackBoxTie", "LegsClosed"), false, "feet");
+		expect(bound.frame).toContain("Pose the feet and legs");
+		expect(bound.pose).not.toContain("arms behind back");
+		expect(bound.tags).not.toContain("arms behind back");
+		const standing = new Set<string>();
+		for (let i = 0; i < FOOT_POSES.length; i++) {
+			vi.spyOn(Math, "random").mockReturnValue(i / FOOT_POSES.length);
+			standing.add(promptValues(posed("BackBoxTie"), false, "feet").pose);
+			vi.restoreAllMocks();
+		}
+		expect(standing.has("standing")).toBe(true);
+		// With no pose of its own the shot takes only the switch: down low or not.
+		expect(promptValues(posed("Kneel", "BackBoxTie"), false, "face").pose).toBe("kneeling");
+		expect(promptValues(posed("BackBoxTie"), false, "face").pose).toBe("standing");
+	});
+
+	it("puts the framing in every prompt, and no full-length shot in a tag prompt for a selfie", () => {
+		const me = Object.assign(makeCharacter(), { IsPlayer: () => true }) as unknown as Character;
+		const job = photos.createJob(me, PNG, PNG, "feet");
+		expect(job.values.frame).toContain("own feet");
+		for (const backend of ["manual", "openai", "gemini"] as const) {
+			const prompt = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, backend);
+			expect(prompt).toContain("Framing: a picture of the character's own feet");
+		}
+		expect(handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, job.values)).toContain("Framing: a picture of the character's own feet");
+		const tagged = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, "novelai");
+		expect(tagged).not.toContain("full body");
+		expect(tagged).toContain("foot focus");
+		// A photo of someone else, whole, keeps it.
+		const whole = photos.createJob(makeCharacter() as unknown as Character, PNG, PNG);
+		expect((photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(whole, "novelai")).toContain("full body");
+	});
+
+	it("offers a portrait, chest, tummy, thigh, foot pic and hand pic photo, each on its own part, besides Take Photo on the arms", () => {
+		const byZone = Object.fromEntries(ZONE_ACTIVITIES.map(z => [z.zone, z]));
+		expect(Object.keys(byZone).sort()).toEqual(["butt", "face", "feet", "hands", "neck", "thighs", "torso", "tummy"]);
+		expect(byZone.hands.groups).toContain("ItemHands");
+		expect(byZone.hands.label).toBe("Take Hand Pic");
+		expect(byZone.face.groups).toEqual(expect.arrayContaining(["ItemNose", "ItemMouth", "ItemHead"]));
+		expect(byZone.neck.groups).toEqual(["ItemNeck"]);
+		expect(byZone.neck.label).toBe("Take Neck Photo");
+		expect(byZone.torso.groups).toEqual(["ItemBreast", "ItemNipples", "ItemNipplesPiercings"]);
+		expect(byZone.butt.groups).toEqual(["ItemButt"]);
+		expect(byZone.butt.label).toBe("Take Butt Pic");
+		expect(byZone.torso.label).toBe("Take Chest Photo");
+		expect(byZone.torso.selfLabel).toBe("Take Chest Selfie");
+		expect(byZone.tummy.groups).toEqual(expect.arrayContaining(["ItemTorso", "ItemTorso2", "ItemPelvis"]));
+		expect(byZone.tummy.label).toBe("Take Tummy Pic");
+		expect(byZone.thighs.groups).toContain("ItemLegs");
+		expect(byZone.thighs.label).toBe("Take Thigh Photo");
+		expect(byZone.feet.groups).toEqual(expect.arrayContaining(["ItemFeet", "ItemBoots"]));
+		expect(byZone.feet.label).toBe("Take Foot Pic");
+		// No two share a place to click, nor take Take Photo's (the arms), nor a name.
+		const groups = ZONE_ACTIVITIES.flatMap(z => z.groups);
+		expect(new Set(groups).size).toBe(groups.length);
+		expect(groups).not.toContain("ItemArms");
+		expect(new Set(ZONE_ACTIVITIES.map(z => z.name)).size).toBe(ZONE_ACTIVITIES.length);
+	});
+
+	it("a corset covers the chest", () => {
+		const C = put(put(makeCharacter(), "Corset", "Corset1"), "ClothLower", "Skirt");
+		expect(contentCheck(C as unknown as Character).why ?? "").not.toContain("nothing is worn over the chest");
+		expect(level(C)).toBe(ContentLevel.Clothed);
+	});
+
 	it("a restraint is restrained", () => {
 		expect(level(put(dressed(makeCharacter()), "ItemArms", "HempRope"))).toBe(ContentLevel.Restrained);
 	});
@@ -96,6 +289,71 @@ describe("content level", () => {
 		expect(level(makeCharacter())).toBe(ContentLevel.Exposed);
 		expect(level(put(makeCharacter(), "Cloth", "Shirt"))).toBe(ContentLevel.Exposed);
 		expect(level(put(dressed(makeCharacter()), "ItemVulva", "Egg"))).toBe(ContentLevel.Exposed);
+	});
+
+	it("says where a kiss mark is, from its layers: the right cheek's is inverted, and none showing is nothing", () => {
+		const kiss = (record: Record<string, number>, group = "Mask") => promptValues(
+			put(makeCharacter(), group, "Kissmark", { Property: { TypeRecord: record }, Color: ["#B42340"] }) as unknown as Character).description;
+		expect(kiss({ c: 0, r: 1, f: 0, n: 0, l: 0 })).not.toMatch(/kiss/i); // what the lipstick starts from: nothing yet
+		expect(kiss({ c: 1, r: 1, f: 0, n: 0, l: 0 })).toContain("lipstick kiss marks on the left cheek");
+		expect(kiss({ c: 0, r: 0, f: 0, n: 0, l: 0 })).toContain("on the right cheek"); // r of 0 is the one that shows
+		expect(kiss({ c: 1, r: 0, f: 1, n: 1, l: 1 })).toContain("on the forehead, the left cheek, the right cheek, the left side of the neck and the right side of the neck");
+		expect(kiss({ c: 0, r: 1, f: 1, n: 1, l: 0 })).toContain("on the forehead and the right side of the neck");
+		expect(kiss({}, "ItemMouth3")).toContain("printed over the mouth");
+	});
+
+	it("describes nails as a colour with an outline round each, not as two colours of nail", () => {
+		vi.stubGlobal("TypedItemDataLookup", {});
+		const nails = (Name: string, layers: string[], Color: string[], Property: Record<string, unknown> = {}) => {
+			const C = dressed(makeCharacter());
+			const layer = layers.map((layerName, i) => ({ Name: layerName, ColorIndex: i, Priority: 28, AllowTypes: layerName.startsWith("Fingernails") ? { f: 1 } : undefined }));
+			wear(C, Object.assign(makeItem(makeAsset(makeGroup({ Name: "HandAccessoryLeft", Category: "Appearance", AllowNone: true, Description: "Hand Accessory (Left)" } as never), { Name, Description: Name, Layer: layer as never }), { Property }), { Color }));
+			return promptValues(C as unknown as Character);
+		};
+		const red = nails("Fingernails", ["Color", "Outline"], ["#CC3333", "#222222"]);
+		expect(red.description).toContain("red #cc3333 nails, each with only a thin black #222222 outline around its edge");
+		expect(red.description).toContain("not black");
+		expect(red.description).not.toMatch(/red and black/);
+		expect(red.tags).toContain("red nails");
+		expect(red.tags).not.toContain("black");
+		expect(red.avoid).toContain("black nails");
+		// Nails that are the outline's colour need no warning, and an outline that is the same colour says nothing.
+		expect(nails("Fingernails", ["Color", "Outline"], ["#222222", "#222222"]).avoid).not.toContain("black nails");
+		// On the rings, only the nails the item is set to show, and its other colours aren't theirs.
+		const rings = ["ThumbSteel", "FingernailsColor", "FingernailsOutline"];
+		const set = nails("Rings", rings, ["#A48537", "#CC3333", "#222222"], { TypeRecord: { f: 1, t: 0 } });
+		expect(set.description).toContain("red #cc3333 nails");
+		expect(set.tags).toContain("red nails");
+		expect(nails("Rings", rings, ["#A48537", "#CC3333", "#222222"], { TypeRecord: { f: 0 } }).description).not.toMatch(/nails/);
+	});
+
+	it("lets a bib worn only for its lettering through, and bars one that is a bib or says something age-themed", () => {
+		const LAYERS = ["Base", "Trim", "Pacis", "Strawberries", "PawPrints", "Cows", "Hearts"].map((Name, i) => ({ Name, AllowTypes: i > 1 ? { p: i - 1 } : undefined, HasImage: true, Priority: 34 }))
+			.concat([{ Name: "Text", HasImage: false, AllowTypes: undefined, Priority: 34 }]);
+		const bib = (Property: Record<string, unknown>) => {
+			const C = dressed(makeCharacter());
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "ClothAccessory", Category: "Appearance", AllowNone: true } as never), { Name: "Bib", Description: "Bib", Layer: LAYERS as never }), { Property }));
+			return C as unknown as Character;
+		};
+		vi.stubGlobal("TypedItemDataLookup", {}); // the bib is modular, which the game keeps elsewhere
+		const hidden = [0, 0, 0, 0, 0, 0, 0, 1];
+		// A plain bib, or one with its pattern showing, is the age-themed item.
+		expect(contentCheck(bib({ TypeRecord: { p: 0, x: 1 }, Text: "Hello" })).barred).toBe("Bib");
+		expect(contentCheck(bib({ TypeRecord: { p: 1, x: 1 }, Text: "Hello", Opacity: [0, 0, 1, 1, 1, 1, 1, 1] })).barred).toBe("Bib");
+		// Everything but the lettering at no opacity: lettering on the chest.
+		expect(contentCheck(bib({ TypeRecord: { p: 0, x: 1 }, Text: "Hello", Opacity: hidden })).barred).toBeUndefined();
+		// A pattern that isn't chosen doesn't count, even if its layer's opacity was left up.
+		expect(contentCheck(bib({ TypeRecord: { p: 0, x: 1 }, Text: "Hello", Opacity: [0, 0, 1, 1, 1, 1, 1, 1] })).barred).toBeUndefined();
+		// But the words themselves can be the age-play.
+		expect(contentCheck(bib({ TypeRecord: { p: 0, x: 1 }, Text: "good baby", Opacity: hidden })).barred).toBe("Bib");
+		expect(contentCheck(bib({ TypeRecord: { p: 0, x: 1 }, Text2: "little girl", Opacity: hidden })).barred).toBe("Bib");
+		// It's sent as lettering, never as "Bib" or with its words.
+		const values = promptValues(bib({ TypeRecord: { p: 0, x: 1 }, Text: "Hello", Opacity: hidden }));
+		expect(values.description).toContain("Printed logo on the chest");
+		expect(values.description).not.toMatch(/bib|hello/i);
+		expect(values.tags).not.toMatch(/bib/i);
+		// With no lettering either, there is nothing to say.
+		expect(promptValues(bib({ TypeRecord: { p: 0, x: 0 }, Opacity: hidden })).description).not.toMatch(/bib|printed/i);
 	});
 
 	it("hair goes by its slot, not its style number, and is left out of tags", () => {
@@ -171,6 +429,38 @@ describe("content level", () => {
 		expect(prompt.indexOf("adult man")).toBeLessThan(prompt.indexOf("Keep the recognisable setting"));
 	});
 
+	it("sends the bust size from the upper body, but not for a man or a flat chest", () => {
+		const bust = (Name: string, extra: Record<string, unknown> = {}) => {
+			const C = Object.assign(makeCharacter(), extra);
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "BodyUpper", Category: "Appearance", AllowNone: false } as never), { Name })));
+			return promptValues(C as unknown as Character);
+		};
+		expect([bust("Small"), bust("Normal"), bust("Large"), bust("XLarge")].map(v => v.tags.split(", ").find(t => t.endsWith(" breasts"))))
+			.toEqual(["small breasts", "medium breasts", "large breasts", "huge breasts"]);
+		expect(bust("XLarge").description).toContain("very large bust");
+		expect(bust("Large", { GetPronouns: () => "HeHim" }).tags).not.toContain("breasts");
+		expect(bust("Large", { GetPronouns: () => "HeHim" }).description).not.toContain("bust");
+		expect(bust("FlatSmall", { IsFlatChested: () => true }).description).not.toContain("bust");
+		expect(bust("Unknown").description).not.toContain("bust");
+	});
+
+	it("holds a small or medium bust to its size, and keeps the larger sizes out of the negative prompt", () => {
+		const bust = (Name: string) => {
+			const C = makeCharacter();
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "BodyUpper", Category: "Appearance", AllowNone: false } as never), { Name })));
+			return promptValues(C as unknown as Character);
+		};
+		expect(bust("Normal").body).toContain("Bust size: medium, about a B to C cup, modest and in proportion to the frame. This overrides the reference");
+		expect(bust("Normal").avoid).toContain("large breasts, huge breasts, gigantic breasts");
+		expect(bust("Normal").avoid).not.toContain("medium breasts");
+		expect(bust("Small").body).toContain("Bust size: small, about an A to B cup");
+		expect(bust("Small").avoid).toContain("medium breasts");
+		// A large bust is asked for, not held back.
+		expect(bust("Large").body).not.toContain("Bust size");
+		expect(bust("Large").avoid).not.toContain("breasts");
+		expect(bust("XLarge").avoid).not.toContain("breasts");
+	});
+
 	it("names the skin tone, which is on the body", () => {
 		const skin = (Color: string) => {
 			const C = makeCharacter();
@@ -180,12 +470,561 @@ describe("content level", () => {
 		expect(["White", "Asian", "Black", "#c68642", "#f1d3c2"].map(skin)).toEqual(["fair skin", "light tan skin", "dark skin", "tan skin", "fair skin"].map(tone => `mature female, standing, natural pose, ${tone}`));
 	});
 
+	it("names the lip colour from the mouth, and takes the skin from the other body parts if there's no upper body", () => {
+		const body = (slot: string, Color: string | string[], name = "Medium") => Object.assign(
+			makeItem(makeAsset(makeGroup({ Name: slot, Category: "Appearance", AllowNone: false } as never), { Name: name })), { Color });
+		const C = makeCharacter();
+		wear(C, body("Mouth", ["#c0392b", "#d4af37"], "Regular"));
+		wear(C, body("BodyLower", "Black", "Medium"));
+		const values = promptValues(C as unknown as Character);
+		expect(values.description).toBe("dark skin; Lips (red #c0392b)");
+		expect(values.tags).toContain("dark skin, red lips");
+		// Lips left at the default colour have nothing to say.
+		const plain = makeCharacter();
+		wear(plain, body("Mouth", "Default", "Regular"));
+		expect(promptValues(plain as unknown as Character).description).toBe("");
+		expect(promptValues(plain as unknown as Character).tags).not.toContain("lips");
+		// A fantasy skin colour is named; a natural one is a tone.
+		const skin = (Color: string) => {
+			const D = makeCharacter();
+			wear(D, body("BodyUpper", Color));
+			return promptValues(D as unknown as Character).tags;
+		};
+		expect(skin("#3cb371")).toContain("green skin");
+		expect(skin("#c68642")).toContain("tan skin");
+	});
+
+	describe("eyes", () => {
+		const layers = [
+			{ Name: "1", ColorIndex: 0, AllowColorize: true, Color: ["Default"] },
+			{ Name: "2", ColorIndex: 1, AllowColorize: true, Color: ["#6B82A2"] },
+			{ Name: "2i", AllowColorize: false },
+			{ Name: "3", ColorIndex: 2, AllowColorize: true, Color: ["Default"] },
+			{ Name: "4", ColorIndex: 3, AllowColorize: true, Color: ["Default"] },
+		];
+		const eye = (slot: string, Color: string | string[], asset = "Eyes14", Layer: unknown[] = layers) => Object.assign(makeItem(makeAsset(
+			makeGroup({ Name: slot, Category: "Appearance", AllowNone: false, Description: "Eyes" } as never), { Name: asset, Layer: Layer as never })), { Color });
+		const values = (...items: ReturnType<typeof eye>[]) => {
+			const C = makeCharacter();
+			items.forEach(item => wear(C, item));
+			return promptValues(C as unknown as Character);
+		};
+
+		it("reads the sclera, iris and pupil from their own layers, and the code of each", () => {
+			const v = values(eye("Eyes", ["#ff0000", "#00aa00", "#0000ff", "Default"]), eye("Eyes2", ["#ff0000", "#00aa00", "#0000ff", "Default"]));
+			expect(v.description).toBe("Eyes (green iris #00aa00, blue pupil #0000ff, red sclera #ff0000)");
+			expect(v.tags).toBe("mature female, standing, natural pose, green eyes, blue pupils, red sclera");
+		});
+
+		it("says nothing of what is natural, and takes a layer's own colour when it's left at default", () => {
+			expect(values(eye("Eyes", ["Default", "Default", "Default", "Default"])).description).toBe("Eyes (blue iris #6b82a2)");
+			expect(values(eye("Eyes", ["#ffffff", "#00aa00", "#000000", "Default"])).description).toBe("Eyes (green iris #00aa00)");
+			// One colour for the whole item is the iris's.
+			expect(values(eye("Eyes", "#00aa00")).description).toBe("Eyes (green iris #00aa00)");
+		});
+
+		it("an older eye has the one colour, for the iris", () => {
+			const v = values(eye("Eyes", ["#2a5bd7"], "Eyes3", [{ AllowColorize: true }]));
+			expect(v.description).toBe("Eyes (blue iris #2a5bd7)");
+			expect(v.tags).toContain("blue eyes");
+		});
+
+		it("finds the sclera by its layer's name, as Echo's eyes name them", () => {
+			const named = [{ Name: "Eyeball", ColorIndex: 0, AllowColorize: true }, { Name: "Iris", ColorIndex: 1, AllowColorize: true }, { Name: "Pupil", ColorIndex: 2, AllowColorize: true }];
+			const v = values(eye("Eyes", ["#222222", "#8800cc", "#ffd700"], "ContactLens", named));
+			expect(v.description).toBe("Eyes (purple iris #8800cc, yellow pupil #ffd700, black sclera #222222)");
+		});
+
+		it("an '(over)' group replaces the base eye it stands for", () => {
+			const over = (slot: string, description: string, Color: string[], Layer: unknown[]) => Object.assign(makeItem(makeAsset(
+				makeGroup({ Name: slot, Category: "Appearance", AllowNone: true, Description: description } as never), { Name: "Over1", Layer: Layer as never })), { Color });
+			const eyeball = [{ Name: "Eyeball", ColorIndex: 0, AllowColorize: true }, { Name: "Iris", ColorIndex: 1, AllowColorize: true }];
+			const base = eye("Eyes", ["Default", "#00aa00", "Default", "Default"]);
+			base.Asset.Group.Description = "Left eye";
+			const right = eye("Eyes2", ["Default", "#00aa00", "Default", "Default"]);
+			right.Asset.Group.Description = "Right eye";
+			// Alike on both sides, then the left one has a lens drawn over it.
+			expect(values(base, right).description).toBe("Eyes (green iris #00aa00)");
+			const v = values(base, right, over("Echo_EyesOver", "Left Eye (over)", ["#111111", "#ff0000"], eyeball));
+			expect(v.description).toBe("Left eye (red iris #ff0000, black sclera #111111); Right eye (green iris #00aa00)");
+			expect(v.tags).toContain("heterochromia, red left eye, green right eye");
+			expect(v.description).not.toMatch(/over\)/i);
+		});
+
+		it("describes two different eyes one at a time", () => {
+			const v = values(eye("Eyes", ["Default", "#00aa00", "Default", "Default"]), eye("Eyes2", ["Default", "#ff0000", "Default", "Default"]));
+			expect(v.description).toBe("Left eye (green iris #00aa00); Right eye (red iris #ff0000)");
+			expect(v.tags).toContain("heterochromia, green left eye, red right eye");
+		});
+	});
+
+	describe("feet", () => {
+		const group = (Name: string, Description: string) => makeGroup({ Name, Category: "Appearance", AllowNone: true, Description } as never);
+		const feet = (...items: [string, string, string, string?][]) => {
+			const C = makeCharacter();
+			for (const [slot, desc, asset, name] of items)
+				wear(C, makeItem(makeAsset(group(slot, desc), { Name: asset, Description: name ?? asset })));
+			return promptValuesWithFeet(C as unknown as Character);
+		};
+
+		it("calls what is worn in the shoe slot that isn't a shoe 'Feet', and says there are no shoes", () => {
+			const v = feet(["Shoes", "Shoes", "ToeRing", "Toe Rings"], ["Shoes_Luzi", "\u{1F354}Shoes 2", "ToeNails", "Toe Nails"]);
+			expect(v.description).toContain("Feet: Toe Rings");
+			expect(v.description).toContain("Feet: Toe Nails");
+			expect(v.description).not.toMatch(/Shoes:/);
+			expect(v.description).toContain("no footwear: no shoes, boots or heels");
+			expect(v.tags).toContain("barefoot");
+			expect(v.avoid).toContain("high heels");
+		});
+
+		it("leaves real shoes as shoes, with nothing said against them", () => {
+			const v = feet(["Shoes", "Shoes", "Heels1", "High Heels"]);
+			expect(v.description).toContain("Shoes: High Heels");
+			expect(v.description).not.toContain("no footwear");
+			expect(v.tags).not.toContain("barefoot");
+			expect(v.avoid).not.toContain("heels");
+		});
+
+		it("a foot pic frames the feet without drawing them bare through their shoes", () => {
+			const shoes = makeCharacter();
+			wear(shoes, makeItem(makeAsset(group("Shoes", "Shoes"), { Name: "Heels1", Description: "High Heels" })));
+			const bare = makeCharacter();
+			for (let i = 0; i < FOOT_POSES.length; i++) {
+				vi.spyOn(Math, "random").mockReturnValue(i / FOOT_POSES.length);
+				const shod = promptValuesWithFeet(shoes as unknown as Character, false, "feet");
+				expect(shod.frame).toContain("never draw bare feet through footwear");
+				expect(shod.avoid).toContain("bare feet");
+				// A shoe has no toes to point: the pose is about the shoe, and no toe tags are sent.
+				expect(shod.frame.split("Pose the feet and legs:")[1].split("This pose replaces")[0]).not.toMatch(/\btoes\b/);
+				expect(shod.tags.split(", ").join(" ")).not.toMatch(/\btoes\b/);
+				const unshod = promptValuesWithFeet(bare as unknown as Character, false, "feet");
+				expect(unshod.avoid).not.toContain("bare feet");
+				vi.restoreAllMocks();
+			}
+		});
+
+		it("a foot pic and a hand pic say what their anatomy must be, and a phone arm has the outfit's sleeve", () => {
+			const me = Object.assign(makeCharacter(), { IsPlayer: () => true }) as unknown as Character;
+			frameSelfie("feet");
+			const feet = promptValuesWithFeet(me, false, "feet");
+			expect(feet.frame).toContain("exactly two legs, each running unbroken from the hip or hem to its own foot");
+			expect(feet.frame).toContain("not widened or shortened");
+			expect(feet.avoid).toContain("extra toes");
+			expect(feet.avoid).toContain("malformed legs");
+			const hands = promptValuesWithFeet(me, false, "hands");
+			// Only the hand: nobody behind it, and no camera angle that would bring them in.
+			expect(hands.frame).toContain("no face, hair, shoulders or body appears anywhere in the frame");
+			expect(hands.frame).not.toContain("soft and far behind");
+			expect(hands.frame).toContain("showing off their nails");
+			expect(hands.avoid).toContain("person in background");
+			expect(hands.avoid).toContain("shoulders");
+			expect(hands.view).toContain("Camera angle:");
+			expect(HAND_VIEWS.some(view => hands.view.includes(view))).toBe(true);
+			expect(hands.frame).toContain("exactly five fingers");
+			expect(hands.avoid).toContain("extra fingers");
+			expect(feet.frame).toContain("with a sleeve only if the reference's outfit has one");
+			// A photo of the body or the face has neither.
+			expect(promptValuesWithFeet(me, false, "face").frame).not.toContain("Anatomy for this shot");
+		});
+
+		it("asks for pleasing feet for she/her, toes bare and ankles in shoes, and for nobody else", () => {
+			const she = { GetPronouns: () => "SheHer" };
+			const shoes = Object.assign(makeCharacter(), she);
+			wear(shoes, makeItem(makeAsset(group("Shoes", "Shoes"), { Name: "Heels1", Description: "High Heels" })));
+			const bare = promptValuesWithFeet(Object.assign(makeCharacter(), she) as unknown as Character, false, "feet");
+			// Petite and dainty is for a woman's feet: a man's are strong and neat, and anyone else's balanced.
+			for (const [pronouns, word] of [["HeHim", "well formed and strong"], ["TheyThem", "well formed and graceful"]]) {
+				const other = promptValuesWithFeet(Object.assign(makeCharacter(), { GetPronouns: () => pronouns }) as unknown as Character, false, "feet");
+				expect(other.frame).toContain("aesthetically pleasing");
+				expect(other.frame).toContain(word);
+				expect(other.frame).not.toContain("petite");
+				expect(other.tags).not.toContain("petite feet");
+				expect(other.tags).not.toContain("beautiful feet");
+				expect(other.avoid).not.toContain("large feet");
+				expect(other.avoid).toContain("extra toes"); // the anatomy stays for everyone
+			}
+			expect(bare.frame).toContain("aesthetically pleasing: petite and dainty");
+			expect(bare.frame).toContain("graceful and well proportioned");
+			expect(bare.tags).toContain("petite feet");
+			expect(bare.avoid).toContain("large feet");
+			expect(bare.frame).toContain("smooth, tapering toes of natural, even length");
+			expect(bare.tags).toContain("beautiful feet");
+			expect(bare.tags).toContain("detailed toes");
+			expect(bare.avoid).toContain("stubby toes");
+			const shod = promptValuesWithFeet(shoes as unknown as Character, false, "feet");
+			expect(shod.frame).toContain("aesthetically pleasing in their footwear");
+			// Shoes cover the toes: they're not drawn through or above them.
+			expect(shod.frame).toContain("The feet are inside their shoes");
+			expect(shod.frame).toContain("no toes, toenails or bare skin of the foot show");
+			expect(shod.frame).not.toContain("five toes where bare");
+			expect(shod.avoid).toContain("toes through shoes");
+			expect(bare.frame).toContain("five toes where bare");
+			expect(bare.frame).not.toContain("inside their shoes");
+			expect(shod.frame).not.toContain("tapering toes");
+			expect(shod.tags).toContain("beautiful feet");
+			expect(shod.tags).not.toMatch(/\btoes\b/);
+		});
+
+		it("leaves the foot bare under warmers, which cover no foot, but not under socks", () => {
+			const wearing = (name: string, description: string) => {
+				const C = Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" });
+				wear(C, makeItem(makeAsset(makeGroup({ Name: "Socks", Category: "Appearance", AllowNone: true, Description: "Socks" } as never), { Name: name, Description: description })));
+				return promptValuesWithFeet(C as unknown as Character, false, "feet");
+			};
+			const warmers = wearing("LegWarmers1", "Leg Warmers");
+			expect(warmers.frame).toContain("plain loose knit tubes");
+			expect(warmers.frame).toContain("no stirrup, strap, band, toe loop");
+			expect(warmers.avoid).toContain("stirrup leggings");
+			expect(warmers.frame).not.toContain("footless");
+			expect(warmers.frame).toContain("hanging down over the heel");
+			expect(warmers.frame).toContain("Only the toes and a little of the front of the foot peek out below the hem");
+			expect(warmers.frame).not.toContain("in their socks or stockings");
+			expect(warmers.frame).toContain("five toes where bare");
+			expect(warmers.description).toContain("loose and slouchy, covering the heel, ending above the toes, with nothing worn under or below it");
+			expect(warmers.avoid).toContain("disembodied legs");
+			expect(warmers.frame).toContain("never floating, detached or missing");
+			expect(warmers.frame).not.toContain("no torso and no full figure");
+			expect(warmers.description).not.toContain("over the socks");
+			expect(warmers.tags).toContain("barefoot");
+			expect(warmers.avoid).not.toContain("bare feet");
+			const socks = wearing("Socks3", "Ankle Socks");
+			expect(socks.frame).toContain("The feet are in their socks or stockings");
+			expect(socks.frame).not.toContain("footless");
+			expect(socks.tags).not.toContain("barefoot");
+			// Stockings under warmers don't turn the toes into covered ones: the warmers' wording rules.
+			const C = Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" });
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "Socks", Category: "Appearance", AllowNone: true, Description: "Socks" } as never), { Name: "Stockings1", Description: "Stockings" })));
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "SocksLeft", Category: "Appearance", AllowNone: true, Description: "Socks Left" } as never), { Name: "LegWarmers1", Description: "Leg Warmers" })));
+			const both = promptValuesWithFeet(C as unknown as Character, false, "feet");
+			expect(both.frame).toContain("plain loose knit tubes");
+			expect(both.frame).not.toContain("in their socks or stockings");
+			expect(both.avoid).not.toContain("bare toes");
+			expect(both.avoid).toContain("stirrup leggings");
+		});
+
+		it("says only what a shot needs: no hair, demeanour or bust in a hand, and a short perspective for a close shot", () => {
+			const C = Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" });
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "HairFront", Category: "Appearance", AllowNone: false, Description: "Front hair" } as never), { Name: "Style1" })));
+			put(put(put(C, "Gloves", "Gloves1"), "Shoes", "Heels1"), "Cloth", "Shirt");
+			const at = (zone: PhotoZone) => promptValuesWithFeet(C as unknown as Character, false, zone);
+			const body = at("body");
+			expect(body.description).toContain("Front hair");
+			expect(body.attitude).not.toBe("");
+			expect(body.posing).toContain("placeholder, not the pose to draw");
+			expect(body.posing).toContain("natural and candid");
+			expect(body.posing).toContain("weight");
+			expect(body.guards).toContain("Perspective: the reference's character and background");
+			expect(body.guards).toContain("one head, two arms and two legs");
+			const hands = at("hands");
+			expect(hands.description).not.toContain("Front hair");
+			expect(hands.description).not.toMatch(/shirt|heels/i);
+			expect(hands.description).toMatch(/gloves/i);
+			expect(hands.attitude).toBe("");
+			expect(hands.body).toBe("");
+			expect(hands.tags).not.toContain("hair");
+			// Close shots are still asked to be candid, without the whole-body pose advice.
+			expect(hands.posing).toContain("natural and candid");
+			expect(hands.posing).not.toContain("placeholder");
+			expect(hands.guards).toContain("one natural camera viewpoint");
+			expect(hands.guards).not.toContain("one head, two arms");
+			expect(at("face").guards).toContain("one face with two eyes");
+			expect(at("face").attitude).not.toBe("");
+			expect(at("face").description).not.toMatch(/heels/i);
+			expect(at("torso").description).not.toContain("Front hair");
+			expect(at("feet").description).toMatch(/heels/i);
+			expect(at("feet").description).not.toMatch(/shirt|gloves/i);
+		});
+
+		it("keeps what is worn on the legs and feet, socks and anklets included, and invents nothing", () => {
+			const C = Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" });
+			put(put(put(put(C, "SocksLeft", "Socks1"), "ItemFeet", "LeatherDeluxeAnkleCuffs"), "ClothLower", "Shorts"), "Cloth", "Shirt");
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "Anklet", Category: "Appearance", AllowNone: true, Description: "Anklet" } as never), { Name: "Chain1", Description: "Chain Anklet" })));
+			const v = promptValuesWithFeet(C as unknown as Character, false, "feet");
+			expect(v.description).toMatch(/socks/i);
+			expect(v.description).toMatch(/anklet/i);
+			expect(v.description).toMatch(/cuffs/i);
+			expect(v.description).not.toMatch(/shirt/i);
+			expect(v.frame).toMatch(/On the legs and feet the character wears exactly: .*Socks.*Anklet|On the legs and feet the character wears exactly: .*Anklet.*Socks/is);
+			expect(v.frame).toContain("Draw every one of these as shown, on the correct side, and leave none out");
+			expect(v.frame).toContain("Add no decoration of your own: no faces, charms");
+			expect(v.frame).not.toMatch(/exactly: [^.]*Shorts/);
+			// The socks are the footwear: nothing is said of bare toes or shoes to draw over them.
+			expect(v.description).toContain("no shoes, boots or heels over the socks");
+			expect(v.avoid).toContain("barefoot");
+			expect(promptValuesWithFeet(C as unknown as Character, false, "hands").frame).toContain("On the hand and wrist");
+			expect(promptValuesWithFeet(C as unknown as Character, false, "face").frame).not.toContain("wears exactly");
+		});
+
+		it("doesn't give a hand the same pose twice running", () => {
+			const C = makeCharacter() as unknown as Character;
+			vi.spyOn(Math, "random").mockReturnValue(0.3);
+			const a = promptValuesWithFeet(C, false, "hands").frame;
+			const b = promptValuesWithFeet(C, false, "hands").frame;
+			const pose = (frame: string) => /Pose the hand: ([^.]*)\./.exec(frame)?.[1];
+			expect(pose(a)).toBeTruthy();
+			expect(pose(b)).toBeTruthy();
+			expect(pose(b)).not.toBe(pose(a));
+			// A hand is held clear of the clothes, whatever the reference's arm does.
+			expect(a).toContain("clear of the clothes");
+		});
+
+		it("draws the reference of a tummy pic with the arms behind, unless a restraint already sets them", () => {
+			expect(referencePose("tummy", undefined)).toBe("BackElbowTouch");
+			expect(referencePose("tummy", "BaseUpper")).toBe("BackElbowTouch");
+			expect(referencePose("tummy", "Yoked")).toBeUndefined();
+			expect(referencePose("tummy", "BackBoxTie")).toBeUndefined();
+			for (const zone of ["body", "face", "neck", "torso", "thighs", "feet", "hands"] as PhotoZone[]) expect(referencePose(zone, "BaseUpper")).toBeUndefined();
+			// And no pose for it puts a hand across the front.
+			for (const pose of TUMMY_POSES) expect(pose.words).not.toMatch(/over the stomach|at the waist|across/);
+		});
+
+				it("includes a long dress or gown in a foot or thigh photo, as it hangs over them, and keeps the feet a matched pair", () => {
+			const as = (group: string, name: string, description: string, zone: PhotoZone) => {
+				const C = Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" });
+				wear(C, makeItem(makeAsset(makeGroup({ Name: group, Category: "Appearance", AllowNone: true, Description: group } as never), { Name: name, Description: description })));
+				return promptValuesWithFeet(C as unknown as Character, false, zone);
+			};
+			const gown = as("Cloth", "Gown1", "Evening Gown", "feet");
+			expect(gown.description).toContain("Evening Gown");
+			expect(gown.frame).toMatch(/wears exactly: .*Evening Gown/);
+			expect(as("Cloth", "Gown1", "Evening Gown", "thighs").description).toContain("Evening Gown");
+			expect(as("ClothLower", "Skirt9", "Long Skirt", "feet").frame).toMatch(/wears exactly: .*Long Skirt/);
+			// A short top still isn't part of a picture of the feet, nor is a gown part of a hand.
+			expect(as("Cloth", "Shirt1", "Shirt", "feet").description).not.toMatch(/shirt/i);
+			expect(as("Cloth", "Gown1", "Evening Gown", "hands").description).not.toContain("Gown");
+			expect(gown.frame).toContain("Both feet are a matched pair, the same size and shape");
+			expect(gown.avoid).toContain("one big foot");
+		});
+
+		it("takes a tummy pic, framed on the midriff and tuned to who is in it", () => {
+			const as = (pronouns: string) => promptValuesWithFeet(Object.assign(dressed(makeCharacter()), { GetPronouns: () => pronouns }) as unknown as Character, false, "tummy");
+			const she = as("SheHer"), he = as("HeHim"), they = as("TheyThem");
+			expect(she.frame).toContain("a close photo of the middle of the torso");
+			expect(she.frame).not.toContain("navel, and");
+			expect(she.frame).toContain("If the reference shows no bare stomach, none is drawn");
+			expect(she.frame).toContain("one torso in natural, symmetrical proportion");
+			expect(she.frame).toContain("No hand or arm crosses the front of the midriff");
+			// Dressed, the reference decides: the clothing is flattered, a bare midriff it shows is kept, and no tag asks for a navel.
+			expect(she.frame).toContain("the clothing draping cleanly over a gentle waist curve");
+			expect(she.frame).toContain("Any bare midriff the reference shows");
+			expect(he.frame).toContain("firm, flat midriff");
+			expect(they.frame).toContain("over a natural waist");
+			expect(she.frame).toContain("keep that skin bare and fully visible");
+			expect(she.tags).not.toContain("navel");
+			// Nothing forbids a bare midriff the reference has: a tied shirt over a swimsuit, or a top above a skirt.
+			expect(she.avoid).not.toMatch(/midriff|bare stomach|exposed stomach|crop top|cropped/);
+			// Only where the reference shows skin is the skin flattered.
+			const bare = promptValuesWithFeet(Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" }) as unknown as Character, false, "tummy");
+			expect(bare.frame).toContain("Where the reference shows bare skin there");
+			expect(bare.frame).toContain("soft, smooth midriff");
+			expect(bare.tags).toContain("navel");
+			expect(bare.avoid).not.toContain("bare midriff");
+			expect(she.avoid).toContain("face");
+			expect(she.posing).toContain("natural and candid");
+			expect(she.guards).not.toContain("one head, two arms");
+		});
+
+		it("with a corset worn, never names the navel as the focus, and still keeps any bare midriff the reference has", () => {
+			const C = Object.assign(put(put(makeCharacter(), "Corset", "Corset1"), "ClothLower", "Skirt"), { GetPronouns: () => "SheHer" });
+			const v = promptValuesWithFeet(C as unknown as Character, false, "tummy");
+			expect(v.frame).toContain("Any bare midriff the reference shows");
+			expect(v.tags).not.toMatch(/midriff|navel|stomach/);
+			expect(v.avoid).not.toMatch(/midriff|bare stomach|exposed stomach|crop top|cropped/);
+			// Bare, the tags do ask for it.
+			expect(promptValuesWithFeet(makeCharacter() as unknown as Character, false, "tummy").tags).toContain("midriff");
+		});
+
+		it("takes a butt pic from behind, asking for the camera to be turned and the front's details left out", () => {
+			const C = Object.assign(dressed(makeCharacter()), { GetPronouns: () => "SheHer" }) as unknown as Character;
+			for (const selfie of [false, true]) {
+				const v = promptValuesWithFeet(C, false, "butt");
+				expect(v.frame).toContain("move the camera 180 degrees around them");
+				expect(v.frame).toContain("no neckline, collar, bust");
+				expect(v.frame).toContain("one back and one pair of hips");
+				expect(v.tags).toContain("from behind");
+				expect(v.avoid).toMatch(/front view/);
+				expect(v.avoid).toMatch(/cleavage/);
+				// The framing fixes the view, so no random angle (possibly a front one) is added.
+				expect(v.view).toBe("");
+				expect(selfie ? true : v.selfie).toBeDefined();
+			}
+		});
+
+		it("tunes every zone's look to she/her, he/him and anyone else", () => {
+			const zones: PhotoZone[] = ["face", "neck", "torso", "tummy", "butt", "thighs", "feet", "hands"];
+			for (const zone of zones) {
+				const frames = ["SheHer", "HeHim", "TheyThem"].map(pronouns =>
+					promptValuesWithFeet(Object.assign(dressed(makeCharacter()), { GetPronouns: () => pronouns }) as unknown as Character, false, zone).frame);
+				for (const frame of frames) expect(frame).toContain("aesthetically pleasing");
+				expect(new Set(frames).size).toBe(3);
+			}
+			// A man's chest is a chest.
+			const he = promptValuesWithFeet(Object.assign(dressed(makeCharacter()), { GetPronouns: () => "HeHim" }) as unknown as Character, false, "torso");
+			expect(he.frame).not.toMatch(/\bbust\b/);
+			expect(he.tags).toContain("chest focus");
+		});
+
+		it("drops a template line that has only empty values to give", () => {
+			const values = { ...job().values, attitude: "", frame: "" };
+			expect(fillPrompt("A\nDemeanour: {{attitude}}\n{{frame}}\nPose: {{pose}} and {{attitude}}", values)).toBe("A\nPose: standing and ");
+		});
+
+		it("posing still varies for someone whose legs are set open or closed, which no item forces", () => {
+			for (const lower of ["LegsOpen", "LegsClosed"]) {
+				const C = Object.assign(makeCharacter(), { DrawPose: ["BaseUpper", lower], ActivePose: [] }) as unknown as Character;
+				const seen = new Set<string>();
+				for (let i = 0; i < FOOT_POSES.length; i++) {
+					vi.spyOn(Math, "random").mockReturnValue(i / FOOT_POSES.length);
+					const v = promptValuesWithFeet(C, false, "feet");
+					expect(v.frame).toContain(`Pose the feet and legs: ${FOOT_POSES[i].words}`);
+					expect(v.frame).toContain("such as a wide, straight, flat-footed stance");
+					expect(v.tags.split(", ")).not.toContain("legs together");
+					seen.add(v.frame);
+					vi.restoreAllMocks();
+				}
+				expect(seen.size).toBe(FOOT_POSES.length);
+			}
+			// Down low, it's a sitting-type pose that's chosen.
+			const kneeling = Object.assign(makeCharacter(), { DrawPose: ["Kneel", "LegsOpen"], ActivePose: [] }) as unknown as Character;
+			expect(promptValuesWithFeet(kneeling, false, "feet").pose).not.toBe("standing");
+		});
+
+		it("a selfie of a part has the arm that holds the phone partly in the frame", () => {
+			const me = Object.assign(makeCharacter(), { IsPlayer: () => true }) as unknown as Character;
+			frameSelfie("face");
+			for (const zone of ["face", "neck", "torso", "thighs", "feet", "hands"] as const) {
+				const v = promptValuesWithFeet(me, false, zone);
+				expect(v.frame).toMatch(/arm, the one holding the phone, reaches into the edge of the frame|arm holding the phone is partly in the frame/);
+				expect(v.frame).not.toMatch(/no arms/);
+			}
+			// Photos by someone else have no such arm.
+			expect(promptValuesWithFeet(makeCharacter() as unknown as Character, false, "torso").frame).not.toContain("holding the phone");
+		});
+
+		it("boots on a restraint count as footwear", () => {
+			const v = feet(["ItemBoots", "Boots", "BalletHeels", "Ballet Heels"]);
+			expect(v.description).not.toContain("no footwear");
+		});
+
+		it("no shoes in socks isn't barefoot, but is still told not to wear shoes", () => {
+			const v = feet(["Socks", "Socks", "Net", "Net Socks"]);
+			expect(v.description).toContain("no shoes, boots or heels");
+			expect(v.tags).not.toContain("barefoot");
+			expect(v.avoid).toContain("shoes");
+		});
+	});
+
+	describe("Echo's extra groups", () => {
+		const MARK = "\u{1F354}";
+		const group = (Name: string, Description: string, AllowNone = true) => makeGroup({ Name, Category: "Appearance", AllowNone, Description } as never);
+		const wearing = (C: FixtureCharacter, g: ReturnType<typeof makeGroup>, asset: string, Color: unknown, Layer: unknown[] = [], Opacity?: unknown, description = asset) =>
+			wear(C, Object.assign(makeItem(makeAsset(g, { Name: asset, Description: description, Layer: Layer as never }), { Property: Opacity ? { Opacity } : undefined }), { Color }));
+		const layer = (Name: string | null, ColorIndex: number, Color = "Default") => ({ Name, ColorIndex, AllowColorize: true, Color: [Color] });
+
+		/** The two base eyes, hidden as BC hides them under an "(Over)" pair, and that pair. */
+		const eyesWithOver = (colors: string[], layerNames: string[], asset = "Jade") => {
+			const C = makeCharacter();
+			const plain = [layer("1", 0), layer("2", 1, "#6B82A2")];
+			wearing(C, group("Eyes", "Left eye", false), "Eyes15", ["Default", "#6B82A2"], plain);
+			wearing(C, group("Eyes2", "Right eye", false), "Eyes15", ["Default", "#6B82A2"], plain);
+			vi.mocked(CharacterAppearanceVisible).mockImplementation((_, __, g) => !["Eyes", "Eyes2"].includes(g as string));
+			const over = layerNames.map((name, i) => layer(name, i));
+			wearing(C, group("LeftEye_Luzi", `${MARK}Left Eye (Over)`), asset, colors, over, undefined, "Jade (Eyeshadow)");
+			wearing(C, group("RightEye_Luzi", `${MARK}Right Eye (Over)`), asset, colors, over, undefined, "Jade (Eyeshadow)");
+			return promptValues(C as unknown as Character);
+		};
+
+		it("draws '(Over)' eyes, behind a mark in the group's name, in place of the base eyes, naming their layers from BC's text", () => {
+			const names: Record<string, string> = {};
+			for (const side of ["LeftEye_Luzi", "RightEye_Luzi"]) Object.assign(names, { [`${side}Jade1`]: "Eyeball", [`${side}Jade2`]: "Retina", [`${side}Jade3`]: "Eyepupil" });
+			vi.stubGlobal("TextPrefetchFile", () => ({ getOptional: (key: string) => names[key] }));
+			const v = eyesWithOver(["#222222", "#00aa00", "#ff0000"], ["1", "2", "3"]);
+			expect(v.description).toBe("Eyes (green iris #00aa00, red pupil #ff0000, black sclera #222222)");
+			expect(v.tags).toContain("green eyes, red pupils, black sclera");
+		});
+
+		it("knows the layers of Echo's own eyes, whose names only its colour picker has", () => {
+			const v = eyesWithOver(["#A2928E", "#1C1C1C", "#FFFFFF", "#BEBEBE", "#111"], ["1", "2", "3", "4", "5"], "眼睛9");
+			expect(v.description).toBe("Eyes (white iris #ffffff, black sclera #1c1c1c)");
+			expect(v.tags).toContain("white eyes, black sclera");
+		});
+
+		it("finds the base slot an '(Over)' group stands in for by what it hides", () => {
+			const C = makeCharacter();
+			wearing(C, group("Eyes", "Left eye", false), "Eyes15", ["Default", "#00aa00"], [layer("1", 0), layer("2", 1)]);
+			wearing(C, group("Eyes2", "Right eye", false), "Eyes15", ["Default", "#00aa00"], [layer("1", 0), layer("2", 1)]);
+			vi.mocked(CharacterAppearanceVisible).mockImplementation((_, __, g) => g !== "Eyes2");
+			// Echo's "Left Eye (Over)" hides "Eyes2", whatever the base is called
+			wearing(C, Object.assign(group("LeftEye_Luzi", `${MARK}Left Eye (Over)`), { Hide: ["Eyes2"] }), "眼睛9", ["#A2928E", "#1C1C1C", "#FFFFFF"], [layer("1", 0), layer("2", 1), layer("3", 2)]);
+			expect(promptValues(C as unknown as Character).description).toBe("Left eye (green iris #00aa00); Right eye (white iris #ffffff, black sclera #1c1c1c)");
+		});
+
+		it("doesn't guess which colour is which where the layers can't be told apart", () => {
+			const v = eyesWithOver(["#222222", "#00aa00", "#ff0000"], ["1", "2", "3"]);
+			expect(v.description).toBe("Eyes (colours black #222222, green #00aa00, red #ff0000)");
+			expect(v.description).not.toMatch(/Jade|\u{1F354}/u);
+			expect(v.tags).not.toMatch(/eyes|iris|pupil/);
+		});
+
+		it("takes only the colours of layers that are drawn", () => {
+			const C = makeCharacter();
+			wearing(C, group("Garters", "Garters"), "ComboBelt", ["#171717", "#A0A0A0", "#808080"], [layer("Belt", 0), layer("Detail", 1), layer("Chain", 2)], [1, 0, 0]);
+			wearing(C, group("Socks", "Socks"), "Net", ["#351c1c", "#202020"], [layer("a", 0), layer("b", 1)], [0, 1], "Net Socks");
+			const v = promptValues(C as unknown as Character);
+			expect(v.description).toContain("Garters: ComboBelt (black)");
+			expect(v.description).toContain("Net Socks (black)");
+			expect(v.description).not.toMatch(/grey|red/);
+		});
+
+		it("keeps the side in a slot's name, without the mark or an extra layer's number", () => {
+			const C = makeCharacter();
+			wearing(C, group("HandAccessoryLeft", "Hand Accessory (Left)"), "Claws", ["#161616"]);
+			wearing(C, group("Cloth_Luzi", `${MARK}Cloth 2`), "Qipao", ["#000000"], [], undefined, "Long Qipao");
+			wearing(C, group("SuitLower", "Suit (Lower)"), "Stocking", ["#111111"]);
+			const v = promptValues(C as unknown as Character);
+			expect(v.description).toContain("Left Hand Accessory: Claws (black)");
+			expect(v.description).toContain("Cloth: Long Qipao (black)");
+			expect(v.description).toContain("Suit Lower: Stocking (black)");
+			expect(v.description).not.toContain(MARK);
+		});
+
+		it("an '(Over)' hair replaces the base hair, and a '(Stack)' one is added to it, both as hair", () => {
+			const C = makeCharacter();
+			wearing(C, group("HairFront", "Front Hair", false), "HairFront2", ["#EDEDED"]);
+			wearing(C, group("front_over", `${MARK}Front Hair (Over)`), "Front46", ["#343434"], [], undefined, "Front Hair 46");
+			wearing(C, group("front_stack", `${MARK}Front Hair (Stack)`), "Front68", ["#C6C6C6"], [], undefined, "Front Hair 68");
+			const v = promptValues(C as unknown as Character);
+			expect(v.description).toBe("Front Hair (black #343434); Front Hair (silver #c6c6c6)");
+			expect(v.tags).toContain("black hair, silver hair");
+		});
+	});
+
+	it("gives the code of hair, lips and skin in the description, but not in tags", () => {
+		const C = makeCharacter();
+		wear(C, Object.assign(makeItem(makeAsset(makeGroup({ Name: "HairFront", Category: "Appearance", AllowNone: false, Description: "Front hair" } as never), { Name: "Style 3" })), { Color: ["#F2D16B"] }));
+		wear(C, Object.assign(makeItem(makeAsset(makeGroup({ Name: "BodyUpper", Category: "Appearance", AllowNone: false } as never), { Name: "Medium" })), { Color: "#F1D3C2" }));
+		const v = promptValues(C as unknown as Character);
+		expect(v.description).toBe("fair skin (#f1d3c2); Front hair (blonde #f2d16b)");
+		expect(v.tags).not.toContain("#");
+	});
+
 	it("says how an item is tied and where", () => {
 		vi.stubGlobal("TypedItemDataLookup", { ItemArmsHempRope: { name: "typed", options: [{ Name: "WristTie" }, { Name: "BoxTie" }] } });
 		const C = put(makeCharacter(), "ItemArms", "HempRope", { Property: { TypeRecord: { typed: 1 } } });
 		const values = promptValues(C as unknown as Character);
 		expect(values.description).toBe("HempRope (box tie, on arms)");
 		expect(values.tags).toBe("mature female, bondage, restrained, standing, rope, bound arms, box tie");
+	});
+
+	it("calls the glitter item's freckle styles freckles, and its other styles glitter", () => {
+		vi.stubGlobal("TypedItemDataLookup", { ClothAccessoryGlitter: { name: "typed", options: [{ Name: "Freckles" }, { Name: "MidFrecklesSmall" }, { Name: "SplitFreckles" }, { Name: "StarsBoth" }] } });
+		const glitter = (type: number) => promptValues(put(makeCharacter(), "ClothAccessory", "Glitter", { Property: { TypeRecord: { typed: type } } }) as unknown as Character);
+		expect(glitter(0).description).toBe("Freckles");
+		expect(glitter(1).description).toBe("Freckles (across the nose, small)");
+		expect(glitter(1).tags).toContain("freckles, across the nose, small");
+		expect(glitter(2).description).toBe("Freckles (on the cheeks)");
+		expect(glitter(0).tags).not.toMatch(/glitter/i);
+		expect(glitter(3).description).toBe("Glitter (stars both)");
 	});
 
 	it("adds crafted text only when asked, without names or numbers", () => {
@@ -204,6 +1043,34 @@ describe("content level", () => {
 		expect(demeanour()).toContain("relaxed");
 		expect(demeanour(-30)).toContain("deferential");
 		expect(demeanour(-80)).toContain("yielding");
+	});
+
+	it("suggests a stance for each dominance range, picked at random, where nothing holds the body", () => {
+		const values = (Value: number, extra: Record<string, unknown> = {}) => promptValues(
+			Object.assign(makeCharacter({ Reputation: [{ Type: "Dominant", Value }] } as never), extra) as unknown as Character);
+		const bands: [number, "dominant" | "confident" | "neutral" | "yielding" | "submissive"][] = [[90, "dominant"], [40, "confident"], [0, "neutral"], [-40, "yielding"], [-90, "submissive"]];
+		for (const [value, band] of bands) {
+			expect(STANCES[band].length).toBeGreaterThanOrEqual(6);
+			// Each of the range's stances comes up, and none of another range's.
+			const seen = new Set<string>();
+			for (let i = 0; i < STANCES[band].length; i++) {
+				vi.spyOn(Math, "random").mockReturnValue(i / STANCES[band].length);
+				const v = values(value);
+				const stance = STANCES[band][i];
+				expect(v.attitude).toContain(`; pose: ${stance.words}`);
+				expect(v.mood).toContain(stance.tags);
+				seen.add(stance.words);
+			}
+			expect(seen.size).toBe(STANCES[band].length);
+			vi.restoreAllMocks();
+		}
+		// Held in place by a pose, a restraint or a pet's, there's nothing to suggest.
+		const kneeling = values(90, { DrawPose: ["Kneel"], ActivePose: [] });
+		expect(kneeling.attitude).not.toContain(";");
+		expect(kneeling.mood).not.toContain("hand on hip");
+		// Every stance is safe in a selfie, whose other hand has the phone, and none names anyone else or is explicit.
+		for (const stance of Object.values(STANCES).flat())
+			expect(stance.words).not.toMatch(/both hands|two hands|\bhands\b|phone|camera in/i);
 	});
 
 	it("the prompt names worn things, not people or crafted text", () => {
@@ -261,9 +1128,12 @@ describe("sending", () => {
 		expect(backendConfig("openai").key).toBe("sk-test");
 	});
 
-	it("never lets a hosted backend take exposed photos, whatever was saved", () => {
+	it("never lets Gemini take exposed photos, whatever was saved, but OpenAI may be set to", () => {
+		setBackendValue("gemini", "limit", ContentLevel.Exposed);
+		expect(contentLimit("gemini")).toBe(ContentLevel.Restrained);
+		expect(contentLimit("openai")).toBe(ContentLevel.Clothed); // still starts careful
 		setBackendValue("openai", "limit", ContentLevel.Exposed);
-		expect(contentLimit("openai")).toBe(ContentLevel.Restrained);
+		expect(contentLimit("openai")).toBe(ContentLevel.Exposed);
 	});
 
 	it("makes no request for a photo over the limit", async () => {
@@ -436,6 +1306,77 @@ describe("manual hand-off", () => {
 		expect(url("https://chatgpt.com.example/")).toBe("https://chatgpt.com.example/");
 	});
 
+	it("keeps photos in storage, brings them back after logging in again without opening the flyout, and deletes them on request", async () => {
+		const rows = new Map<number, SavedPhoto>();
+		const store: PhotoStore = {
+			load: async () => [...rows.values()],
+			put: async photo => { rows.set(photo.id, photo); },
+			remove: async id => { rows.delete(id); },
+			clear: async () => { rows.clear(); },
+		};
+		photoPanel.close();
+		await photoPanel.keep(store);
+		const entry = photoPanel.add(new Blob(["one"], { type: "image/png" }), "Your photo");
+		expect(rows.get(entry.id)?.title).toBe("Your photo");
+		photoPanel.update(entry, { sent: "Sent to X" });
+		expect(rows.get(entry.id)?.sent).toBe("Sent to X");
+		// Logging in again: the flyout is empty, and the photo comes back to it but nothing opens by itself.
+		photoPanel.close();
+		expect(photoPanel.count).toBe(0);
+		await photoPanel.keep(store);
+		expect(photoPanel.count).toBe(1);
+		expect(photoPanel.current?.sent).toBe("Sent to X");
+		expect(panel()).toBeNull();
+		expect(photoPanel.show()).toBe(true);
+		expect(panel().textContent).toContain("Your photo");
+		// A picture made from it joins its slot, and comes back with it.
+		const made = photoPanel.add(new Blob(["made"], { type: "image/png" }), "Your picture from X", photoPanel.current);
+		expect(made).toBe(photoPanel.current);
+		expect(photoPanel.count).toBe(1);
+		expect(panel().textContent).toContain("Your picture from X");
+		expect(panel().textContent).toContain("Photo");
+		expect(rows.get(photoPanel.current!.renders[0].id)?.of).toBe(photoPanel.current!.id);
+		photoPanel.close();
+		await photoPanel.keep(store);
+		expect(photoPanel.count).toBe(1);
+		expect(photoPanel.current?.renders.map(r => r.title)).toEqual(["Your picture from X"]);
+		photoPanel.show();
+		// Only the last ten are kept.
+		for (let i = 0; i < 11; i++) photoPanel.add(new Blob([`p${i}`], { type: "image/png" }), `Photo ${i}`);
+		expect(rows.size).toBe(10);
+		expect(photoPanel.count).toBe(10);
+		expect([...rows.values()].some(r => r.title === "Your photo")).toBe(false);
+		// Not keeping them: nothing is saved, and the ones kept are deleted on request.
+		await photoPanel.keep(null);
+		photoPanel.add(new Blob(["z"], { type: "image/png" }), "Not kept");
+		expect([...rows.values()].some(r => r.title === "Not kept")).toBe(false);
+		await photoPanel.keep(store);
+		await photoPanel.deleteSaved();
+		expect(rows.size).toBe(0);
+		expect(photoPanel.count).toBe(0);
+		expect(photoPanel.show()).toBe(false);
+		await photoPanel.keep(null);
+	});
+
+	it("shows what was sent for a picture under Advanced, kept open, and copies it", async () => {
+		take();
+		const entry = photoPanel.current!;
+		expect(Array.from(panel().querySelectorAll("summary")).map(s => s.textContent)).not.toContain("Advanced");
+		photoPanel.update(entry, { sent: "Sent to X, with the photo.\n\n=== Prompt ===\ndraw them" });
+		const advanced = Array.from(panel().querySelectorAll("details")).find(d => d.querySelector("summary")?.textContent === "Advanced")!;
+		expect(advanced.open).toBe(false);
+		expect(advanced.querySelector("textarea")!.value).toContain("=== Prompt ===\ndraw them");
+		// Open, and it stays so when the panel redraws for something else.
+		advanced.open = true;
+		advanced.dispatchEvent(new Event("toggle"));
+		photoPanel.update(entry, { note: "Another note." });
+		const again = Array.from(panel().querySelectorAll("details")).find(d => d.querySelector("summary")?.textContent === "Advanced")!;
+		expect(again.open).toBe(true);
+		button("Copy what was sent").click();
+		await vi.waitFor(() => expect(note()).toBe("Copied."));
+		expect(writeText.mock.calls.at(-1)![0]).toContain("draw them");
+	});
+
 	it("keeps the occasional buttons in a menu, and copies the prompt from it", async () => {
 		take();
 		const menu = panel().querySelector("details")!;
@@ -527,7 +1468,7 @@ describe("manual hand-off", () => {
 		const built = await copied();
 		expect(built).toContain("ink wash illustration");
 		expect(built).toContain("choose a setting");
-		expect(built).toContain("Keep the source pose");
+		expect(built).toMatch(/Keep the (source pose|framing)/);
 		photos.settings.promptTemplate = "my adult brief";
 		const own = await copied();
 		expect(own).toContain("my adult brief\n\nThis is a selfie");
@@ -722,7 +1663,7 @@ describe("backends", () => {
 			expect(call(1).headers.has("Authorization")).toBe(false);
 			expect(body(2)).toEqual({ externalId: "ext", isEphemeral: true });
 			expect(body(3)).toEqual({
-				modelVersionId: "2024383379556065549", prompt: req.prompt, negativePrompt: "child, loli, shota, young, underage",
+				modelVersionId: "2024383379556065549", prompt: req.prompt, negativePrompt: `child, loli, shota, young, underage, ${QUALITY_AVOID}, ${ANATOMY_AVOID}, ${PERSPECTIVE_AVOID}`,
 				contextImages: ["m1"], aspectRatio: "9:16", batchSize: 1, promptHelper: "disable", style: { type: "preset", key: "semi-realistic" },
 			});
 			expect(call(7).headers.has("Authorization")).toBe(false);
@@ -805,6 +1746,19 @@ describe("selfie with someone", () => {
 		expect(distanceTo(C)).toBe("far");
 	});
 
+	it("lets 'near' reach further in a bigger room, where the same gap is less of it", () => {
+		const at = (apart: number, size: number) => distanceInRoom(apart, size);
+		expect([at(1, 20), at(2, 20), at(4, 20), at(5, 20)]).toEqual(["close", "near", "near", "far"]);
+		expect([at(3, 5), at(4, 5), at(4, 8)]).toEqual(["near", "far", "far"]);
+		expect([at(8, 40), at(9, 40)]).toEqual(["near", "far"]);
+		// a place in the line-up is what is counted
+		const crowd = Array.from({ length: 20 }, (_, i) => ({ MemberNumber: 100 + i }));
+		vi.stubGlobal("ChatRoomMapViewIsActive", () => false);
+		vi.stubGlobal("ChatRoomCharacter", [player(), ...crowd.slice(1)]);
+		const C = Object.assign(crowd[4], {}) as unknown as Character;
+		expect(distanceTo(C)).toBe("near");
+	});
+
 	it("is judged by the stricter of the two, and needs the other's say-so", () => {
 		const C = friend();
 		put(C as unknown as FixtureCharacter, "ItemArms", "HempRope");
@@ -826,6 +1780,80 @@ describe("selfie with someone", () => {
 		expect(prompt).toContain("the character on the right of the reference is well back across the room");
 		expect(prompt).toContain("No mirror");
 		expect(prompt).not.toMatch(/Mira|Sera|the character looking into the lens/);
+	});
+
+	it("has the other know less of the picture the further off they are", () => {
+		photos.settings.backend = "manual";
+		const promptAt = (distance: "close" | "near" | "far") => (photos as unknown as { promptFor(j: PhotoJob, b: string): string })
+			.promptFor(photos.createDuoJob(friend(), PNG, distance), "manual");
+		// A step or two back, everyone is interrupted, and their reputation shapes how they take it and what they were doing.
+		const withRep = (Value: number | undefined, distance: "close" | "near") => {
+			const other = friend();
+			(other as unknown as { Reputation: unknown[] }).Reputation = Value === undefined ? [] : [{ Type: "Dominant", Value }];
+			return (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(photos.createDuoJob(other, PNG, distance), "manual");
+		};
+		for (const Value of [-80, -30, undefined, 0, 30, 80]) {
+			expect(withRep(Value, "near")).toContain("it has interrupted them");
+			expect(withRep(Value, "near")).toContain("not startled and not posed");
+			expect(withRep(Value, "near")).not.toMatch(/flustered|wide eyes|off guard|blush|caught by surprise/);
+		}
+		expect(withRep(-30, "near")).toContain("a little sheepish");
+		expect(withRep(-30, "near")).toContain("something quiet and modest");
+		expect(withRep(80, "near")).toContain("unbothered and faintly amused");
+		expect(withRep(80, "near")).toContain("something that suits someone in charge");
+		expect(withRep(undefined, "near")).toContain("easy and good-humoured");
+		// Right beside them, everyone is ready for it and engaged, however submissive.
+		for (const Value of [-80, -30, undefined, 60]) {
+			expect(withRep(Value, "close")).toContain("ready for it, looking straight into the lens");
+			expect(withRep(Value, "close")).not.toContain("interrupted them");
+		}
+		const mood = (Value: number | undefined) => {
+			const other = friend();
+			(other as unknown as { Reputation: unknown[] }).Reputation = Value === undefined ? [] : [{ Type: "Dominant", Value }];
+			const job = photos.createDuoJob(other, PNG, "near");
+			return duoCaptions(job.values, job.duo!)[1].prompt;
+		};
+		expect(mood(-60)).toContain("sheepish");
+		expect(mood(70)).toContain("smirk, unbothered");
+		// The one taking it is never surprised, whoever they are with.
+		for (const prompt of [withRep(-30, "close"), withRep(60, "near"), withRep(-30, "near")])
+			expect(prompt).toContain("The one taking the selfie is composed and looks into the lens");
+		expect(promptAt("close")).toContain("ready for it, looking straight into the lens");
+		expect(promptAt("close")).toContain("Demeanour: relaxed");
+		expect(promptAt("near")).toContain("it has interrupted them");
+		expect(promptAt("far")).toContain("no idea a picture is being taken");
+		// Only those who know about the picture are described as carrying themselves for it.
+		expect(promptAt("far").match(/Demeanour:/g)).toHaveLength(1);
+		const [, near] = duoCaptions(photos.createDuoJob(friend(), PNG, "near").values, photos.createDuoJob(friend(), PNG, "near").duo!);
+		expect(near.prompt).toContain("looking at viewer, glancing");
+		expect(near.prompt).not.toContain("relaxed, light smile"); // the reaction replaces their usual mood
+		const far = photos.createDuoJob(friend(), PNG, "far");
+		expect(duoCaptions(far.values, far.duo!)[1].prompt).toContain("candid, looking away, unaware");
+	});
+
+	it("tells the model the anatomy to keep, for one and for two", () => {
+		photos.settings.backend = "manual";
+		const duo = photos.createDuoJob(friend(), PNG, "close");
+		const prompt = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(duo, "manual");
+		expect(prompt).toContain("two hands with five fingers each");
+		expect(prompt).toContain("none is merged between them");
+		expect(handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, job().values)).toContain("never replaced by a spare one");
+		expect(prompt).toContain("Quality: sharp, clean and finished");
+		// The style asked for has the last word, so quality and perspective advice isn't read as a wish for a photo.
+		expect(prompt).toContain("Style: keep the semi-realistic painterly look throughout");
+		expect(prompt).not.toContain("as one photograph");
+		const lineArt = { style: "hand-drawn line art", keepDesign: true, keepBackground: true, creative: true };
+		expect(handOffPrompt(lineArt, job().values)).toContain("Style: keep the hand-drawn line art look throughout");
+		expect(DEFAULT_PHOTO_PROMPT.replaceAll("{{style}}", "hand-drawn line art")).toContain("Style: keep the hand-drawn line art look throughout");
+		expect(prompt).toContain("one horizon and one set of vanishing points");
+		expect(handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, job().values)).toContain("single natural camera viewpoint");
+		expect(BACKENDS.pixai.defaults.negative).toContain("bad perspective");
+		expect(BACKENDS.novelai.defaults.negative).toContain("extra fingers");
+		// NovelAI's own Human Focus terms, and its quality tags last in the prompt
+		expect(BACKENDS.novelai.defaults.negative).toMatch(/^lowres, artistic error, .*@_@, mismatched pupils, glowing eyes/);
+		expect(BACKENDS.novelai.defaults.prompt).toMatch(/very aesthetic, masterpiece, no text$/);
+		expect(BACKENDS.comfyui.defaults.negative).toContain("worst quality");
+		expect(BACKENDS.pixai.defaults.negative).toContain("extra limbs");
 	});
 
 	it("gives NovelAI each one's tags apart", () => {
@@ -870,5 +1898,286 @@ describe("settings every service shares", () => {
 		};
 		expect(await send()).toBeNull();
 		expect(await send("low")).toBe("low");
+	});
+});
+
+describe("sharing photos", () => {
+	const LINK = "https://cdn.example.com/a.jpg";
+	const labels: ShareLabels = { title: "Selfie with Alice", subjects: ["Sera", "Alice"], type: "selfie", room: "Cozy Room", date: Date.UTC(2026, 11, 10, 15) };
+	const photo = () => new Blob(["pic"], { type: "image/png" });
+	const lastCall = () => fetchMock.mock.calls.at(-1)!;
+
+	beforeEach(() => {
+		setShareValue("url", "https://up.example.com/upload");
+		setShareValue("key", "sekret");
+	});
+
+	it("uploads a form with the key and the labels, and returns the link from the answer", async () => {
+		fetchMock.mockResolvedValue(json({ url: LINK }));
+		expect(await uploadPhoto(photo(), shareConfig(), labels)).toBe(LINK);
+		const [url, init] = lastCall();
+		expect(url).toBe("https://up.example.com/upload");
+		expect(init?.method).toBe("POST");
+		expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer sekret");
+		const form = init?.body as FormData;
+		expect((form.get("file") as File).name).toMatch(/^[0-9a-f]{32}\.png$/); // a name nobody could guess, and a real extension
+		expect(form.get("subjects")).toBe("Sera, Alice");
+		expect(form.get("type")).toBe("selfie");
+		expect(form.get("room")).toBe("Cozy Room");
+		expect(form.get("date")).toBe("2026-12-10T15:00:00.000Z");
+		expect(JSON.parse(form.get("meta") as string).title).toBe("Selfie with Alice");
+	});
+
+	it("sends no labels if they're off, and no header that needs a key when there isn't one", async () => {
+		fetchMock.mockResolvedValue(json({ url: LINK }));
+		setShareValue("labels", false);
+		setShareValue("key", "");
+		await uploadPhoto(photo(), shareConfig(), labels);
+		const [, init] = lastCall();
+		expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+		expect(Array.from((init?.body as FormData & { keys(): Iterable<string> }).keys())).toEqual(["file"]);
+	});
+
+	it("puts the file itself, with the labels to use in the address, and builds the link from the name", async () => {
+		fetchMock.mockResolvedValue(new Response("", { status: 200 }));
+		setShareValue("method", "PUT");
+		setShareValue("url", "https://r2.example.com/{{date}}/{{room}}/{{name}}");
+		setShareValue("answer", "template");
+		setShareValue("publicUrl", "https://pics.example.com/{{date}}/{{name}}");
+		const link = await uploadPhoto(photo(), shareConfig(), labels);
+		const [url, init] = lastCall();
+		expect(init?.method).toBe("PUT");
+		expect(init?.body).toBeInstanceOf(Blob);
+		const name = /\/([0-9a-f]{32}\.png)$/.exec(url)![1];
+		expect(url).toBe(`https://r2.example.com/2026-12-10/cozy-room/${name}`);
+		expect(link).toBe(`https://pics.example.com/2026-12-10/${name}`);
+		expect(new Headers(init?.headers).get("Content-Type")).toBe("image/png");
+	});
+
+	it("reads the link from the text of the answer, or a path in it, and takes only an https one", async () => {
+		fetchMock.mockResolvedValueOnce(new Response(`${LINK}\n`));
+		setShareValue("answer", "text");
+		expect(await uploadPhoto(photo(), shareConfig())).toBe(LINK);
+		setShareValue("answer", "json");
+		setShareValue("path", "data.link");
+		fetchMock.mockResolvedValueOnce(json({ data: { link: LINK } }));
+		expect(await uploadPhoto(photo(), shareConfig())).toBe(LINK);
+		fetchMock.mockResolvedValueOnce(json({ data: { link: "http://insecure.example.com/a.jpg" } }));
+		await expect(uploadPhoto(photo(), shareConfig())).rejects.toThrow("isn't an https address");
+		fetchMock.mockResolvedValueOnce(json({ other: 1 }));
+		await expect(uploadPhoto(photo(), shareConfig())).rejects.toThrow("no link in it");
+	});
+
+	it("never puts the key or the address in an error", async () => {
+		fetchMock.mockResolvedValue(json({ error: "bad key sekret" }, 401));
+		const error = await uploadPhoto(photo(), shareConfig()).catch((e: Error) => e);
+		expect((error as Error).message).toContain("401");
+		expect((error as Error).message).not.toContain("sekret");
+		expect((error as Error).message).not.toContain("/upload");
+		setShareValue("url", "http://elsewhere.example.com/");
+		await expect(uploadPhoto(photo(), shareConfig())).rejects.toThrow("https://");
+	});
+
+	it("makes words safe for an address", () => {
+		expect(slug("Café  Noël's Room!")).toBe("cafe-noel-s-room");
+		expect(slug("")).toBe("");
+	});
+
+	it("reads the history, newest first, from a bare list or a path, and drops what isn't a link", async () => {
+		setShareValue("historyUrl", "https://up.example.com/list");
+		fetchMock.mockResolvedValue(json({ data: { photos: [
+			"https://cdn.example.com/plain.jpg",
+			{ url: LINK, title: "Old", subjects: "Sera, Alice", type: "selfie", room: "Cozy Room", date: "2026-01-02T00:00:00Z" },
+			{ link: "https://cdn.example.com/new.jpg", subjects: ["Bea"], created: Date.UTC(2026, 5, 1) },
+			{ url: "javascript:alert(1)" }, { title: "no link" }, 7,
+		] } }));
+		setShareValue("historyPath", "data.photos");
+		const items = await fetchHistory(shareConfig());
+		expect(new Headers(lastCall()[1]?.headers).get("Authorization")).toBe("Bearer sekret");
+		expect(items.map(i => i.url)).toEqual(["https://cdn.example.com/new.jpg", LINK, "https://cdn.example.com/plain.jpg"]);
+		expect(items[1].subjects).toEqual(["Sera", "Alice"]);
+		expect(items[0].subjects).toEqual(["Bea"]);
+		fetchMock.mockResolvedValue(json({ nope: true }));
+		await expect(fetchHistory(shareConfig())).rejects.toThrow("wasn't a list");
+		expect(historyItem(null)).toBeNull();
+	});
+
+	it("finds photos by any of their labels, and says them on one line", () => {
+		const items = [
+			historyItem({ url: LINK, subjects: ["Sera", "Alice"], type: "selfie", room: "Cozy Room", date: Date.UTC(2026, 11, 10, 12) })!,
+			historyItem({ url: "https://cdn.example.com/b.jpg", subjects: ["Bea"], type: "foot pic", room: "Dungeon" })!,
+		];
+		expect(filterHistory(items, "alice").map(i => i.url)).toEqual([LINK]);
+		expect(filterHistory(items, "foot dungeon")).toHaveLength(1);
+		expect(filterHistory(items, "alice dungeon")).toHaveLength(0);
+		expect(filterHistory(items, "  ")).toHaveLength(2);
+		expect(captionOf(items[0])).toMatch(/^Sera, Alice · selfie · Cozy Room · .*2026$/);
+		expect(captionOf(items[1])).toBe("Bea · foot pic · Dungeon");
+	});
+
+	describe("in the flyout", () => {
+		const panel = () => document.querySelector<HTMLElement>('[aria-label="Photos"]')!;
+		const button = (label: string) => Array.from(panel().querySelectorAll("button")).find(b => b.textContent === label)!;
+		const check = { level: ContentLevel.Clothed, who: [1] };
+		const sharer = (over: Partial<PhotoSharer> = {}): PhotoSharer => ({
+			ready: () => true, auto: () => false, blocked: () => null, upload: vi.fn(async () => LINK), hasHistory: () => false,
+			history: vi.fn(async () => []), people: () => [{ id: 2, name: "Alice" }], toRoom: vi.fn(), toPerson: vi.fn(() => null), ...over,
+		});
+		const take = () => photoPanel.add(photo(), "Your photo", undefined, { check, labels });
+		afterEach(() => { photoPanel.sharer = null; });
+
+		it("offers nothing until there is somewhere to upload to", () => {
+			photoPanel.sharer = null;
+			take();
+			expect(button("Share to room")).toBeUndefined();
+			photoPanel.sharer = sharer({ ready: () => false });
+			photoPanel.update(photoPanel.current!, { note: "" });
+			expect(button("Share to room")).toBeUndefined();
+		});
+
+		it("uploads once on the way to sharing with the room, then only shares", async () => {
+			const s = photoPanel.sharer = sharer();
+			const entry = take();
+			expect(button("Upload")).toBeTruthy();
+			button("Share to room").click();
+			await vi.waitFor(() => expect(s.toRoom).toHaveBeenCalledWith(LINK));
+			expect(s.upload).toHaveBeenCalledOnce();
+			expect(vi.mocked(s.upload).mock.calls[0][1]).toBe(labels);
+			expect(entry.link).toBe(LINK);
+			expect(entry.note).toBe("Shared with the room.");
+			expect(button("Upload")).toBeUndefined();
+			expect(button("Copy link")).toBeTruthy();
+			button("Share to room").click();
+			await vi.waitFor(() => expect(s.toRoom).toHaveBeenCalledTimes(2));
+			expect(s.upload).toHaveBeenCalledOnce();
+		});
+
+		it("sends the link to the person chosen", async () => {
+			const s = photoPanel.sharer = sharer();
+			const entry = take();
+			button("Send").click();
+			await vi.waitFor(() => expect(s.toPerson).toHaveBeenCalledWith(2, LINK));
+			expect(entry.note).toBe("Sent to Alice.");
+			vi.mocked(s.toPerson).mockReturnValue("They've left the room.");
+			button("Send").click();
+			await vi.waitFor(() => expect(entry.note).toBe("They've left the room."));
+		});
+
+		it("uploads nothing, and says why, where the photo may not be shared", async () => {
+			const s = photoPanel.sharer = sharer({ blocked: () => "Alice doesn't allow photos of them to be sent outside the game." });
+			const entry = take();
+			button("Share to room").click();
+			await vi.waitFor(() => expect(entry.note).toContain("Alice doesn't allow"));
+			button("Upload").click();
+			expect(s.upload).not.toHaveBeenCalled();
+			expect(s.toRoom).not.toHaveBeenCalled();
+		});
+
+		it("uploads each photo and each picture made from it as it comes, if that's on", async () => {
+			const s = photoPanel.sharer = sharer({ auto: () => true });
+			const entry = take();
+			await vi.waitFor(() => expect(entry.link).toBe(LINK));
+			vi.mocked(s.upload).mockResolvedValue("https://cdn.example.com/render.jpg");
+			photoPanel.add(photo(), "Your picture", entry);
+			await vi.waitFor(() => expect(entry.renders[0].link).toBe("https://cdn.example.com/render.jpg"));
+			expect(s.upload).toHaveBeenCalledTimes(2);
+			expect(entry.link).toBe(LINK); // the photo keeps its own
+		});
+
+		it("says what went wrong with an upload, and can be tried again", async () => {
+			const upload = vi.fn<PhotoSharer["upload"]>().mockRejectedValueOnce(new Error("host.example.com answered 500")).mockResolvedValue(LINK);
+			photoPanel.sharer = sharer({ upload });
+			const entry = take();
+			button("Upload").click();
+			await vi.waitFor(() => expect(entry.note).toBe("Couldn't upload it: host.example.com answered 500"));
+			button("Upload").click();
+			await vi.waitFor(() => expect(entry.link).toBe(LINK));
+		});
+
+		it("keeps the link and what the photo shows with it in storage", async () => {
+			const rows = new Map<number, SavedPhoto>();
+			const store: PhotoStore = { load: async () => [...rows.values()], put: async p => { rows.set(p.id, p); }, remove: async id => { rows.delete(id); }, clear: async () => { rows.clear(); } };
+			await photoPanel.keep(store);
+			photoPanel.sharer = sharer();
+			const entry = take();
+			button("Upload").click();
+			await vi.waitFor(() => expect(rows.get(entry.id)?.link).toBe(LINK));
+			expect(rows.get(entry.id)?.check).toEqual(check);
+			expect(rows.get(entry.id)?.labels).toEqual(labels);
+			photoPanel.close();
+			await photoPanel.keep(store);
+			expect(photoPanel.current?.link).toBe(LINK);
+			expect(photoPanel.current?.labels?.room).toBe("Cozy Room");
+			await photoPanel.keep(null);
+		});
+
+		it("opens the history only where there is one to read", () => {
+			photoPanel.sharer = sharer();
+			expect(photoPanel.showHistory()).toBe(false);
+			photoPanel.sharer = sharer({ hasHistory: () => true, history: vi.fn(async () => [historyItem({ url: LINK, title: "Old one", subjects: ["Sera"] })!]) });
+			take();
+			expect(button("History")).toBeTruthy();
+			HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
+			expect(photoPanel.showHistory()).toBe(true);
+			const dialog = document.querySelector<HTMLElement>('[aria-label="Photo history"]')!;
+			return vi.waitFor(() => expect(dialog.textContent).toContain("Old one")).finally(() => dialog.remove());
+		});
+	});
+
+	describe("as the game decides it", () => {
+		const sharer = () => { photos.load(); return photoPanel.sharer!; };
+		const check = (extra: Record<string, unknown> = {}) => ({ level: ContentLevel.Clothed, who: [1], ...extra });
+		afterEach(() => { photoPanel.sharer = null; });
+
+		it("is ready only once an address is set", () => {
+			localStorage.clear();
+			expect(sharer().ready()).toBe(false);
+			setShareValue("url", "https://up.example.com/upload");
+			expect(sharer().ready()).toBe(true);
+			expect(sharer().hasHistory()).toBe(false);
+			setShareValue("historyUrl", "https://up.example.com/list");
+			expect(sharer().hasHistory()).toBe(true);
+		});
+
+		it("refuses a photo it knows nothing about, one over the upload limit, and one that's barred", () => {
+			expect(sharer().blocked(check())).toBeNull();
+			expect(sharer().blocked(undefined)).toContain("doesn't know what's in this photo");
+			expect(sharer().blocked(check({ level: ContentLevel.Restrained }))).toBeNull(); // the default limit
+			expect(sharer().blocked(check({ level: ContentLevel.Exposed, why: "bare chest" }))).toMatch(/"exposed" \(bare chest\), over the upload limit of "restrained"/);
+			setShareValue("limit", ContentLevel.Exposed);
+			expect(sharer().blocked(check({ level: ContentLevel.Exposed }))).toBeNull();
+			expect(sharer().blocked(check({ barred: "school uniform" }))).toContain("school uniform");
+		});
+
+		it("asks whoever else is in it, and the room", () => {
+			const alice = addToRoom(makeCharacter({ MemberNumber: 2, Nickname: "Alice", LSCG: { PhotoArtModule: { enabled: false, allowance: "Nobody" } } } as never));
+			expect(sharer().blocked(check({ who: [1, 2] }))).toContain("Alice doesn't allow");
+			alice.LSCG.PhotoArtModule.allowance = "Public";
+			expect(sharer().blocked(check({ who: [1, 2] }))).toBeNull();
+			expect(sharer().blocked(check({ who: [9] }))).toContain("left the room");
+			vi.stubGlobal("DialogCanTakePhotos", () => false);
+			expect(sharer().blocked(check())).toBe("This room doesn't allow photos.");
+		});
+
+		it("posts the link as an ordinary chat line for the room, and whispers it to one person", () => {
+			const s = sharer();
+			s.toRoom(LINK);
+			expect(sent.chats()).toContain(LINK);
+			expect(s.people().map(p => p.id)).not.toContain(1); // never yourself
+			const whisper = vi.fn<(id: number, text: string) => boolean | string>(() => true);
+			vi.stubGlobal("ChatRoomSendWhisper", whisper);
+			expect(s.toPerson(2, LINK)).toBeNull();
+			expect(whisper).toHaveBeenCalledWith(2, LINK);
+			whisper.mockReturnValue("target-gone");
+			expect(s.toPerson(2, LINK)).toBe("They've left the room.");
+			whisper.mockReturnValue(false);
+			expect(s.toPerson(2, LINK)).toBe("Couldn't send it.");
+		});
+
+		it("keeps its address and key apart from the account's settings", () => {
+			expect(JSON.stringify(photos.settings)).not.toContain("sekret");
+			expect(localStorage.getItem("LSCG_1_PhotoShare")).toContain("up.example.com");
+			expect(photos.settings.autoShare).toBe(false);
+		});
 	});
 });

@@ -1,12 +1,16 @@
+import { h } from "tsx-dom";
 import { GuiSubscreen } from "./settingBase";
 import { PhotoArtSettingsModel, PhotoAllowance, PhotoBackend } from "./Models/photoArt";
 import { DomSettingsHost } from "./domSettingsHost";
-import { ButtonRow, CheckboxRow, Chip, Expando, KitContext, Notice, SectionLabel, SelectRow, Tabs, TextRow } from "Dom/kit";
+import { Button, ButtonRow, CheckboxRow, Chip, Expando, KitContext, Notice, openDialog, SectionLabel, SelectRow, Tabs, TextRow } from "Dom/kit";
 import { CONTENT_LEVEL_NAMES, ContentLevel } from "PhotoArt/describe";
 import { BackendConfig, BACKENDS } from "PhotoArt/providers";
-import { backendConfig, contentLimit, setBackendValue } from "PhotoArt/localConfig";
+import { backendConfig, contentLimit, setBackendValue, setShareValue, shareConfig } from "PhotoArt/localConfig";
+import { ShareConfig, uploadPhoto } from "PhotoArt/share";
+import { base64ToBlob } from "PhotoArt/providers";
 import { DEFAULT_HANDOFF_STYLE, photoPanel } from "PhotoArt/panel";
 import { DEFAULT_PHOTO_PROMPT, PhotoArtModule } from "Modules/photo-art";
+import { PHOTO_ZONES, PhotoZone, ZONE_NOUN } from "PhotoArt/framing";
 
 interface Field {
 	key: Exclude<keyof BackendConfig, "limit">;
@@ -107,6 +111,9 @@ const FIELDS: Record<PhotoBackend, Field[]> = {
 	],
 };
 
+/** A one-pixel picture, to test an upload with. */
+const TEST_PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
 /** Shrunk to fit in browser storage. */
 async function smallJpeg(file: Blob): Promise<string> {
 	const bitmap = await createImageBitmap(file);
@@ -157,7 +164,8 @@ export class GuiPhotoArt extends GuiSubscreen {
 		const levels = [ContentLevel.Clothed, ContentLevel.Restrained, ContentLevel.Exposed].filter(l => l <= BACKENDS[backend].maxLimit);
 		rows.push(SelectRow(ctx, {
 			label: "Send up to", hidden,
-			description: "Photos more explicit than this are not sent here. Judged from clothing slots, so check the preview.",
+			description: "Photos more explicit than this are not sent here. Judged from clothing slots, so check the preview."
+				+ (backend === "openai" ? " OpenAI may refuse exposed photos, and sends that fail are on you." : ""),
 			options: levels.map(l => ({ value: String(l), label: CONTENT_LEVEL_NAMES[l] })),
 			get: () => String(contentLimit(backend)),
 			set: v => setBackendValue(backend, "limit", Number(v)),
@@ -199,6 +207,68 @@ export class GuiPhotoArt extends GuiSubscreen {
 		];
 	}
 
+	/** Where photos are uploaded to be shared, and read back from. All of it stays in this browser. */
+	private shareRows(ctx: KitContext, status: HTMLElement): HTMLElement[] {
+		const s = this.settings;
+		type TextKey = "url" | "field" | "key" | "headers" | "path" | "publicUrl" | "historyUrl" | "historyPath";
+		const text = (key: TextKey, label: string, description: string,
+			extra: { secret?: boolean; multiline?: boolean; hidden?: () => boolean; maxLength?: number } = {}) => TextRow(ctx, {
+			label, description, hidden: extra.hidden, secret: extra.secret, multiline: extra.multiline, maxLength: extra.maxLength ?? 2000,
+			get: () => shareConfig()[key] ?? "", set: v => setShareValue(key, v),
+		});
+		const choice = <K extends "method" | "answer" | "format">(key: K, label: string, options: [string, string][], hidden?: () => boolean) => SelectRow(ctx, {
+			label, hidden, options: options.map(([value, text]) => ({ value, label: text })),
+			get: () => String(shareConfig()[key] ?? ""), set: v => setShareValue(key, v as ShareConfig[K]),
+		});
+		const posting = () => shareConfig().method !== "PUT";
+		const advanced = [
+			text("headers", "Headers (JSON)", "{{key}} is replaced by the key, and a header that uses it is left out while there is none. {{name}}, {{title}}, {{subjects}}, {{type}}, {{room}} and {{date}} work here and in the address.", { multiline: true, maxLength: 4000 }),
+			choice("format", "Upload as", [["jpeg", "JPEG (small, shows everywhere)"], ["webp", "WebP (smaller)"], ["png", "PNG (as taken, large)"]]),
+			SelectRow(ctx, {
+				label: "Upload up to",
+				description: "Photos more explicit than this are not uploaded. Anyone with a link can see the picture, so be careful with \"exposed\". Judged from clothing slots.",
+				options: [ContentLevel.Clothed, ContentLevel.Restrained, ContentLevel.Exposed].map(l => ({ value: String(l), label: CONTENT_LEVEL_NAMES[l] })),
+				get: () => String(shareConfig().limit ?? ContentLevel.Restrained), set: v => setShareValue("limit", Number(v)),
+			}),
+			CheckboxRow(ctx, {
+				label: "Label uploads",
+				description: "Sends who is in the photo, what kind it is, the room's name and the date with it, to find it by in the history. For a form upload they are the fields title, subjects, type, room and date, and meta (all of them as JSON).",
+				get: () => shareConfig().labels ?? true, set: v => setShareValue("labels", v),
+			}),
+			text("historyUrl", "History address", "Read with GET, with the same headers, to list the photos uploaded before. It answers with a list of links, or of objects with a url and any of title, subjects, type, room and date. Empty means no history."),
+			text("historyPath", "History list path", "Where the list is in the answer, e.g. data.photos. Empty if the answer is the list itself.", { hidden: () => !shareConfig().historyUrl }),
+		];
+		return [
+			SectionLabel("Share photos", "Uploads a photo to a web host you choose, then posts the link in chat, where the game shows the picture. "
+				+ "Anyone with the link can see it, and it stays there until you remove it from your host. The address and key stay in this browser, and nothing is uploaded unless you ask, or turn on automatic upload below."),
+			text("url", "Upload address", "https, or http on localhost. {{name}} is replaced by the file's name. The host must allow calls from this page (CORS) and give back a link."),
+			choice("method", "Send as", [["POST", "A form, with the file in it"], ["PUT", "The file itself, to the address"]]),
+			text("field", "Form field", "The name of the field the file is in. Default file.", { hidden: () => !posting() }),
+			text("key", "Key", "Sent in the headers (Authorization: Bearer by default). Kept in this browser only; other mods on this page could read it, so use a key that can only upload.", { secret: true }),
+			choice("answer", "The link is", [["json", "In the JSON answer"], ["text", "The whole answer"], ["template", "Built from the file name"]]),
+			text("path", "Link path", "Where the link is in the JSON answer, e.g. url or data.link", { hidden: () => (shareConfig().answer ?? "json") !== "json" }),
+			text("publicUrl", "Link address", "The link to the picture, e.g. https://pics.example.com/{{name}}", { hidden: () => shareConfig().answer !== "template" }),
+			CheckboxRow(ctx, {
+				label: "Upload each photo automatically",
+				description: "Uploads every photo and picture as it comes, within the upload limit, so each is ready to share. Off, you upload or share each one yourself, from the flyout.",
+				get: () => s.autoShare ?? false, set: v => s.autoShare = v,
+			}),
+			Expando(ctx, { summary: () => "Advanced", content: advanced }),
+			ButtonRow(ctx, {
+				label: "Test the upload", buttonLabel: "Test",
+				description: "Uploads a one-pixel picture and shows the link it gets back.",
+				onClick: button => {
+					button.disabled = true;
+					status.textContent = "Uploading…";
+					void uploadPhoto(base64ToBlob(TEST_PICTURE), shareConfig(), { title: "Photolab test", subjects: [], type: "test", room: "", date: Date.now() })
+						.then(link => { status.textContent = `It worked: ${link}`; }, (error: Error) => { status.textContent = error.message; })
+						.finally(() => { button.disabled = false; });
+				},
+			}),
+			status,
+		];
+	}
+
 	private handOffRows(ctx: KitContext, hidden: () => boolean): HTMLElement[] {
 		const s = this.settings;
 		return [
@@ -227,6 +297,10 @@ export class GuiPhotoArt extends GuiSubscreen {
 		const s = this.settings;
 		const ctx = new KitContext();
 		const status = Notice("");
+		const deleted = Notice("");
+		const shared = Notice("");
+		shared.setAttribute("role", "status");
+		deleted.setAttribute("role", "status");
 		status.setAttribute("role", "status");
 		const experimental = Chip("Experimental", { tooltip: "Still being tried out: it may change, or not work well with every service." });
 		experimental.classList.add("lscg-kit-chip-end");
@@ -251,6 +325,25 @@ export class GuiPhotoArt extends GuiSubscreen {
 						],
 						get: () => s.allowance ?? "Nobody", set: v => s.allowance = v as PhotoAllowance,
 					}),
+					CheckboxRow(ctx, {
+						label: "Keep my photos after I log out",
+						description: "Saves the last 10 photos in this browser, so they're there when you log back in; open them with /lscg photos. Stays on this computer and goes nowhere.",
+						get: () => s.keepPhotos ?? true, set: v => {
+							s.keepPhotos = v;
+							if (!v) void photoPanel.deleteSaved(); // off means none are kept
+							(this.module as PhotoArtModule).applyKeepPhotos();
+						},
+					}),
+					ButtonRow(ctx, {
+						label: "Delete saved photos", buttonLabel: "Delete",
+						description: "Removes every photo kept in this browser, and the ones showing now.",
+						onClick: button => {
+							button.disabled = true;
+							void photoPanel.deleteSaved().then(() => { deleted.textContent = "Saved photos deleted."; }, () => { deleted.textContent = "Couldn't delete them."; })
+								.finally(() => { button.disabled = false; });
+						},
+					}),
+					deleted,
 					CheckboxRow(ctx, {
 						label: "Ask before sending", description: "Show each photo with a Send button first. NovelAI always asks, as its rules require.",
 						get: () => s.confirm ?? true, set: v => s.confirm = v,
@@ -284,7 +377,33 @@ export class GuiPhotoArt extends GuiSubscreen {
 						},
 					}),
 					status,
-				],
+					ButtonRow(ctx, {
+						label: "Preview the prompt", buttonLabel: "Preview",
+						description: "Shows what a selfie of you would send to this backend, and sends nothing. Free, and needs no camera. Includes the negative prompt and the described details, to check them against how you look.",
+						onClick: button => {
+							const module = this.module as PhotoArtModule;
+							openDialog(button, ctx, "Prompt preview", () => {
+								const box = <textarea readOnly rows={22} style="width:100%;font-family:monospace;font-size:0.85em" /> as HTMLTextAreaElement;
+								const show = (zone: PhotoZone) => { box.value = module.PreviewPrompt(zone); };
+								show("body");
+								const zones = <select aria-label="Which photo">
+									{PHOTO_ZONES.map(zone => <option value={zone}>{`A ${ZONE_NOUN[zone]}`}</option>)}
+								</select> as HTMLSelectElement;
+								zones.addEventListener("change", () => show(zones.value as PhotoZone));
+								const copied = Notice("");
+								return [zones, box, Button("Copy", () => {
+									navigator.clipboard.writeText(box.value).then(
+										() => { copied.textContent = "Copied."; },
+										() => { box.select(); copied.textContent = "Couldn't copy: it's selected, press Ctrl+C."; });
+								}), copied];
+							});
+						},
+					}),
+			],
+			},
+			{
+				label: "Sharing",
+				render: () => this.shareRows(ctx, shared),
 			},
 			{
 				label: "Prompt",

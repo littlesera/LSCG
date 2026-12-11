@@ -26,4 +26,8 @@ export interface PhotoArtSettingsModel extends PhotoArtPublicSettingsModel {
     craftText: boolean;
     /** Whether a ChatGPT hand-off link carries the prompt. */
     fillChat: boolean;
+    /** Whether the last photos are kept in this browser, to be there again after logging back in. */
+    keepPhotos: boolean;
+    /** Whether each photo is uploaded as it comes, to the host set on the Sharing tab. */
+    autoShare: boolean;
 }
