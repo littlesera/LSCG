@@ -1780,6 +1780,30 @@ export class ActivityModule extends BaseModule {
             CustomImage: "Icons/Activity/Pinch.png",
         });
 
+        // TickleToes: like vanilla's "Tickle Sole" on the feet, but for the toes. Shoes cover the toes, so they have to be off
+        this.AddActivity({
+            Activity: {
+                Name: "TickleToes",
+                MaxProgress: 50,
+                MaxProgressSelf: 50,
+                Prerequisite: ["UseHands", "ZoneAccessible"],
+            },
+            Targets: [
+                <ActivityTarget>{
+                    Name: "ItemBoots",
+                    TargetLabel: "Tickle Toes",
+                    SelfAllowed: true,
+                    TargetAction: "SourceCharacter tickles TargetCharacter's toes.",
+                    TargetSelfAction: "SourceCharacter tickles PronounPossessive own toes.",
+                },
+            ],
+            CustomPrereqs: [{
+                Name: "CanTickleToes",
+                Func: (acting, acted, group) => !InventoryGet(acted, "Shoes"),
+            }],
+            CustomImage: "Icons/Activity/MassageFeet.png",
+        });
+
         // Chomp
         this.AddActivity({
             Activity: {

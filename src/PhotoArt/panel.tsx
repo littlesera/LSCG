@@ -4,7 +4,16 @@
 // Hand-off: you attach, submit and save in ChatGPT (or send it to someone) yourself. Nothing here touches the other
 // site beyond opening a tab, whose link can carry the prompt.
 import { h } from "tsx-dom";
+import { PhotoStore, SavedPhoto } from "./store";
 import { downloadBlob } from "utils";
+import { styleHold } from "./quality";
+import { NATURAL_POSE } from "./shot";
+import { icon, IconName } from "./icons";
+import { openStacks, Stack, StackHost, stacksFromHistory } from "./stacks";
+import { slug } from "./share";
+import { HistoryItem, newRef, ShareCheck, ShareLabels } from "./share";
+
+export { NATURAL_POSE };
 import type { PromptValues } from "./describe";
 
 export interface HandOffPromptOptions {
@@ -16,16 +25,11 @@ export interface HandOffPromptOptions {
 
 export const DEFAULT_HANDOFF_STYLE = "semi-realistic painterly";
 
-/** Without this, models copy the game render's stance and draw a posed figurine. */
-export const NATURAL_POSE = "The reference is a flat game render: its stiff, front-on stance is a placeholder, not the pose to draw. "
-    + "Give the character a natural, lived-in pose that suits their build, outfit and demeanour: balanced and grounded, doing "
-    + "something with intent, with life in the face and gaze. Not a mannequin or figurine, and not a coy fashion-model pose. "
-    + "Where the outfit or position holds part of the body in place (such as kneeling, or arms behind the back), keep that, "
-    + "drawn as a living person holding it.";
-
 export function handOffPrompt(options: HandOffPromptOptions, values: PromptValues): string {
     return [
         `Redraw the supplied reference image as one finished, high-quality ${options.style.trim() || DEFAULT_HANDOFF_STYLE} illustration.`,
+        values.frame,
+        values.view,
         options.keepDesign
             ? "Use the supplied image as the authoritative reference for the character's identity and design. Preserve the distinctive "
                 + "facial features, hairstyle, hair colour, skin tone, body proportions, clothing design, colour palette, accessories "
@@ -38,18 +42,23 @@ export function handOffPrompt(options: HandOffPromptOptions, values: PromptValue
             ? "Keep the recognisable setting and atmosphere of the source, with more environmental detail and depth."
             : "The background is not part of the subject: choose a setting that suits the character.",
         "Keep the same number of characters. Do not introduce unrelated characters, props or story elements.",
+        values.posing,
         options.creative
-            ? `${NATURAL_POSE} Use a more deliberate composition and camera angle, richer materials, refined textures and dimensional `
+            ? "Use a more deliberate composition and camera angle, richer materials, refined textures and dimensional "
                 + "lighting, while the character stays clearly recognisable."
-            : "Keep the source pose and camera framing. Improve only materials, textures and lighting.",
+            : values.frame
+                ? "Keep the framing asked for above. Improve only materials, textures and lighting."
+                : "Keep the source pose and camera framing. Improve only materials, textures and lighting.",
         values.selfie, // after the framing advice, which it overrides
+        values.guards,
+        styleHold(options.style.trim() || DEFAULT_HANDOFF_STYLE),
         "Depict the character as an adult, with natural, believable proportions and expression. Keep the depiction non-explicit.",
         "Add no captions, speech bubbles, interface elements, borders, watermarks, or any new text or logos. Prints and lettering "
             + "already on the clothing are part of the design: keep them.",
         "Produce exactly one standalone image: no collage, contact sheet, multi-panel layout or grid.",
         "The list below only names what is in the picture. Where they differ the picture is right: add nothing you can't see in it.",
         `For reference, the character: ${values.description}. Position: ${values.pose}. Setting: ${values.background}.`,
-        `The character's pronouns are ${values.pronouns}. Let the expression and body language show their demeanour: ${values.attitude}.`,
+        `The character's pronouns are ${values.pronouns}.${values.attitude ? ` Let the expression and body language show their demeanour: ${values.attitude}.` : ""}`,
     ].filter(line => !!line).join("\n\n");
 }
 
@@ -76,22 +85,116 @@ export function handOffUrl({ link, prompt, fill }: HandOff): string {
     return url.href.length > 8000 ? link : url.href; // longer addresses get rejected
 }
 
-export interface PanelAction {
+/** One backend a photo can be sent to from "Make a rendering": ticked to send it there, or greyed with why it can't be. */
+export interface MakeOption {
+    id: string;
     label: string;
-    run: () => void;
+    checked: boolean;
+    disabled?: boolean;
+    note?: string;
+}
+
+/** A picture made from a photo: it shares the photo's slot rather than taking a new one. */
+export interface PhotoRender {
+    id: number;
+    photo: Blob;
+    url: string;
+    title: string;
+    /** Where it's been uploaded to, if it has. */
+    link?: string;
+    /** What was sent to the backend to make it, to read under "Show prompt". */
+    sent?: string;
+    /** Which backend made it, as it's named for people: its hover text. */
+    from?: string;
+    /** The reference picture the backend was shown, cropped and padded for it, to read under "More". */
+    reference?: Blob;
+    /** Where its backend was in the player's order when it was made. Renderings sit in the strip in that order, whichever comes back first. */
+    rank?: number;
+    /** Its number among the renderings of the photo, which stays with it: it's in the name it's uploaded under. */
+    n?: number;
+    /** Its address, made when it's first looked at. */
+    referenceUrl?: string;
+}
+
+/** What the flyout can do about sharing, given by the module: it knows the settings, the room and who's allowed what. */
+export interface PhotoSharer {
+    /** Whether somewhere to upload to has been set. */
+    ready(): boolean;
+    /** Why a photo of this kind may not be uploaded or shared now, if it may not. */
+    blocked(check: ShareCheck | undefined): string | null;
+    /** The keys are saved with the account, and need a passphrase to use here. */
+    locked(): boolean;
+    /** Rejects with why if the passphrase is wrong. */
+    unlock(passphrase: string): Promise<void>;
+    /** Resolves to the link. */
+    upload(photo: Blob, labels?: ShareLabels): Promise<string>;
+    /** Whether an upload can be taken back off the host. Only a bucket can. */
+    canRemove?(): boolean;
+    /** Takes an upload off the host, given its link. Rejects with why if it couldn't. */
+    remove?(link: string): Promise<boolean>;
+    /** Whether there is somewhere to read the uploaded photos from. */
+    hasHistory(): boolean;
+    history(): Promise<HistoryItem[]>;
+    /** Who's in the room besides you. */
+    people(): { id: number; name: string }[];
+    toRoom(link: string): void;
+    /** A message if it couldn't be sent. */
+    toPerson(id: number, link: string): string | null;
+}
+
+type PhotoPart = PhotoEntry | PhotoRender;
+
+/** What a photo is: whether it may be uploaded, and what to call it there. */
+export interface PhotoAbout {
+    check: ShareCheck;
+    labels: ShareLabels;
 }
 
 export interface PhotoEntry {
+    /** Its key in the saved photos. */
+    readonly id: number;
     readonly photo: Blob;
     readonly url: string;
     readonly title: string;
+    /** Where it's been uploaded to, if it has: its renders have their own. */
+    link?: string;
+    /** What the photo shows, which decides whether it may be uploaded. Its renders go by it. */
+    check?: ShareCheck;
+    /** Who, what, where and when, to go with it when it's uploaded. */
+    labels?: ShareLabels;
+    /** Renderings being made: a place is held for each in the strip until it comes back. */
+    pending?: { id: number; label: string; rank?: number }[];
+    /** Which of the rail's menus is open, kept across redraws. */
+    menu?: "share" | "make" | "more";
     note: string;
-    actions: PanelAction[];
+    /** What can be sent to a backend, for "Make a rendering", and what to do with the ones ticked. */
+    makes?: MakeOption[];
+    onMake?: (ids: string[]) => void;
     handOff?: HandOff;
+    /** What is being sent, or was sent without a picture coming back, for this photo. A picture that does come back keeps
+     *  what it was made from, so each shows its own; this is read under "Show prompt" with the photo itself. */
+    sent?: string;
+    /** Whether the prompt is showing in "More", kept across redraws. */
+    promptOpen?: boolean;
+    /** The same for the reference picture. */
+    referenceOpen?: boolean;
+    /** A delete that's waiting to be confirmed: of the picture showing (by its id), or of the photo and everything made from it. */
+    confirming?: { kind: "picture" | "stack"; of: number };
+    /** What came back from it, oldest first. */
+    renders: PhotoRender[];
+    /** Which of the renders is showing, or -1 for the photo itself. */
+    shown: number;
 }
 
 /** The oldest photos are dropped past this many. */
 const MAX_PHOTOS = 10;
+
+/** When a photo was taken, short: the time alone for today's ("2:15 PM"), the day and time for any other ("Dec 9, 2:15 PM"). */
+export function whenTaken(ms: number, now = Date.now()): string {
+    const at = new Date(ms);
+    const today = at.toDateString() === new Date(now).toDateString();
+    return at.toLocaleString(undefined, today ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
 
 /** A square button showing one of the game's icons. Any text is kept for screen readers, but not drawn. */
 function iconButton(icon: "Close" | "Minimize" | "Prev" | "Next", label: string, onClick: () => void, text = ""): HTMLButtonElement {
@@ -117,6 +220,13 @@ class PhotoPanel {
     private _index = 0;
     private _minimized = false;
     private _root: HTMLElement | null = null;
+    private _store: PhotoStore | null = null;
+    private _nextId = Date.now();
+    private _uploads = new Map<number, Promise<string | null>>();
+    /** Set by the module while there's somewhere to share to. */
+    sharer: PhotoSharer | null = null;
+    /** Opens Photolab's settings, and says why it couldn't. Set by the module, which knows about the settings screens. */
+    openSettings: (() => Promise<string | null>) | null = null;
 
     get current(): PhotoEntry | undefined {
         return this._entries[this._index];
@@ -126,20 +236,154 @@ class PhotoPanel {
         return this._entries.length;
     }
 
-    add(photo: Blob, title: string): PhotoEntry {
-        const entry: PhotoEntry = { photo, url: URL.createObjectURL(photo), title, note: "", actions: [] };
-        this._entries.push(entry);
-        while (this._entries.length > MAX_PHOTOS) URL.revokeObjectURL(this._entries.shift()!.url);
-        this._index = this._entries.length - 1;
+    /** A new photo, or with `of`, a picture made from that one, which joins its slot and is shown in it. */
+    add(photo: Blob, title: string, of?: PhotoEntry, about?: PhotoAbout, sent?: string, from?: string, reference?: Blob, rank?: number): PhotoEntry {
+        const source = of && this._entries.includes(of) ? of : undefined; // gone if it was trimmed meanwhile
+        // Already up, and showing the photos: a rendering coming back is no reason to bring it up again.
+        const open = !!this._root?.isConnected && !this._minimized;
+        const id = this._nextId++;
+        const url = URL.createObjectURL(photo);
+        const entry: PhotoEntry = source ?? { id, photo, url, title, check: about?.check, labels: about?.labels && { ...about.labels, ref: newRef() }, note: "", renders: [], shown: -1 };
+        let part: PhotoPart = entry;
+        if (source) {
+            // A picture made from a photo keeps its title: "Booty pic of Alice". It takes its place by its backend's order (after any
+            // of the same backend), and its number stays its own, whatever is put before it later.
+            const made: PhotoRender = { id, photo, url, title: source.title, sent, from, reference, rank, n: Math.max(0, ...source.renders.map((r, at) => r.n ?? at + 1)) + 1 };
+            part = made;
+            let at = source.renders.length;
+            while (at > 0 && (source.renders[at - 1].rank ?? -1) > (rank ?? Infinity)) at--;
+            source.renders.splice(at, 0, made);
+            if (sent !== undefined && source.sent === sent) { source.sent = undefined; this.save(source); } // it's the picture's now
+            source.shown = at;
+            this.saveRender(source, made);
+        } else {
+            this._entries.push(entry);
+            this.save(entry);
+            this.trim();
+        }
+        this._index = this._entries.indexOf(entry);
         this._minimized = false;
         this.render();
-        this.slideUp();
+        if (!source || !open) this.slideUp();
+        // Every photo and picture goes to the storage host once there is one: setting it up is what turns this on.
+        // It says nothing unless it fails, so it doesn't talk over what's being said about the photo.
+        if (this.sharer?.ready()) void this.upload(entry, part, true);
         return entry;
     }
 
-    update(entry: PhotoEntry, changes: Partial<Pick<PhotoEntry, "note" | "actions" | "handOff">>): void {
+    /** A saved file's name, without the extension: who's in it and what kind of photo, like "alice-booty-pic". A picture made
+     *  from the photo adds its number, and the time keeps two saves of the same thing apart. */
+    private fileBase(entry: PhotoEntry, shown: PhotoPart): string {
+        const { subjects = [], type = "" } = entry.labels ?? {};
+        const words = [slug(subjects.join(" ")), slug(type)].filter(Boolean);
+        if (!words.length) words.push(slug(entry.title) || "photo");
+        const at = entry.renders.indexOf(shown as PhotoRender);
+        if (at >= 0) words.push(`rendering-${at + 1}`);
+        return `${words.join("-")}-${Date.now()}`;
+    }
+
+    /** Holds a place in the strip for a rendering on its way from `label`. Call what it returns when it has come back, or failed. */
+    pending(entry: PhotoEntry, label: string, rank?: number): () => void {
+        const mark = { id: this._nextId++, label, rank };
+        (entry.pending ??= []).push(mark);
+        if (this._root) this.render();
+        return () => {
+            const at = entry.pending?.indexOf(mark) ?? -1;
+            if (at < 0) return;
+            entry.pending!.splice(at, 1);
+            if (this._root) this.render();
+        };
+    }
+
+    update(entry: PhotoEntry, changes: Partial<Pick<PhotoEntry, "note" | "makes" | "onMake" | "handOff" | "sent">>): void {
         Object.assign(entry, changes);
+        if (changes.sent !== undefined) this.save(entry);
         if (this._root) this.render(); // not reopened if you've closed it
+    }
+
+    /** The oldest photos go, here and from the saved ones. */
+    private trim(): void {
+        while (this._entries.length > MAX_PHOTOS) {
+            const old = this._entries.shift()!;
+            for (const part of [old, ...old.renders]) {
+                URL.revokeObjectURL(part.url);
+                if ((part as PhotoRender).referenceUrl) URL.revokeObjectURL((part as PhotoRender).referenceUrl!);
+                void this._store?.remove(part.id).catch(() => undefined);
+            }
+        }
+    }
+
+    private save(entry: PhotoEntry): void {
+        void this._store?.put({ id: entry.id, title: entry.title, photo: entry.photo, sent: entry.sent, savedAt: entry.id, link: entry.link, check: entry.check, labels: entry.labels })
+            .catch(error => console.warn("LSCG: Photolab couldn't save a photo", error)); // a full disk or a private window
+    }
+
+    private saveRender(entry: PhotoEntry, render: PhotoRender): void {
+        void this._store?.put({ id: render.id, title: render.title, photo: render.photo, of: entry.id, savedAt: render.id, link: render.link, sent: render.sent, from: render.from, reference: render.reference, rank: render.rank, n: render.n })
+            .catch(error => console.warn("LSCG: Photolab couldn't save a photo", error));
+    }
+
+    /** Starts keeping photos in `store` (or stops, with none), and brings back the ones already in it, without opening the
+     *  flyout. What's here now is saved too, so turning it on keeps this session's photos. */
+    async keep(store: PhotoStore | null): Promise<void> {
+        this._store = store;
+        if (!store) return;
+        this._entries.forEach(entry => { this.save(entry); entry.renders.forEach(render => this.saveRender(entry, render)); });
+        let saved: SavedPhoto[];
+        try {
+            saved = await store.load();
+        } catch (error) {
+            console.warn("LSCG: Photolab couldn't read the saved photos", error);
+            return;
+        }
+        if (this._store !== store) return; // changed while it loaded
+        const here = new Set(this._entries.flatMap(entry => [entry.id, ...entry.renders.map(render => render.id)]));
+        const fresh = saved.filter(s => !here.has(s.id) && s.photo?.size);
+        // A picture whose photo is gone from the store is a photo of its own.
+        const isRender = (s: SavedPhoto) => s.of !== undefined && (here.has(s.of) || fresh.some(p => p.id === s.of));
+        const slots = new Map<number, PhotoEntry>(this._entries.map(entry => [entry.id, entry]));
+        const restored = fresh.filter(s => !isRender(s)).map((s): PhotoEntry => {
+            const entry: PhotoEntry = { id: s.id, photo: s.photo, url: URL.createObjectURL(s.photo), title: s.title, note: "", sent: s.sent, link: s.link, check: s.check, labels: s.labels, renders: [], shown: -1 };
+            slots.set(entry.id, entry);
+            return entry;
+        });
+        for (const s of fresh.filter(isRender)) {
+            const slot = slots.get(s.of!);
+            if (!slot) continue;
+            slot.renders.push({ id: s.id, photo: s.photo, url: URL.createObjectURL(s.photo), title: slot.title, link: s.link, sent: s.sent, from: s.from, reference: s.reference, rank: s.rank, n: s.n ?? slot.renders.length + 1 }); // pictures saved before this kept their own title
+            slot.shown = slot.renders.length - 1;
+        }
+        // In the order of their backends again, as they were set down. (Stable, so those of one backend stay as they came.)
+        for (const slot of slots.values()) if (slot.renders.length > 1) {
+            const showing = slot.renders[slot.shown];
+            slot.renders.sort((a, b) => (a.rank ?? -1) - (b.rank ?? -1));
+            slot.shown = Math.max(-1, slot.renders.indexOf(showing));
+        }
+        // Before each picture kept its own, the photo held the last one sent: that was the last picture's.
+        for (const slot of slots.values()) {
+            const last = slot.renders.at(-1);
+            if (last && !last.sent && slot.sent) { last.sent = slot.sent; slot.sent = undefined; }
+        }
+        const current = this.current;
+        this._entries = [...restored, ...this._entries].sort((a, b) => a.id - b.id);
+        this._nextId = Math.max(this._nextId, ...this._entries.map(entry => entry.id + 1));
+        this.trim();
+        this._index = current ? Math.max(0, this._entries.indexOf(current)) : this._entries.length - 1;
+        if (this._root) this.render();
+    }
+
+    /** Deletes every saved photo, and the ones in the flyout. */
+    async deleteSaved(): Promise<void> {
+        await this._store?.clear();
+        this.close();
+    }
+
+    /** Opens the flyout on the photos kept, if there are any. */
+    show(): boolean {
+        if (!this.count) return false;
+        this._minimized = false;
+        this.render();
+        return true;
     }
 
     /** Shrinks the flyout to a tab that opens it again. */
@@ -151,6 +395,7 @@ class PhotoPanel {
     /** Hides it altogether. The photos are kept, and come back with the next one taken. */
     private dismiss(): void {
         window.removeEventListener("keydown", this.onKey, true);
+        document.removeEventListener("click", this.onClickAway, true);
         this._root?.remove();
         this._root = null;
     }
@@ -158,23 +403,34 @@ class PhotoPanel {
     /** Puts it away and forgets the photos. */
     close(): void {
         this.dismiss();
-        this._entries.forEach(entry => URL.revokeObjectURL(entry.url));
+        this._entries.forEach(entry => [entry, ...entry.renders].forEach(part => URL.revokeObjectURL(part.url)));
         this._entries = [];
         this._index = 0;
     }
 
     /** Esc closes what's on top: the full-size view, then an open menu, then the flyout, down to its tab. The game
      *  doesn't also get it. */
+    /** A click anywhere off an open menu closes it. The buttons that open menus are left to open or close their own, and a click inside
+     *  the menu is its own. It's seen before whatever was clicked is, but only closes the menu: what was clicked still gets its click. */
+    private readonly onClickAway = (event: Event): void => {
+        const entry = this.current;
+        if (!entry?.menu || !this._root?.isConnected) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest(".lscg-photo-popover, [aria-expanded]")) return;
+        entry.menu = undefined;
+        this.render();
+    };
+
     private readonly onKey = (event: KeyboardEvent): void => {
         if (event.key !== "Escape" || event.repeat || this._minimized || !this._root?.isConnected) return;
         const viewer = document.querySelector<HTMLDialogElement>(".lscg-photo-viewer");
-        const menu = this._root.querySelector<HTMLDetailsElement>("details[open]");
+        const entry = this.current;
         // Another dialog over the game has the first claim on it.
         if (!viewer && document.querySelector("dialog[open]")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (viewer) viewer.close();
-        else if (menu) menu.open = false;
+        else if (entry?.menu) { entry.menu = undefined; this.render(); }
         else this.minimize();
     };
 
@@ -196,14 +452,14 @@ class PhotoPanel {
         return new Promise<void>(resolve => resolve(write())).then(() => true, () => false);
     }
 
-    private copyPhoto(entry: PhotoEntry): Promise<boolean> {
-        return this.copy(() => navigator.clipboard.write([new ClipboardItem({ [entry.photo.type]: entry.photo })]));
+    private copyPhoto(photo: Blob): Promise<boolean> {
+        return this.copy(() => navigator.clipboard.write([new ClipboardItem({ [photo.type]: photo })]));
     }
 
     private async open(entry: PhotoEntry, handOff: HandOff): Promise<void> {
         if (!this.allowed(entry)) return this.render();
         // Copied before the tab opens: the browser only lets the focused page write the clipboard.
-        const copied = await this.copyPhoto(entry);
+        const copied = await this.copyPhoto(entry.photo);
         const target = handOffUrl(handOff);
         // Not "noopener": then a blocked popup looks the same as an opened one.
         const tab = window.open(target, "_blank");
@@ -213,6 +469,154 @@ class PhotoPanel {
         const filled = target !== handOff.link;
         if (!copied) return this.say(entry, "The browser wouldn't copy the photo: save it and attach it.");
         this.say(entry, filled ? "" : "Photo copied: press Ctrl+V there to attach it. Then paste the prompt.");
+    }
+
+    /** Opens the camera roll: what this browser kept, and what's on the host. False if there's nothing to look through. */
+    showStacks(): boolean {
+        if (!this._entries.length && !this.sharer?.hasHistory()) return false;
+        openStacks(this.stackHost());
+        return true;
+    }
+
+    /** A photo and its pictures, as a stack. */
+    private stackOf(entry: PhotoEntry): Stack {
+        const parts: PhotoPart[] = [entry, ...entry.renders];
+        return {
+            id: String(entry.id), ref: entry.labels?.ref, title: entry.title, subjects: entry.labels?.subjects ?? [], type: entry.labels?.type, room: entry.labels?.room,
+            date: entry.labels?.date ?? entry.id, // the id is when it was taken
+            items: parts.map((part, i) => ({ url: part.url, label: i ? `Rendering ${i}` : "Photo", link: part.link, local: true, ensure: () => this.upload(entry, part) })),
+        };
+    }
+
+    private stackHost(): StackHost {
+        const sharer = this.sharer;
+        return {
+            local: () => this._entries.map(entry => this.stackOf(entry)).reverse(),
+            bucket: sharer?.hasHistory() ? async () => stacksFromHistory(await sharer.history()) : undefined,
+            people: () => sharer?.people() ?? [],
+            toRoom: link => sharer?.toRoom(link),
+            toPerson: (id, link) => sharer?.toPerson(id, link) ?? "Couldn't send it.",
+            hostRemoves: () => !!sharer?.canRemove?.() && !!sharer.remove,
+            canDelete: (stack, item) => {
+                const items = item === undefined ? stack.items : [stack.items[item]];
+                return items.some(i => i?.local) || (!!sharer?.canRemove?.() && !!sharer.remove);
+            },
+            remove: async (stack, item) => {
+                const entry = this._entries.find(e => String(e.id) === stack.id);
+                const items = item === undefined ? stack.items : [stack.items[item]].filter(i => !!i);
+                const messages: string[] = [];
+                // What this browser kept goes with its own copy on the host, as in the flyout; the rest is on the host alone.
+                if (entry && items.some(i => i.local)) messages.push(await this.remove(entry, item === undefined ? undefined : entry.renders[item - 1]));
+                const links = items.filter(i => !i.local && i.link).map(i => i.link!);
+                if (links.length) {
+                    if (!sharer?.canRemove?.() || !sharer.remove) messages.push("Your host can't remove files, so what's only there stays.");
+                    else {
+                        const results = await Promise.allSettled(links.map(link => sharer.remove!(link)));
+                        const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+                        if (failed.length) {
+                            const why = failed[0].reason instanceof Error ? failed[0].reason.message : "something went wrong";
+                            messages.push(`Couldn't delete ${failed.length === 1 ? "one" : `${failed.length}`} from your host: ${why}`);
+                        }
+                    }
+                }
+                return messages.filter(m => !!m).join(" ");
+            },
+            open: (stack, item) => {
+                const entry = this._entries.find(e => String(e.id) === stack.id);
+                if (!entry) return;
+                this._index = this._entries.indexOf(entry);
+                entry.shown = item - 1; // 0 is the photo
+                this._minimized = false;
+                this.render();
+            },
+            view: viewImage,
+        };
+    }
+
+    private saveLink(entry: PhotoEntry, part: PhotoPart): void {
+        if (part === entry) this.save(entry);
+        else this.saveRender(entry, part as PhotoRender);
+    }
+
+    /** Uploads one picture and resolves to its link, or null, saying why in the note. Asked twice, it's still one upload.
+     *  `quiet` is for the one that happens by itself: it doesn't say it's under way, or done, or that this photo may not go. */
+    private upload(entry: PhotoEntry, part: PhotoPart, quiet = false): Promise<string | null> {
+        const sharer = this.sharer;
+        if (part.link) return Promise.resolve(part.link);
+        const going = this._uploads.get(part.id);
+        if (going) return going;
+        if (!sharer?.ready()) {
+            this.say(entry, "Set where to upload photos on Photolab's Sharing tab first.");
+            return Promise.resolve(null);
+        }
+        const why = sharer.blocked(entry.check);
+        if (why) {
+            if (!quiet) this.say(entry, why);
+            return Promise.resolve(null);
+        }
+        // A photo and what's made from it share one name, which is how they're found together later; one saved before that existed gets it now.
+        if (entry.labels && !entry.labels.ref) { entry.labels.ref = newRef(); this.save(entry); }
+        const labels = entry.labels && { ...entry.labels, n: part === entry ? undefined : (part as PhotoRender).n ?? entry.renders.indexOf(part as PhotoRender) + 1 };
+        const job = sharer.upload(part.photo, labels).then(link => {
+            part.link = link;
+            this.saveLink(entry, part);
+            if (!quiet) this.say(entry, "Uploaded.");
+            return link;
+        }, (error: unknown) => {
+            this.say(entry, `Couldn't upload it: ${error instanceof Error ? error.message : "something went wrong."}`);
+            return null;
+        }).finally(() => {
+            this._uploads.delete(part.id);
+            if (this._root) this.render();
+        });
+        this._uploads.set(part.id, job);
+        if (quiet) {
+            if (this._root) this.render(); // the buttons show it's under way
+        } else {
+            this.say(entry, "Uploading…");
+        }
+        return job;
+    }
+
+    /** Uploads it first if it hasn't been, then posts the link in the room, or to one person. One click either way. */
+    private async share(entry: PhotoEntry, part: PhotoPart, to?: { id: number; name: string }): Promise<void> {
+        const sharer = this.sharer;
+        if (!sharer) return;
+        const why = sharer.blocked(entry.check);
+        if (why) return this.say(entry, why);
+        const link = await this.upload(entry, part);
+        if (!link) return;
+        // The room can change while it uploads.
+        const failed = to ? sharer.toPerson(to.id, link) : (sharer.toRoom(link), null);
+        this.say(entry, failed ?? (to ? `Sent to ${to.name}.` : "Shared with the room."));
+    }
+
+    /** Asks for the passphrase that opens the keys saved with the account, for a browser that has none yet. */
+    private askPassphrase(): void {
+        const sharer = this.sharer;
+        if (!sharer) return;
+        const dialog = <dialog class="lscg-photo-viewer lscg-photo-unlock" aria-label="Unlock sharing" /> as HTMLDialogElement;
+        const input = <input type="password" autocomplete="off" aria-label="Passphrase" placeholder="Passphrase" /> as HTMLInputElement;
+        const note = <div class="lscg-photo-note" role="status" /> as HTMLElement;
+        const go = <button type="button" class="lscg-photo-button" onClick={() => submit()}>Unlock</button> as HTMLButtonElement;
+        const submit = () => {
+            go.disabled = true;
+            note.textContent = "Unlocking…";
+            sharer.unlock(input.value).then(() => { dialog.close(); this.render(); }, (error: unknown) => {
+                note.textContent = error instanceof Error ? error.message : "Couldn't unlock it.";
+                go.disabled = false;
+            });
+        };
+        input.addEventListener("keydown", event => { if (event.key === "Enter") submit(); });
+        dialog.append(
+            <div class="lscg-photo-header"><b>Unlock sharing</b>{iconButton("Close", "Close", () => dialog.close(), "✕")}</div> as HTMLElement,
+            <p>Your keys are saved with your account, locked. Enter your passphrase to use them in this browser.</p> as HTMLElement,
+            input, go, note,
+        );
+        dialog.addEventListener("close", () => dialog.remove());
+        document.body.append(dialog);
+        dialog.showModal();
+        input.focus();
     }
 
     /** Comes up from below like a print out of an instant camera. */
@@ -227,76 +631,320 @@ class PhotoPanel {
             this._root = <div role="dialog" aria-label="Photos" class="lscg-photo-panel" /> as HTMLElement;
             document.body.append(this._root);
             window.addEventListener("keydown", this.onKey, true); // ahead of the game's own keys
+            document.addEventListener("click", this.onClickAway, true);
         }
         this._root.classList.toggle("lscg-photo-minimized", this._minimized);
         this._root.replaceChildren(...this.content());
+        this.anchorMenu();
+    }
+
+    /** Puts an open menu beside the button that opened it, with an arrow from its edge to the button, rather than at the top of the rail
+     *  whichever button it was. It's measured once drawn, so a menu that grows (the prompt opened, say) is placed again with it. */
+    private anchorMenu(): void {
+        const root = this._root;
+        const menu = root?.querySelector<HTMLElement>(".lscg-photo-popover");
+        const arrow = root?.querySelector<HTMLElement>(".lscg-photo-popover-arrow");
+        const from = root?.querySelector<HTMLElement>('.lscg-photo-tool[aria-expanded="true"]');
+        const stage = menu?.parentElement;
+        if (!menu || !arrow || !from || !stage) return;
+        const around = stage.getBoundingClientRect();
+        const button = from.getBoundingClientRect();
+        const box = menu.getBoundingClientRect();
+        if (!around.height || !box.height) return; // not laid out: nothing to measure
+        const middle = button.top + button.height / 2 - around.top;
+        const top = Math.max(0, Math.min(around.height - box.height, middle - box.height / 2));
+        menu.style.top = `${top}px`;
+        // On the menu's own edge, and not at its corners.
+        const inset = Math.min(16, box.height / 2);
+        arrow.style.top = `${Math.max(top + inset, Math.min(top + box.height - inset, middle))}px`;
     }
 
     private content(): HTMLElement[] {
-        const button = (label: string, onClick: () => void) =>
-            <button type="button" class="lscg-photo-button" onClick={onClick}>{label}</button> as HTMLButtonElement;
-        const row = (...children: HTMLElement[]) => <div class="lscg-photo-row">{children}</div> as HTMLElement;
+        const entry = this.current!;
         if (this._minimized)
             return [
-                button(`Show photos (${this.count})`, () => { this._minimized = false; this.render(); }),
+                <button type="button" class="lscg-photo-button" onClick={() => { this._minimized = false; this.render(); }}>Show photos</button> as HTMLElement,
                 iconButton("Close", "Close", () => this.dismiss(), "\u2715"),
             ];
 
-        const entry = this.current!;
         this.allowed(entry);
+        const sharer = this.sharer;
+        // The photo, or the picture made from it that's showing in its slot.
+        const shown = entry.renders[entry.shown] ?? entry;
+        const canShare = !!sharer?.ready();
+        // What the picture showing was made from; the photo's own is only there if it was sent and nothing came back.
+        const prompt = shown === entry ? entry.sent : (shown as PhotoRender).sent;
+        const makes = entry.makes ?? [];
+        const canMake = !!entry.handOff || makes.length > 0;
+        const available: Record<NonNullable<PhotoEntry["menu"]>, boolean> = { share: canShare, make: canMake, more: true };
+        if (entry.menu && !available[entry.menu]) entry.menu = undefined;
+        if (entry.confirming && (entry.menu !== "more" || entry.confirming.of !== shown.id)) entry.confirming = undefined;
+        const busy = this._uploads.has(shown.id);
+
+        const tool = (name: IconName, label: string, onClick: () => void, extra: { open?: boolean; disabled?: boolean; badge?: number; dot?: boolean } = {}) => {
+            const b = <button type="button" class="lscg-photo-button lscg-photo-tool" aria-label={label} title={label} onClick={onClick}>{icon(name)}</button> as HTMLButtonElement;
+            if (extra.open !== undefined) b.setAttribute("aria-expanded", String(extra.open));
+            b.disabled = !!extra.disabled;
+            if (extra.badge) b.append(<span class="lscg-photo-badge">{String(extra.badge)}</span>);
+            if (extra.dot) b.append(<span class="lscg-photo-dot" />);
+            return b;
+        };
+        const toggle = (menu: NonNullable<PhotoEntry["menu"]>) => () => { entry.menu = entry.menu === menu ? undefined : menu; this.render(); };
+        const waiting = makes.filter(m => m.checked && !m.disabled).length;
+
+        const rail: HTMLElement[] = [
+            tool("save", "Save picture", () => {
+                downloadBlob(shown.photo, `${this.fileBase(entry, shown)}.${shown.photo.type.split("/")[1] || "png"}`);
+                this.say(entry, "Download started.");
+            }),
+            tool("copy", "Copy picture", () => {
+                void this.copyPhoto(shown.photo).then(ok => this.say(entry, ok ? "Photo copied." : "The browser wouldn't copy the photo."));
+            }),
+        ];
+        if (canShare) {
+            rail.push(shown.link
+                ? tool("link", "Copy link", () => {
+                    void this.copy(() => navigator.clipboard.writeText(shown.link!)).then(ok => this.say(entry, ok ? "Link copied." : "The browser wouldn't copy it."));
+                }, { dot: true })
+                : tool("upload", busy ? "Uploading…" : "Upload", () => { void this.upload(entry, shown); }, { disabled: busy }));
+        } else if (sharer?.locked()) {
+            rail.push(tool("lock", "Unlock sharing", () => this.askPassphrase()));
+        }
+        const group: HTMLElement[] = [];
+        if (canShare) group.push(tool("share", "Share", toggle("share"), { open: entry.menu === "share" }));
+        if (canMake) group.push(tool("make", "Make a rendering", toggle("make"), { open: entry.menu === "make", badge: waiting }));
+        group.push(tool("more", "More", toggle("more"), { open: entry.menu === "more" }));
+        if (group.length) group[0].classList.add("lscg-photo-tool-apart");
+        rail.push(...group);
+        const stacks = tool("stacks", "Camera roll: past photos", () => this.showStacks());
+        stacks.classList.add("lscg-photo-tool-end");
+        rail.push(stacks);
+
+        // Back goes toward older photos and forward toward the newest: it doesn't wrap round from the latest to the oldest. Past the
+        // oldest one here, back carries on in the camera roll, which has what's on the host as well.
+        const atOldest = this._index === 0, atNewest = this._index === this.count - 1;
+        const older = !atOldest || !!sharer?.hasHistory();
+        const step = (by: number) => () => {
+            if (by < 0 && atOldest) { this.showStacks(); return; }
+            this._index = Math.max(0, Math.min(this.count - 1, this._index + by));
+            this.render();
+        };
+        const flip = (which: "Prev" | "Next", by: number) => {
+            const b = iconButton(which, which === "Prev" ? (atOldest ? "Older photos: the camera roll" : "Previous photo") : "Next photo", step(by), which === "Prev" ? "‹" : "›");
+            b.classList.add("lscg-photo-flip", `lscg-photo-flip-${which.toLowerCase()}`);
+            return b;
+        };
+        const stage = <div class="lscg-photo-stage">
+            <div class="lscg-photo-pictures">
+                <img class="lscg-photo-picture" src={shown.url} alt={shown.title} title="View full size" onClick={() => viewImage(shown.url, shown.title)} />
+                {[older ? flip("Prev", -1) : null, !atNewest ? flip("Next", 1) : null]}
+            </div>
+            <div class="lscg-photo-rail">{rail}</div>
+            {entry.menu ? this.popover(entry, shown, prompt) : null}
+            {entry.menu ? <div class="lscg-photo-popover-arrow" aria-hidden="true" /> : null}
+        </div> as HTMLElement;
+
         const parts: HTMLElement[] = [
             <div class="lscg-photo-header">
-                <b>{entry.title}</b>
+                <b>{shown.title}</b>
+                {entry.labels?.date ? <time class="lscg-photo-when" dateTime={new Date(entry.labels.date).toISOString()} title={new Date(entry.labels.date).toLocaleString()}>{whenTaken(entry.labels.date)}</time> : null}
+                {this.openSettings ? <button type="button" class="lscg-photo-button lscg-photo-cog" aria-label="Photolab settings" title="Photolab settings"
+                    onClick={() => { void this.openSettings!().then(why => { if (why) this.say(entry, why); else this.minimize(); }); }}>{icon("cog")}</button> : null}
                 {iconButton("Minimize", "Minimize", () => this.minimize(), "\u2013")}
                 {iconButton("Close", "Close until the next photo", () => this.dismiss(), "\u2715")}
             </div> as HTMLElement,
-            <img class="lscg-photo-picture" src={entry.url} alt={entry.title} title="View full size"
-                onClick={() => viewImage(entry.url, entry.title)} /> as HTMLElement,
+            stage,
         ];
-        if (this.count > 1) {
-            const step = (by: number) => () => { this._index = (this._index + by + this.count) % this.count; this.render(); };
-            parts.push(<div class="lscg-photo-pager">
-                {iconButton("Prev", "Previous photo", step(-1), "‹")}
-                <span>{`${this._index + 1} of ${this.count}`}</span>
-                {iconButton("Next", "Next photo", step(1), "›")}
+        // The photo and what was made from it share this slot.
+        const coming = entry.pending ?? [];
+        // In the order the backends are set to, whichever answers first: a place held for one is where its rendering will be.
+        const slots: ({ render: PhotoRender; at: number } | { wait: NonNullable<PhotoEntry["pending"]>[number] })[] = entry.renders.map((render, at) => ({ render, at }));
+        for (const wait of coming) {
+            let at = slots.length;
+            while (at > 0) {
+                const before = slots[at - 1];
+                if (("render" in before ? before.render.rank ?? -1 : before.wait.rank ?? Infinity) <= (wait.rank ?? Infinity)) break;
+                at--;
+            }
+            slots.splice(at, 0, { wait });
+        }
+        if (entry.renders.length || coming.length) {
+            // What a picture came from is its hover text, so it needn't be said anywhere else.
+            const thumb = (part: PhotoPart, label: string, at: number, hover = label) =>
+                <button type="button" class="lscg-photo-button lscg-photo-thumb" aria-label={label} title={hover} aria-pressed={String(entry.shown === at)}
+                    onClick={() => { entry.shown = at; this.render(); }}><img src={part.url} alt="" /></button> as HTMLElement;
+            parts.push(<div class="lscg-photo-strip">
+                {thumb(entry, "Photo", -1)}
+                {slots.map(slot => {
+                    if ("wait" in slot) {
+                        const w = slot.wait;
+                        return <span class="lscg-photo-thumb lscg-photo-pending" role="img" aria-label={`Waiting for ${w.label}`} title={`Waiting for ${w.label}…`}>
+                            <span class="lscg-photo-spinner" /></span>;
+                    }
+                    const label = entry.renders.length > 1 ? `Rendering ${slot.at + 1}` : "Rendering";
+                    return thumb(slot.render, label, slot.at, slot.render.from ? `${label}: from ${slot.render.from}` : label);
+                })}
+                {canMake ? <button type="button" class="lscg-photo-button lscg-photo-thumb lscg-photo-new" aria-label="Make another rendering" title="Make another rendering"
+                    onClick={toggle("make")}>{icon("add")}</button> : null}
             </div> as HTMLElement);
         }
-        parts.push(row(
-            button("Save", () => {
-                downloadBlob(entry.photo, `lscg-photo-${Date.now()}.${entry.photo.type.split("/")[1] || "png"}`);
-                this.say(entry, "Download started.");
-            }),
-            button("Copy", () => {
-                void this.copyPhoto(entry).then(ok => this.say(entry, ok ? "Photo copied." : "The browser wouldn't copy the photo."));
-            }),
-        ));
-        parts.push(<div class="lscg-photo-note" role="status">{entry.note}</div> as HTMLElement,
-            ...entry.actions.map(action => button(action.label, action.run)));
-        if (entry.handOff) parts.push(...this.handOffContent(entry, entry.handOff, button));
+        parts.push(<div class="lscg-photo-note" role="status">{entry.note}</div> as HTMLElement);
         return parts;
     }
 
-    private handOffContent(entry: PhotoEntry, handOff: HandOff, button: (label: string, onClick: () => void) => HTMLButtonElement): HTMLElement[] {
-        const parts: HTMLElement[] = [<hr /> as HTMLElement];
-        if (handOff.warning) parts.push(<div class="lscg-photo-warning">{handOff.warning}</div> as HTMLElement);
-        if (/^https:\/\//i.test(handOff.link))
-            parts.push(button(`Copy photo and open ${isChatGpt(handOff.link) ? "ChatGPT" : "link"}`, () => { void this.open(entry, handOff); }));
-        const picker = <input type="file" accept="image/*" aria-label="Add my saved result" onChange={() => {
-            const file = picker.files?.[0];
-            if (file) this.add(file, "Your saved result");
-        }} /> as HTMLInputElement;
-        // What's only needed now and then.
-        parts.push(<details class="lscg-photo-menu">
-            <summary class="lscg-photo-button">More</summary>
-            {button("Copy prompt", () => {
-                if (!this.allowed(entry)) return this.render();
-                void this.copy(() => navigator.clipboard.writeText(handOff.prompt))
-                    .then(ok => this.say(entry, ok ? "Prompt copied." : "The browser wouldn't copy the prompt. Save it as text instead."));
-            })}
-            {button("Save prompt as text", () => downloadBlob(new Blob([handOff.prompt], { type: "text/plain" }), `lscg-brief-${Date.now()}.txt`))}
-            <label class="lscg-photo-button">Add a saved result{picker}</label>
-        </details> as HTMLElement);
-        return parts;
+    /** What there is to delete in "More": the picture showing, or the photo and everything made from it, each asked about first. */
+    private deleteRows(entry: PhotoEntry, shown: PhotoPart, row: (name: IconName, label: string, onClick: () => void, danger?: boolean) => HTMLElement): HTMLElement[] {
+        const made = shown === entry ? undefined : shown as PhotoRender;
+        const ask = (kind: "picture" | "stack") => () => { entry.confirming = { kind, of: shown.id }; this.render(); };
+        const confirming = entry.confirming;
+        if (!confirming) {
+            return [
+                ...(made ? [row("delete", "Delete this rendering", ask("picture"), true)] : []),
+                row("delete", entry.renders.length ? "Delete the photo and its renderings" : "Delete this photo", ask("stack"), true),
+            ];
+        }
+        const whole = confirming.kind === "stack";
+        const parts: PhotoPart[] = whole || !made ? [entry, ...entry.renders] : [made];
+        const hosted = parts.some(part => part.link || this._uploads.has(part.id));
+        const canRemove = !!this.sharer?.canRemove?.() && !!this.sharer.remove;
+        const what = whole ? (entry.renders.length ? `this photo and its ${entry.renders.length === 1 ? "rendering" : `${entry.renders.length} renderings`}` : "this photo") : "this rendering";
+        const host = !hosted ? "" : canRemove ? " They're also taken off your host, so a link you shared stops working." : " Your host can't remove files, so a link already shared keeps working.";
+        const go = () => {
+            entry.menu = undefined;
+            entry.confirming = undefined;
+            void this.remove(entry, whole || !made ? undefined : made).then(message => { if (message && this.current) this.say(this.current, message); });
+        };
+        return [
+            <div class="lscg-photo-warning">{`Delete ${what}?${host}`}</div> as HTMLElement,
+            row("delete", "Delete", go, true),
+            row("close", "Keep", () => { entry.confirming = undefined; this.render(); }),
+        ];
+    }
+
+    /** Deletes a picture made from a photo, or with none, the photo and all its pictures: from the flyout, from what this browser
+     *  kept and, where the host can do it, from the host. Resolves to something to say if the host couldn't, or can't. */
+    async remove(entry: PhotoEntry, render?: PhotoRender): Promise<string> {
+        if (!this._entries.includes(entry) || (render && !entry.renders.includes(render))) return "";
+        const parts: PhotoPart[] = render ? [render] : [entry, ...entry.renders];
+        // Where they were uploaded to, taken before they're gone here; one still going up is waited for.
+        const links = parts.map(part => part.link ? Promise.resolve<string | null>(part.link) : (this._uploads.get(part.id) ?? Promise.resolve(null)));
+        for (const part of parts) {
+            URL.revokeObjectURL(part.url);
+            if ((part as PhotoRender).referenceUrl) URL.revokeObjectURL((part as PhotoRender).referenceUrl!);
+            void this._store?.remove(part.id).catch(() => undefined);
+        }
+        if (render) {
+            const at = entry.renders.indexOf(render);
+            entry.renders.splice(at, 1);
+            entry.shown = entry.shown > at ? entry.shown - 1 : Math.min(entry.shown, entry.renders.length - 1);
+            if (this._root) this.render();
+        } else {
+            const current = this.current;
+            this._entries.splice(this._entries.indexOf(entry), 1);
+            if (!this._entries.length) this.dismiss();
+            this._index = Math.max(0, current && current !== entry ? this._entries.indexOf(current) : Math.min(this._index, this._entries.length - 1));
+            if (this._root) this.render();
+        }
+        const found = (await Promise.all(links.map(link => link.catch(() => null)))).filter((link): link is string => !!link);
+        if (!found.length) return "";
+        const sharer = this.sharer;
+        if (!sharer?.canRemove?.() || !sharer.remove) return "Deleted here. Your host can't remove files, so a link already shared keeps working.";
+        const results = await Promise.allSettled(found.map(link => sharer.remove!(link)));
+        const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+        if (!failed.length) return "";
+        const why = failed[0].reason instanceof Error ? failed[0].reason.message : "something went wrong";
+        return `Deleted here, but ${failed.length === 1 ? "one" : failed.length} couldn't be taken off your host: ${why}`;
+    }
+
+    /** What a rail button that opens something shows, over the picture, beside the rail. */
+    private popover(entry: PhotoEntry, shown: PhotoPart, prompt: string | undefined): HTMLElement {
+        const close = () => { entry.menu = undefined; this.render(); };
+        const row = (name: IconName, label: string, onClick: () => void, danger = false) =>
+            <button type="button" class={`lscg-photo-row-button${danger ? " lscg-photo-danger" : ""}`} role="menuitem" onClick={onClick}>{icon(name)}<span>{label}</span></button> as HTMLElement;
+        const title = (text: string) => <div class="lscg-photo-popover-title">{text}</div> as HTMLElement;
+        const pop = (label: string, ...children: (HTMLElement | HTMLElement[] | null)[]) =>
+            <div class="lscg-photo-popover" role="menu" aria-label={label}>{children.flat().filter(c => !!c)}</div> as HTMLElement;
+
+        if (entry.menu === "share") {
+            const people = this.sharer?.people() ?? [];
+            return pop("Share", title("Share this picture"),
+                row("room", "The room", () => { close(); void this.share(entry, shown); }),
+                people.length ? people.map(p => row("person", p.name, () => { close(); void this.share(entry, shown, p); }))
+                    : <div class="lscg-photo-popover-empty">No one else is here</div> as HTMLElement);
+        }
+
+        if (entry.menu === "more") {
+            const made = shown === entry ? undefined : shown as PhotoRender;
+            const reference = made?.reference;
+            const shows: (HTMLElement | HTMLElement[] | null)[] = [];
+            if (prompt) shows.push([
+                row("prompt", entry.promptOpen ? "Hide prompt" : "Show prompt", () => { entry.promptOpen = !entry.promptOpen; this.render(); }),
+                ...(entry.promptOpen ? [
+                    <textarea class="lscg-photo-sent" readOnly rows={8} aria-label="The prompt that was used">{prompt}</textarea> as HTMLElement,
+                    row("copy", "Copy what was sent", () => {
+                        void this.copy(() => navigator.clipboard.writeText(prompt))
+                            .then(ok => this.say(entry, ok ? "Copied." : "The browser wouldn't copy it. Select the text and press Ctrl+C."));
+                    }),
+                ] : []),
+            ]);
+            // The picture the backend was shown as its reference, cropped and padded for it: what it was made from.
+            if (made && reference) {
+                made.referenceUrl ??= URL.createObjectURL(reference);
+                shows.push([
+                    row("picture", entry.referenceOpen ? "Hide reference image" : "Show reference image", () => { entry.referenceOpen = !entry.referenceOpen; this.render(); }),
+                    ...(entry.referenceOpen ? [<img class="lscg-photo-reference" src={made.referenceUrl} alt="The reference image that was sent" /> as HTMLElement] : []),
+                ]);
+            }
+            if (shows.length) shows.push(<hr class="lscg-photo-popover-rule" /> as HTMLElement);
+            shows.push(this.deleteRows(entry, shown, row));
+            return pop("More", ...shows);
+        }
+
+        // Make a rendering: hand it over to somewhere you finish it yourself, or send it to the backends picked.
+        const parts: (HTMLElement | HTMLElement[] | null)[] = [];
+        const handOff = entry.handOff;
+        if (handOff) {
+            if (handOff.warning) parts.push(<div class="lscg-photo-warning">{handOff.warning}</div> as HTMLElement);
+            if (/^https:\/\//i.test(handOff.link))
+                parts.push(row("hand", `Copy photo and open ${isChatGpt(handOff.link) ? "ChatGPT" : "link"}`, () => { void this.open(entry, handOff); }));
+            const picker = <input type="file" accept="image/*" aria-label="Add my saved result" onChange={() => {
+                const file = picker.files?.[0];
+                if (file) this.add(file, "Your saved result", entry);
+            }} /> as HTMLInputElement;
+            parts.push(
+                row("prompt", "Copy prompt", () => {
+                    if (!this.allowed(entry)) return this.render();
+                    void this.copy(() => navigator.clipboard.writeText(handOff.prompt))
+                        .then(ok => this.say(entry, ok ? "Prompt copied." : "The browser wouldn't copy the prompt. Save it as text instead."));
+                }),
+                row("text", "Save prompt as text", () => downloadBlob(new Blob([handOff.prompt], { type: "text/plain" }), `lscg-brief-${Date.now()}.txt`)),
+                <label class="lscg-photo-row-button">{icon("add")}<span>Add a saved result</span>{picker}</label> as HTMLElement,
+            );
+        }
+        const makes = entry.makes ?? [];
+        if (makes.length) {
+            const send = <button type="button" class="lscg-photo-button lscg-photo-send" /> as HTMLButtonElement;
+            const picked = () => makes.filter(m => m.checked && !m.disabled);
+            const relabel = () => {
+                const ids = picked();
+                send.textContent = ids.length > 1 ? `Send to ${ids.length} backends` : ids.length ? `Send to ${ids[0].label}` : "Pick a backend";
+                send.disabled = !ids.length;
+            };
+            send.addEventListener("click", () => {
+                const ids = picked().map(m => m.id);
+                entry.menu = undefined;
+                entry.onMake?.(ids);
+                this.render();
+            });
+            relabel();
+            parts.push(title("Make a rendering with"), makes.map(m => {
+                const box = <input type="checkbox" checked={m.checked && !m.disabled} disabled={m.disabled}
+                    onChange={() => { m.checked = box.checked; relabel(); }} /> as HTMLInputElement;
+                return <label class="lscg-photo-check" aria-disabled={String(!!m.disabled)}>{box}
+                    <span><b>{m.label}</b>{m.note ? <small>{m.note}</small> : null}</span></label> as HTMLElement;
+            }), send);
+        }
+        return pop("Make a rendering", ...parts);
     }
 }
 

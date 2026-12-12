@@ -68,7 +68,7 @@ pwTest("someone updating gets one notice, no beep, and its button opens What's N
     pwExpect(await folds.count()).toBeGreaterThan(0);
     await pwExpect(page.locator("details.lscg-news-release:not([open])")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Back" }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     pwExpect(await page.evaluate(screen)).toBe("MainMenu");
 });
 
@@ -94,10 +94,10 @@ test("every setting the notes link to opens and is highlighted, and backing out 
         expect(await bc.run(screen), note.title).toBe(note.setting!.screen);
         if (note.setting!.reveal)
             await expect(bc.page.locator(".lscg-kit-flash"), note.title).toContainText(note.setting!.reveal);
-        await bc.page.getByRole("button", { name: "Back" }).click();
+        await bc.page.getByRole("button", { name: "Back", exact: true }).click();
         expect(await bc.run(screen), note.title).toBe("What's New");
     }
-    await bc.page.getByRole("button", { name: "Back" }).click();
+    await bc.page.getByRole("button", { name: "Back", exact: true }).click();
     expect(await bc.run(screen)).toBe("MainMenu");
 });
 
@@ -233,5 +233,44 @@ test("opening the outfit editor during its tour ends the tour instead of leaving
     await card.getByRole("button", { name: "Next" }).click();
     await expect(card).toContainText("Make a new outfit");
     await bc.page.locator("#lscg-outfits-new-outfit-button").click();
+    await expect(card).toHaveCount(0);
+});
+
+test("the arrow keys go back and forward in a tour, and space takes the way on", async ({ bc }) => {
+    await bc.openSettings("MainMenu");
+    const at = await bc.run(() => (window as any).Playground.toPage(1805, 760));
+    await bc.page.mouse.click(at.x, at.y);
+    const card = bc.page.locator(".lscg-tour-card");
+    const stepNumber = async () => Number((await card.locator("small").innerText()).match(/^(\d+) of/)![1]);
+    await expect(card).toContainText("Welcome to LSCG");
+    await bc.page.keyboard.press("ArrowLeft"); // nothing before the first step
+    await expect(card).toContainText("Welcome to LSCG");
+    await bc.page.keyboard.press("ArrowRight");
+    await expect(card).toContainText("General");
+    const general = await stepNumber();
+    // The step waits for its menu button, so there is no Next: the arrow does nothing and space skips the part.
+    await bc.page.keyboard.press("ArrowRight");
+    await expect(card).toContainText("General");
+    await bc.page.keyboard.press("Space");
+    await expect(card).toContainText("Outfit Collection");
+    const skipped = await stepNumber();
+    expect(skipped).toBeGreaterThan(general + 1);
+    // Back goes to the step before, the last of the part skipped.
+    await bc.page.keyboard.press("ArrowLeft");
+    await expect(card).not.toContainText("Outfit Collection");
+    expect(await stepNumber()).toBe(skipped - 1);
+    await card.getByRole("button", { name: "End tour" }).click();
+    await expect(card).toHaveCount(0);
+});
+
+test("space is Next in a tour where there is one", async ({ bc }) => {
+    await bc.openSettings("MainMenu");
+    const at = await bc.run(() => (window as any).Playground.toPage(1805, 760));
+    await bc.page.mouse.click(at.x, at.y);
+    const card = bc.page.locator(".lscg-tour-card");
+    await expect(card).toContainText("Welcome to LSCG");
+    await bc.page.keyboard.press("Space");
+    await expect(card).toContainText("General");
+    await card.getByRole("button", { name: "End tour" }).click();
     await expect(card).toHaveCount(0);
 });

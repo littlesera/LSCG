@@ -10,6 +10,7 @@ const SCREENS = [
 /** Inputs that legitimately don't write settings ("tab/label"), and labels whose change closes their own screen. */
 const NOT_SAVED = new Set([
     "Backend/Link to open", "Backend/Prompt override", "Backend/Send up to", // kept per browser in localStorage, not account settings
+    "Backend/Picture style", "Sharing/Access key ID", "Sharing/Secret access key", // likewise browser-only (keys never go in the account)
     "Tune/Line", "Effects/Sort effects", // the effects sort order is a view choice, kept in memory
     "(page)/Map statistics overlay (developer)", // a developer tool, remembered per browser in localStorage, not an account setting
 ]);

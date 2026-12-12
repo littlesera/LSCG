@@ -2,13 +2,20 @@
 // backend only receives (a webhook, say). Error messages reach the chat log, so they never contain the key
 // or the full URL (a webhook's URL is itself a secret).
 import type { PhotoBackend } from "Settings/Models/photoArt";
+import { ANATOMY_AVOID } from "./anatomy";
+import { PERSPECTIVE_AVOID, QUALITY_AVOID } from "./quality";
 import { ContentLevel } from "./describe";
+import { PhotoZone, REFERENCE_BAND } from "./framing";
 
 export interface PhotoRequest {
     prompt: string;
     photo: Blob;
     /** The character alone on white. */
     character?: Blob;
+    /** What the picture is of, for backends that take a reference and draw all of it unless given only that part of it. */
+    zone?: PhotoZone;
+    /** Called with the picture a backend was shown as its reference, if it made one (NovelAI crops and pads it), to look at. */
+    onReference?: (image: Blob) => void;
     /** What this picture should leave out, for backends with a separate field for it. */
     avoid?: string;
     /** For a picture of two: each one's own tags and place across it, for backends that take them apart. */
@@ -46,8 +53,12 @@ export interface BackendConfig {
     styleImage?: string;
     /** PixAI's style preset, or "none". */
     style?: string;
+    /** The look to ask for from this backend, instead of the account's. */
+    pictureStyle?: string;
     /** OpenAI's image quality; empty leaves it to OpenAI. */
     quality?: string;
+    /** OpenRouter's picture size tier, such as 2K; empty leaves it to the model. */
+    resolution?: string;
     /** Minutes to wait for the picture. */
     timeout?: string;
 }
@@ -73,6 +84,8 @@ export interface BackendInfo {
     statesAdult?: boolean;
     /** Takes a list of tags rather than sentences. */
     tagged?: boolean;
+    /** Has no content moderation of its own to get past, so item names are sent as they are. */
+    unmoderated?: boolean;
     /** Absent for manual hand-off, which sends nothing itself. */
     generate?: Generate;
 }
@@ -124,7 +137,7 @@ export function cameraAngle(choice = "varied", random = Math.random()): { tags: 
     return { tags: CAMERA_ANGLES[angle], avoid: angle === "front" ? "" : "straight-on, front view" };
 }
 
-async function request(url: string, init: RequestInit, cfg: BackendConfig): Promise<Response> {
+export async function request(url: string, init: RequestInit, cfg: BackendConfig): Promise<Response> {
     const host = new URL(url).host;
     let res: Response;
     try {
@@ -146,9 +159,9 @@ async function request(url: string, init: RequestInit, cfg: BackendConfig): Prom
 }
 
 /** An answer's JSON, whose shape we only check as far as we read it. */
-const readJson = (res: Response) => res.json() as Promise<any>;
+export const readJson = (res: Response) => res.json() as Promise<any>;
 
-function need(value: string | undefined, what: string): string {
+export function need(value: string | undefined, what: string): string {
     if (!value?.trim()) throw new PhotoError(`Set the ${what} in the Photolab settings first.`);
     return value.trim();
 }
@@ -167,7 +180,7 @@ export function safeUrl(url: string): string {
     return parsed.href;
 }
 
-function parseObject(text: string, what: string): Record<string, any> {
+export function parseObject(text: string, what: string): Record<string, any> {
     try {
         const value = JSON.parse(text);
         if (value && typeof value === "object" && !Array.isArray(value)) return value;
@@ -244,6 +257,11 @@ const openrouter: Generate = async (req, cfg, signal) => {
             model: need(cfg.model, "model"),
             prompt: req.prompt,
             input_references: [{ type: "image_url", image_url: { url: await blobToDataUrl(req.photo) } }],
+            // Without a shape the picture comes out the shape of the reference, and a model editing a square reference of two
+            // characters side by side draws two characters side by side. A portrait one forces it to compose the shot.
+            ...(cfg.size?.trim() ? { aspect_ratio: cfg.size.trim() } : {}),
+            // More pixels to draw the clothing's detail in; a model that lacks the tier uses the nearest it has.
+            ...(cfg.resolution?.trim() ? { resolution: cfg.resolution.trim() } : {}),
         }),
         signal,
     }, cfg);
@@ -419,9 +437,13 @@ async function drawn(width: number, height: number, draw: (context: CanvasRender
         blob => blob ? resolve(blob) : reject(new PhotoError("Couldn't prepare the reference picture.")), "image/png"));
 }
 
+/** Whether a close shot's NovelAI reference is cut down to just the part it shows (`REFERENCE_BAND`). Off while we try giving it the whole
+ *  figure, as a body shot gets: the bands and the cutting stay here to switch back on. */
+const SLICE_REFERENCE = false;
+
 /** NovelAI's advice for a character reference: the character as large as the canvas allows, on a plain ground, with a
  *  close-up of the face in a corner. `image` is the character alone on white. */
-async function referenceSheet(image: Blob): Promise<Blob> {
+async function referenceSheet(image: Blob, zone: PhotoZone = "body"): Promise<Blob> {
     const bitmap = await createImageBitmap(image);
     const { width, height } = bitmap;
     let left = width, top = height, right = 0, bottom = 0;
@@ -438,6 +460,17 @@ async function referenceSheet(image: Blob): Promise<Blob> {
         }
     });
     if (right <= left) [left, top, right, bottom] = [0, 0, width, height];
+    // A close shot gets just that part of the figure, big, and no face in the corner: whatever is in the reference is drawn.
+    if (zone !== "body") {
+        const [from, to] = SLICE_REFERENCE ? REFERENCE_BAND[zone] : REFERENCE_BAND.body;
+        const sliceTop = top + (bottom - top) * from, sliceHeight = (bottom - top) * (to - from), sliceWidth = right - left;
+        const zoom = Math.min(3, 960 / sliceWidth, 1440 / sliceHeight);
+        return drawn(1024, 1536, context => {
+            context.fillStyle = "white";
+            context.fillRect(0, 0, 1024, 1536);
+            context.drawImage(bitmap, left, sliceTop, sliceWidth, sliceHeight, (1024 - sliceWidth * zoom) / 2, (1536 - sliceHeight * zoom) / 2, sliceWidth * zoom, sliceHeight * zoom);
+        });
+    }
     const w = right - left, h = bottom - top;
     const scale = Math.min(600 / w, 1496 / h);
     const head = height / 5; // BC draws every character at one scale, so the head is always about this big
@@ -536,9 +569,10 @@ const novelai: Generate = async (req, cfg, signal) => {
         const references = [{
             type: "character_mainoutfit",
             strength: wanted > 0 && wanted <= 5 ? wanted : 1.5,
-            image: req.character ? await referenceSheet(req.character) : await photo(),
+            image: req.character ? await referenceSheet(req.character, req.zone) : await photo(),
         }];
         if (cfg.styleImage) references.push({ type: "style", strength: 1, image: await letterbox(dataUrlToBlob(cfg.styleImage)) });
+        req.onReference?.(references[0].image);
         references.forEach((reference, i) => form.append(`director_ref_${i}`, reference.image, "blob"));
         Object.assign(parameters, {
             director_reference_images_cached: references.map((_, i) => ({ cache_secret_key: cacheKey(), data: `director_ref_${i}` })),
@@ -563,37 +597,37 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
         configured: () => true,
     },
     openai: {
-        label: "OpenAI", defaultLimit: ContentLevel.Clothed, maxLimit: ContentLevel.Restrained,
+        label: "OpenAI", defaultLimit: ContentLevel.Clothed, maxLimit: ContentLevel.Exposed,
         defaults: { model: "gpt-image-2.6-flare", size: "1024x1536" },
         configured: cfg => !!cfg.key, generate: openai,
     },
     gemini: {
-        label: "Google Gemini", defaultLimit: ContentLevel.Clothed, maxLimit: ContentLevel.Restrained,
+        label: "Google Gemini", defaultLimit: ContentLevel.Clothed, maxLimit: ContentLevel.Exposed,
         defaults: { model: "gemini-nano-banana-2.1", size: "9:16" },
         configured: cfg => !!cfg.key, generate: gemini,
     },
     openrouter: {
         label: "OpenRouter", defaultLimit: ContentLevel.Clothed, maxLimit: ContentLevel.Exposed,
-        defaults: { model: "openai/gpt-image-2.6-sunburst" },
+        defaults: { model: "openai/gpt-image-2.6-sunburst", size: "2:3" },
         configured: cfg => !!cfg.key, generate: openrouter,
     },
     pixai: {
-        label: "PixAI", defaultLimit: ContentLevel.Restrained, maxLimit: ContentLevel.Exposed,
+        label: "PixAI", defaultLimit: ContentLevel.Restrained, maxLimit: ContentLevel.Exposed, unmoderated: true,
         // The model is Tsubaki.3's version ID.
-        defaults: { model: "2024383379556065549", size: "9:16", style: "semi-realistic" },
+        defaults: { model: "2024383379556065549", size: "9:16", style: "semi-realistic", negative: `${QUALITY_AVOID}, ${ANATOMY_AVOID}, ${PERSPECTIVE_AVOID}` },
         configured: cfg => !!cfg.key, generate: pixai,
     },
     novelai: {
-        label: "NovelAI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed, alwaysAsk: true, statesAdult: true, tagged: true,
+        label: "NovelAI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed, alwaysAsk: true, statesAdult: true, tagged: true, unmoderated: true,
         defaults: {
             model: "nai-diffusion-5-full",
             // Ordered and worded after NovelAI's V5 guide: what matters first, its own quality tags last.
             prompt: "solo, full body, anime coloring, clean lineart, cel shading, vivid colors, {{angle}}, {{tags}}, {{attitude}}, {{background}}, detailed background, "
                 + "high complexity, {{scene}} very aesthetic, masterpiece, no text",
-            // NovelAI's "human focus" list for V5, plus what makes characters look like toys.
-            negative: "lowres, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, "
-                + "dithering, halftone, screentone, multiple views, logo, too many watermarks, negative space, blank page, mismatched pupils, bad anatomy, "
-                + "bad hands, blurry background, simple background, mannequin, figurine, photorealistic, realistic, 3d",
+            // NovelAI's "Human Focus" list for V5 (docs.novelai.net/en/image/undesiredcontent), plus what makes characters look like toys.
+            negative: "lowres, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, "
+                + "dithering, halftone, screentone, multiple views, logo, too many watermarks, negative space, blank page, @_@, mismatched pupils, glowing eyes, "
+                + `${ANATOMY_AVOID}, blurry background, simple background, mannequin, figurine, photorealistic, realistic, 3d`,
             mode: "text",
             angle: "varied",
             size: "normal",
@@ -613,8 +647,8 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
         configured: cfg => !!cfg.url, generate: custom,
     },
     comfyui: {
-        label: "ComfyUI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed,
-        defaults: { url: "http://127.0.0.1:8188" },
+        label: "ComfyUI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed, unmoderated: true,
+        defaults: { url: "http://127.0.0.1:8188", negative: `${QUALITY_AVOID}, ${ANATOMY_AVOID}, ${PERSPECTIVE_AVOID}` },
         configured: cfg => !!cfg.workflow, generate: comfyui,
     },
 };

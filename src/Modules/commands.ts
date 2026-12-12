@@ -7,6 +7,7 @@ import { ItemUseModule } from "./item-use";
 import { CollarModule } from "./collar";
 import { StateModule } from "./states";
 import { LeashingModule } from "./leashing";
+import { photoPanel } from "PhotoArt/panel";
 
 /** Whether you may copy `target`'s outfit: BC's item permission (which takes in their blacklist, owner and lovers), then
  *  their own LSCG setting for it. Without LSCG, or on a version without the setting, only the item permission counts. */
@@ -43,6 +44,12 @@ export class CommandModule extends BaseModule {
 				});
 				const helpText = `<b>- Little Sera's Club Games -</b>${helpLines.join()}`;
 				LSCG_SendLocal(helpText, false);
+			},
+		}, {
+			Tag: "photos",
+			Description: ": Open the camera roll: the photos you've taken, in stacks with their renderings",
+			Action: () => {
+				if (!photoPanel.showStacks()) LSCG_SendLocal("You have no photos yet. Take one with a camera or phone.", false);
 			},
 		}, {
 			Tag: "show-triggers",

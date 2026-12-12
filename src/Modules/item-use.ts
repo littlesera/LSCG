@@ -10,6 +10,7 @@ import { CommandListener } from "./core";
 import type { PhotoArtModule } from "./photo-art";
 import { distanceTo } from "PhotoArt/duo";
 import { frameSelfie, heldCamera } from "PhotoArt/describe";
+import { PhotoZone, ZONE_ACTIVITIES } from "PhotoArt/framing";
 import { ICONS } from "../utils";
 
 export const ScreenItems: string[] = [
@@ -1492,6 +1493,32 @@ export class ItemUseModule extends BaseModule {
             CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
         });
 
+		// A photo of one part of someone: the picture still shows the whole of them, and the prompt says what to frame.
+		for (const zone of ZONE_ACTIVITIES) {
+			this.activities.AddActivity({
+				Activity: <Activity>{
+					Name: zone.name as ActivityName,
+					MaxProgress: 50,
+					MaxProgressSelf: 50,
+					Prerequisite: ["UseHands", "Needs-CameraItem"],
+				},
+				Targets: zone.groups.map(group => <ActivityTarget>{
+					Name: group,
+					TargetLabel: zone.label,
+					TargetSelfLabel: zone.selfLabel,
+					SelfAllowed: true,
+					TargetAction: zone.action,
+					TargetSelfAction: zone.selfAction,
+				}),
+				CustomAction: {
+					Func: (target) => {
+						this.TakePhoto(target, zone.zone);
+					},
+				},
+				CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
+			});
+		}
+
 		this.activities.AddActivity({
 			Activity: <Activity>{
 				Name: "SelfieWith" as ActivityName,
@@ -1524,17 +1551,20 @@ export class ItemUseModule extends BaseModule {
 		getModule<PhotoArtModule>("PhotoArtModule")?.OnSelfieWith(C, photo, distance);
 	}
 
-	TakePhoto(C: Character | null) {
+	TakePhoto(C: Character | null, zone: PhotoZone = "body") {
 		if (!C) {
 			return;
 		}
 
-		frameSelfie();
-		const PhotoImg = this.RenderPhoto(C);
-
+		frameSelfie(zone);
 		sendLSCGCommand(C, "photo");
-		// Shows the photo in a flyout, with the options to send it out if those are on.
-		getModule<PhotoArtModule>("PhotoArtModule")?.OnPhoto(C, PhotoImg, this.RenderPhoto(C, false));
+		this.finishPhoto(C, zone);
+	}
+
+	/** Draws the pictures and hands them over: a flyout with the options to send it out, if those are on. */
+	private finishPhoto(C: Character, zone: PhotoZone): void {
+		const PhotoImg = this.RenderPhoto(C);
+		getModule<PhotoArtModule>("PhotoArtModule")?.OnPhoto(C, PhotoImg, this.RenderPhoto(C, false), zone);
 	}
 
 	/** `C` in front of the room's blurred background, or alone on white, as a PNG data URL. Draws over MainCanvas, which

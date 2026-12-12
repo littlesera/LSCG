@@ -23,6 +23,8 @@ interface Card {
     at?: RectTuple;
     /** Carry on from the card, with this, once the player opens this screen. */
     advanceOn?: { screen: string; then: () => void };
+    /** What the keyboard does while the card is up: the arrows go back and forward, space takes the way on. */
+    keys?: { back?: () => void; next?: () => void; space?: () => void };
 }
 
 const GAP = 12;
@@ -31,8 +33,23 @@ let open: { card: Card; host: DomOverlayHost; frame: number } | undefined;
 /** Set while a tour is moving between screens or showing, so the main menu doesn't offer one over it. */
 let touring = false;
 
+/** Arrow keys and space drive a tour card, unless the player is typing somewhere. The game doesn't also get a key used. */
+function onKey(event: KeyboardEvent): void {
+    const keys = open?.card.keys;
+    if (!keys || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const action = event.key === "ArrowLeft" ? keys.back : event.key === "ArrowRight" ? keys.next : event.key === " " ? keys.space : undefined;
+    const target = event.target instanceof HTMLElement ? event.target : undefined;
+    if (!action || target?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    // A focused button would otherwise be pressed by the space as well, when it is let go.
+    if (target?.closest("button, a")) target.blur();
+    action();
+}
+
 function close(): void {
     if (!open) return;
+    window.removeEventListener("keydown", onKey, true);
     cancelAnimationFrame(open.frame);
     open.host.unmount();
     open = undefined;
@@ -113,6 +130,7 @@ function show(card: Card): void {
     ], { className: "lscg-kit lscg-tour" });
     host.mount();
     open = { card, host, frame: 0 };
+    if (card.keys) window.addEventListener("keydown", onKey, true); // ahead of the game's own keys
     follow();
 }
 
@@ -163,15 +181,19 @@ export function startTour(id: string, opts: { returnTo?: string } = {}): boolean
         const last = index === steps.length - 1;
         // Where the part of a longer tour this step belongs to ends, if there is more after it.
         const skipTo = section ? steps.findIndex((s, i) => i > index && s.section !== section) : -1;
+        const goBack = index > 0 ? () => step(index - 1, -1) : undefined;
+        const goNext = awaits ? undefined : () => last ? leave() : step(index + 1);
+        const goSkip = skipTo > index ? () => step(skipTo) : undefined;
         show({
             screen, title, body,
             target: pointer,
             advanceOn: awaits ? { screen: awaits, then: () => step(index + 1) } : undefined,
+            keys: { back: goBack, next: goNext, space: goNext ?? goSkip },
             footer: [
                 <small>{`${index + 1} of ${steps.length}`}</small> as HTMLElement,
-                ...(index > 0 ? [Button("Back", () => step(index - 1, -1))] : []),
-                ...(skipTo > index ? [Button("Skip section", () => step(skipTo))] : []),
-                ...(awaits ? [] : [Button(last ? "Done" : "Next", () => last ? leave() : step(index + 1))]),
+                ...(goBack ? [Button("Back", goBack)] : []),
+                ...(goSkip ? [Button("Skip section", goSkip)] : []),
+                ...(goNext ? [Button(last ? "Done" : "Next", goNext)] : []),
                 ...(last ? [] : [Button("End tour", leave)]),
             ],
         });

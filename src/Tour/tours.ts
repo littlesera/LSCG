@@ -255,7 +255,7 @@ const welcomePart = (tour: FeatureTour): TourStep[] => [
     {
         screen: "MainMenu", target: { menuButton: tour.screen }, awaits: tour.screen, section: tour.screen,
         title: tour.screen,
-        body: `Click ${tour.screen} to take a look, or skip it if it's not your thing.`,
+        body: `Click ${tour.screen} to take a look. Otherwise skip to continue.`,
     },
     ...featureSteps(tour, tour.screen),
 ];

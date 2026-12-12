@@ -1,5 +1,58 @@
 [
     {
+        "version": "0.9.24",
+        "date": "2026-12-10",
+        "items": [
+            {
+                "kind": "new",
+                "title": "Photolab camera roll",
+                "summary": "A photo and its renderings are kept together as a stack. Browse the ones this browser kept, or everything on your storage host, find them by person or search, share one, or delete it.",
+                "setting": {
+                    "screen": "Photolab",
+                    "reveal": "Sharing"
+                },
+                "enabledBy": "PhotoArtModule.enabled"
+            },
+            {
+                "kind": "changed",
+                "title": "Photolab flyout redesigned",
+                "summary": "The photo flyout is now a column of icon buttons with menus that open only when you need them: Share, Make a rendering and More. Renderings sit in a strip beside the photo, and hovering one tells you where it came from. Show prompt, the reference image and Delete are under More.",
+                "enabledBy": "PhotoArtModule.enabled"
+            },
+            {
+                "kind": "new",
+                "title": "Photolab storage",
+                "summary": "Photos and renderings can be uploaded to your own bucket (Cloudflare R2 or any S3-style storage), labelled with who is in them and where. Keys can be saved with your account, locked with a passphrase.",
+                "setting": {
+                    "screen": "Photolab",
+                    "reveal": "Sharing"
+                },
+                "enabledBy": "PhotoArtModule.enabled"
+            },
+            {
+                "kind": "opt-in",
+                "title": "Several Photolab backends",
+                "summary": "Backends are now a list you can add to. Make a rendering asks which to send to, and can send to several at once. Each backend can also have its own picture style.",
+                "setting": {
+                    "screen": "Photolab",
+                    "reveal": "Backend"
+                },
+                "enabledBy": "PhotoArtModule.enabled"
+            },
+            {
+                "kind": "new",
+                "title": "Photos of one part",
+                "summary": "Take Photo can be aimed at a portrait, neck, chest, tummy, booty, thighs, feet or hand, each framed and posed for that part. Tummy pics can include hands.",
+                "enabledBy": "PhotoArtModule.enabled"
+            },
+            {
+                "kind": "new",
+                "title": "Tickle toes",
+                "summary": "A new activity on the feet, with the shoes off."
+            }
+        ]
+    },
+    {
         "version": "0.9.23",
         "date": "2026-12-08",
         "items": [
