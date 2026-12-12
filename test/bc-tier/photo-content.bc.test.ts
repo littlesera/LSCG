@@ -95,7 +95,7 @@ describe("photo content level (real BC data)", () => {
 		const C = dressed(["ItemArms", "HempRope"], ["ItemMouth", "BallGag"]);
 		C.DrawPose = ["BackBoxTie", "Kneel"];
 		const values = promptValues(C);
-		expect(values.scene).toBe("An adult woman, arms behind back, kneeling, with rope on the arms and ball gag in the mouth. The setting is the bedroom.");
+		expect(values.scene).toBe("An adult woman, arms behind back, kneeling, with brown rope on the arms and ball gag in the mouth. The setting is the bedroom.");
 		expect(values.tags).toContain(values.held);
 		expect(values.held).toContain("ball gag");
 		expect(values.mood).not.toMatch(/smile|smirk/);

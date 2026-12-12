@@ -68,7 +68,7 @@ pwTest("someone updating gets one notice, no beep, and its button opens What's N
     pwExpect(await folds.count()).toBeGreaterThan(0);
     await pwExpect(page.locator("details.lscg-news-release:not([open])")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Back" }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     pwExpect(await page.evaluate(screen)).toBe("MainMenu");
 });
 
@@ -94,10 +94,10 @@ test("every setting the notes link to opens and is highlighted, and backing out 
         expect(await bc.run(screen), note.title).toBe(note.setting!.screen);
         if (note.setting!.reveal)
             await expect(bc.page.locator(".lscg-kit-flash"), note.title).toContainText(note.setting!.reveal);
-        await bc.page.getByRole("button", { name: "Back" }).click();
+        await bc.page.getByRole("button", { name: "Back", exact: true }).click();
         expect(await bc.run(screen), note.title).toBe("What's New");
     }
-    await bc.page.getByRole("button", { name: "Back" }).click();
+    await bc.page.getByRole("button", { name: "Back", exact: true }).click();
     expect(await bc.run(screen)).toBe("MainMenu");
 });
 
