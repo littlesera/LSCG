@@ -38,12 +38,12 @@ const LOOKS: Record<Exclude<CloseZone, "feet">, Record<Look, Framing>> = {
             "smooth skin, soft lighting, detailed fabric"),
     },
     tummy: {
-        female: look("Where the reference shows bare skin there, make the tummy aesthetically pleasing: a soft, smooth midriff with a gentle waist curve, a neat navel and clean, flattering light, the waistband or hem sitting naturally.",
-            "smooth skin, narrow waist, navel, soft lighting", "deformed navel, uneven skin"),
-        male: look("Where the reference shows bare skin there, make the tummy aesthetically pleasing: a firm, flat midriff with natural definition as the build allows, a clean waist line and a natural navel, in flattering light.",
-            "flat stomach, defined abs, navel", "deformed navel, uneven skin, breasts"),
-        neutral: look("Where the reference shows bare skin there, make the tummy aesthetically pleasing: a smooth, natural midriff with a clean waist line and a neat navel, in flattering light.",
-            "smooth skin, navel, soft lighting", "deformed navel, uneven skin"),
+        female: look("Make the tummy shot aesthetically pleasing, with the waist exactly as the reference has it: a gentle waist curve, the waistband or hem sitting naturally, and clean, flattering light.",
+            "narrow waist, soft lighting", "uneven skin"),
+        male: look("Make the tummy shot aesthetically pleasing, with the waist exactly as the reference has it: a firm, flat waist with natural definition as the build allows, a clean waist line and flattering light.",
+            "defined waist, soft lighting", "uneven skin, breasts"),
+        neutral: look("Make the tummy shot aesthetically pleasing, with the waist exactly as the reference has it: a natural waist with a clean waist line, in flattering light.",
+            "natural waist, soft lighting", "uneven skin"),
     },
     butt: {
         female: look("Make the view from behind aesthetically pleasing: a gentle waist curve into the hips, the clothing fitted cleanly with crisp fabric lines, and soft, flattering light.",
@@ -54,12 +54,12 @@ const LOOKS: Record<Exclude<CloseZone, "feet">, Record<Look, Framing>> = {
             "detailed fabric, soft lighting", "uneven skin, bad proportions"),
     },
     thighs: {
-        female: look("Make the thighs aesthetically pleasing: smooth, shapely and softly rounded with a gentle contour, in natural, slim proportion, with flattering light along the skin.",
-            "smooth skin, shapely thighs, soft lighting", "uneven skin, bad proportions"),
+        female: look("Make the thighs aesthetically pleasing: smooth, shapely and softly rounded with a gentle contour, in natural, slim proportion, exactly as the reference dresses them, in flattering light.",
+            "shapely thighs, soft lighting", "uneven skin, bad proportions"),
         male: look("Make the thighs aesthetically pleasing: strong and well formed, with natural muscle tone and solid proportions, in flattering light.",
             "toned thighs, strong legs, muscular legs", "uneven skin, bad proportions"),
-        neutral: look("Make the thighs aesthetically pleasing: smooth and well formed in natural proportion, in flattering light.",
-            "smooth skin, soft lighting", "uneven skin, bad proportions"),
+        neutral: look("Make the thighs aesthetically pleasing: well formed in natural proportion, exactly as the reference dresses them, in flattering light.",
+            "soft lighting", "uneven skin, bad proportions"),
     },
     hands: {
         female: look("Make the hand aesthetically pleasing: slender and graceful, with long, delicate fingers, smooth skin and neat, well-kept nails (their colour as shown, or natural).",
@@ -86,9 +86,9 @@ const FEET: Record<Look, { bare: Framing; shod: Framing }> = {
     female: {
         bare: look("Make the feet aesthetically pleasing: petite and dainty, small and delicate for the frame (never tiny or stunted), graceful and well proportioned, with a gentle arch, slender ankles, and "
             + "smooth, tapering toes of natural, even length in a neat row, with clean, softly lit skin and neat toenails (their colour as shown, "
-            + "or natural).", "beautiful feet, petite feet, small feet, detailed toes, toenails, slender ankles, arched feet", "ugly feet, stubby toes, large feet, big feet"),
+            + "or natural).", "beautiful feet, petite feet, small feet, detailed toes, toenails, slender ankles", "ugly feet, stubby toes, large feet, big feet"),
         shod: look("Make the feet aesthetically pleasing in their footwear: petite and dainty, small and delicate for the frame, with a graceful, slender ankle and elegant instep, the shoes or socks "
-            + "fitting cleanly with crisp lines, no bulging, and the whole foot flatteringly angled.", "beautiful feet, petite feet, small feet, slender ankles, arched feet", "ugly feet, stubby toes, large feet, big feet"),
+            + "fitting cleanly with crisp lines, no bulging, and the whole foot flatteringly angled.", "beautiful feet, petite feet, small feet, slender ankles", "ugly feet, stubby toes, large feet, big feet"),
     },
     male: {
         bare: look("Make the feet aesthetically pleasing: well formed and strong, natural in size, with a firm arch, defined ankles, even toes in a neat row, "
@@ -98,9 +98,9 @@ const FEET: Record<Look, { bare: Framing; shod: Framing }> = {
     },
     neutral: {
         bare: look("Make the feet aesthetically pleasing: well formed and graceful, natural in size, with a gentle arch, even toes in a neat row, "
-            + "clean, softly lit skin and neat toenails (their colour as shown, or natural).", "detailed feet, detailed toes, arched feet", "ugly feet, stubby toes, deformed toes"),
+            + "clean, softly lit skin and neat toenails (their colour as shown, or natural).", "detailed feet, detailed toes", "ugly feet, stubby toes, deformed toes"),
         shod: look("Make the feet aesthetically pleasing in their footwear: a natural, well-shaped ankle and instep, the shoes or socks fitting cleanly with crisp lines "
-            + "and no bulging, and the whole foot flatteringly angled.", "detailed feet, arched feet", "ugly feet, stubby toes"),
+            + "and no bulging, and the whole foot flatteringly angled.", "detailed feet", "ugly feet, stubby toes"),
     },
 };
 

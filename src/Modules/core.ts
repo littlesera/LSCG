@@ -459,6 +459,9 @@ export class CoreModule extends BaseModule {
                 break;
             case "photo":
                 if (Sender) DrawFlashScreen("#FFFFFF", 500, 1500);
+                // A photo the room wasn't told of: this is the only word they get.
+                if (Sender && msg.command.args.find(a => a.name === "silent")?.value === true)
+                    LSCG_SendLocal(`${CharacterNickname(Sender)} quietly took a photo of you.`);
                 break;
             case "spell":
             case "pair":

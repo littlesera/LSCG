@@ -2,7 +2,7 @@
 // backends the photo may be sent to.
 
 import { getDominance } from "utils";
-import { facesCamera, framingFor, mirrorPossible, partPoseFor, PartPose, PhotoZone, viewFor, Waist } from "./framing";
+import { facesCamera, framingFor, mirrorPossible, partPoolFor, partPoseFor, PartPose, PhotoZone, viewFor, Waist } from "./framing";
 import { ONE_CHARACTER_AVOID } from "./quality";
 import { guardsFor, isHandSlot, keepFor, posingFor, reachesLegs, shotNeeds } from "./shot";
 import { ECHO_EYE_LAYERS } from "./echoEyes";
@@ -740,6 +740,9 @@ function selfie(C: Character, items: Item[], zone: PhotoZone): string {
 export interface PromptValues {
     /** Whether a picture of yourself is in a mirror, rather than at arm's length. */
     mirror?: boolean;
+    /** The poses it could have been in, and the one it is, for choosing another. */
+    poses?: PartPose[];
+    part?: PartPose;
     /** An instruction to frame it as a selfie, if it was one. */
     selfie: string;
     /** How it's framed, for a selfie or a photo of one part of them. Empty for a photo of someone else, whole. */
@@ -791,12 +794,20 @@ const UNSHOD_STANCE = "In the reference, feet without shoes are drawn pointing d
     + "so do not copy it. Unshod feet rest naturally: soles flat on the floor, the weight shifting onto one foot while the other is relaxed, "
     + "flat too, or with its heel lifted a little, its toes tipped up, or crossed over the other, as a barefoot person really stands.";
 
+/** The first half of that, for a shot of the feet, whose pose is named in its framing: the warning is needed (the reference crop is
+ *  nothing but those tiptoe feet), the advice on how to stand would only contradict the pose. */
+const UNSHOD_NOT_TIPTOE = "In the reference, feet without shoes are drawn pointing down on tiptoe, as if in heels: that is only how the game draws them, "
+    + "so do not copy it. The feet rest as the pose says.";
+
+/** Said for a close shot: no whole-body advice, as there is no body to see. */
+const CANDID_CLOSE = "Keep it natural and candid, as if caught in a moment rather than posed, and nothing held stiffly or balanced impossibly.";
+
 /** Whether they're bound or held: something restraining is showing, or BC says they can't move. */
 export const isRestrained = (C: Character): boolean =>
     !!C.IsRestrained?.() || C.Appearance.some(item => item.Asset.IsRestraint && shows(C, item));
 
 /** `minDominance` lifts how they carry themselves to at least that, for a picture where who they are with calls for it. */
-export function promptValues(C: Character, includeCraft = false, zone: PhotoZone = "body", minDominance = -Infinity): PromptValues {
+export function promptValues(C: Character, includeCraft = false, zone: PhotoZone = "body", minDominance = -Infinity, chosen?: PartPose): PromptValues {
     const dominance = Math.max(minDominance, getDominance(C));
     const items = worn(C);
     // What this kind of shot is of decides what is said about the character: a hand has no hair or shoes in it.
@@ -846,17 +857,18 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
     // Down low, they're not standing: a pose that has them sit, lounge or lie is chosen.
     const waist = waistOf(items);
     // With the hands behind the back that's the pose: a random one that moves the arms would contradict it.
-    const part = free && !handsBehind ? partPoseFor(zone, Math.random, low.length > 0, lastPart[zone], mirrorButt) : undefined;
-    if (part) lastPart[zone] = part;
-    const pose = part?.posture ?? basePose;
-    const background = grownUp(words(ChatRoomData?.Background ?? "plain"));
-    const { noun } = build(C);
     // Not wearing shoes is something to say: a model draws heels on anyone it isn't told otherwise.
     const shod = items.some(isFootwear);
     // Warmers leave the foot bare, so only socks proper cover it.
     const socked = items.some(item => SOCK_SLOTS.includes(slotOf(item)) && !isFootless(item));
     const barefoot = !shod && !socked;
     const warmers = !shod && items.some(isFootless);
+    const posed = free && !handsBehind;
+    const part = posed ? chosen ?? partPoseFor(zone, Math.random, low.length > 0, lastPart[zone], mirrorButt, barefoot || warmers, !!selfieText) : undefined;
+    if (part) lastPart[zone] = part;
+    const pose = part?.posture ?? basePose;
+    const background = grownUp(words(ChatRoomData?.Background ?? "plain"));
+    const { noun } = build(C);
     const placed = state.placed.length > 1 ? `${state.placed.slice(0, -1).join(", ")} and ${state.placed.at(-1)}` : state.placed[0];
     const framing = framingFor(zone, !!selfieText, part, { shod: shod || socked, shoes: shod, warmers, mirror: mirrorShot, waist, handsBehind, armsPose: posesOf(C).find(pose => ARMS_BEHIND.includes(pose) && pose !== "Hogtied"), handsDressed: items.some(item => isHandSlot(slotOf(item))), hogtied, look: build(C).noun === "man" ? "male" : pronounsOf(C).tag === "female" ? "female" : "neutral" });
     // One worn thing in words: "Hemp Rope (box tie, on arms, white)".
@@ -885,6 +897,8 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
     const bust = needs.build ? bustSize(C) : undefined;
     return {
         mirror: mirrorShot,
+        poses: posed && !mirrorButt ? partPoolFor(zone, low.length > 0, mirrorButt, barefoot || warmers, !!selfieText) : undefined,
+        part,
         selfie: selfieText,
         frame: framing.words + keepFor(zone, kept),
         view: viewFor(zone, !!selfieText, mirrorShot),
@@ -905,7 +919,7 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
             if (item.Asset.Name === "Fingernails") return nails.join(", ");
             const tag = [color, name(item).toLowerCase().replace(/ ?\d+$/, "")].filter(v => !!v).join(" ");
             return [tag, variant(item), ...nails].filter(v => !!v).join(", ");
-        })].filter(tag => !!tag))].join(", "),
+        })].filter(tag => !!tag))].join(", ").split(", ").filter((tag, at, all) => all.indexOf(tag) === at).join(", "), // each tag once
         pose,
         background,
         attitude: !needs.demeanour ? "" : [state.pet ? "playful, pet-like body language, looking up at the viewer" : state.gagged ? demeanour.replace(", knowing smile", "") : demeanour,
@@ -914,12 +928,13 @@ export function promptValues(C: Character, includeCraft = false, zone: PhotoZone
         dominance,
         low: low.length > 0,
         stance,
-        posing: [posingFor(zone), needs.footwear && !shod ? UNSHOD_STANCE : ""].filter(v => !!v).join(" "),
+        // A pose for the feet is given in the framing: weight, hips and "crossed over the other" here would only contradict it.
+        posing: zone === "feet" && part ? (needs.footwear && !shod ? UNSHOD_NOT_TIPTOE : "") : [zone === "body" ? posingFor(zone) : CANDID_CLOSE, needs.footwear && !shod ? UNSHOD_STANCE : ""].filter(v => !!v).join(" "),
         guards: guardsFor(zone),
         // Models enlarge a bust under a corset or low neckline, and copy the reference's too: smaller sizes are held to.
         body: !needs.build ? "" : [build(C).words, bust?.keep ? `Bust size: ${bust.keep}, modest and in proportion to the frame. This overrides the reference image and its proportions: if the reference looks fuller, draw this size anyway. Do not enlarge, push up or exaggerate it, whatever the clothing, neckline, corset or pose.` : "", state.pet?.words].filter(v => !!v).join("\n\n"),
         covers: items.some(item => new RegExp(OPEN_NAMES.source, "i").test(`${item.Asset.Description ?? ""} ${item.Asset.Name}`)) ? KEEP_COVERED : "",
-        avoid: [build(C).avoid, framing.avoid, bust?.avoid, outlineOnly(shown), ...state.avoid, ONE_CHARACTER_AVOID, selfieText && !mirrorShot ? "holding phone, phone, smartphone, camera" : "", shod || !needs.footwear ? "" : "shoes, high heels, boots, sandals, tiptoes, standing on tiptoes"].filter(v => !!v).join(", "),
+        avoid: [build(C).avoid, framing.avoid, bust?.avoid, outlineOnly(shown), ...state.avoid, ONE_CHARACTER_AVOID, selfieText && !mirrorShot ? "holding phone, phone, smartphone, camera" : "", shod || !needs.footwear ? "" : "shoes, high heels, boots, sandals, tiptoes, standing on tiptoes"].filter(v => !!v).join(", ").split(", ").filter((tag, at, all) => all.indexOf(tag) === at).join(", "),
     };
 }
 
@@ -935,7 +950,7 @@ function outlineOnly(items: Item[]): string {
 /** Fills a template's placeholders. A line that only had placeholders to give, and got nothing, goes: "Demeanour:" alone is noise. */
 export function fillPrompt(template: string, values: PromptValues): string {
     const holes = /\{\{(description|tags|pose|background|attitude|pronouns|body|scene|selfie|frame|view|posing|guards)\}\}/g;
-    const given = (name: string) => values[name as Exclude<keyof PromptValues, "mirror" | "dominance" | "low" | "stance">];
+    const given = (name: string) => values[name as Exclude<keyof PromptValues, "mirror" | "poses" | "part" | "dominance" | "low" | "stance">];
     return template.split("\n").map(line => {
         const names = [...line.matchAll(holes)].map(match => match[1]);
         return names.length && names.every(name => !given(name)) ? undefined : line.replace(holes, (_, name: string) => given(name));

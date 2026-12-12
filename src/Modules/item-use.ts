@@ -1487,7 +1487,8 @@ export class ItemUseModule extends BaseModule {
             ],
             CustomAction: {
                 Func: (target) => {
-                    this.TakePhoto(target);
+                    this.TakePhoto(target, "body", this.quiet);
+                    return !this.quiet; // quiet: nothing is sent to the room
                 },
             },
             CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
@@ -1512,7 +1513,8 @@ export class ItemUseModule extends BaseModule {
 				}),
 				CustomAction: {
 					Func: (target) => {
-						this.TakePhoto(target, zone.zone);
+						this.TakePhoto(target, zone.zone, this.quiet);
+						return !this.quiet;
 					},
 				},
 				CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
@@ -1535,29 +1537,43 @@ export class ItemUseModule extends BaseModule {
 			],
 			CustomAction: {
 				Func: (target) => {
-					this.TakeSelfieWith(target);
+					this.TakeSelfieWith(target, this.quiet);
+					return !this.quiet;
 				},
 			},
 			CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
 		});
 	}
 
-	TakeSelfieWith(C: Character | null) {
+	/** Whether the player's phone is set to take photos quietly: nothing is said in the room, and only the one photographed is told. */
+	private get quiet(): boolean {
+		return !!getModule<PhotoArtModule>("PhotoArtModule")?.settings.quiet;
+	}
+
+	/** `silent`: nothing is said in the room, and only they are told, privately. */
+	TakeSelfieWith(C: Character | null, silent = false) {
 		if (!C || C.IsPlayer()) return;
 		const distance = distanceTo(C);
 		frameSelfie();
 		const photo = this.RenderSelfie(C);
-		sendLSCGCommand(C, "photo");
+		this.notifyPhoto(C, silent);
 		getModule<PhotoArtModule>("PhotoArtModule")?.OnSelfieWith(C, photo, distance);
 	}
 
-	TakePhoto(C: Character | null, zone: PhotoZone = "body") {
+	/** Flashes their screen, and when the room wasn't told, says in private that it happened. */
+	private notifyPhoto(C: Character, silent: boolean): void {
+		if (silent && C.IsPlayer()) return; // a quiet selfie has no one to tell
+		sendLSCGCommand(C, "photo", silent ? [{ name: "silent", value: true }] : []);
+		if (silent) LSCG_SendLocal(`You quietly took a photo of ${CharacterNickname(C)}. Only they were told.`);
+	}
+
+	TakePhoto(C: Character | null, zone: PhotoZone = "body", silent = false) {
 		if (!C) {
 			return;
 		}
 
 		frameSelfie(zone);
-		sendLSCGCommand(C, "photo");
+		this.notifyPhoto(C, silent);
 		this.finishPhoto(C, zone);
 	}
 

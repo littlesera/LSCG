@@ -18,6 +18,8 @@ export interface PhotoArtSettingsModel extends PhotoArtPublicSettingsModel {
     /** Other backends each photo is offered to as well, beside `backend`. Not sent by older versions: treat that as none. */
     alsoSend?: PhotoBackend[];
     promptTemplate: string;
+    /** Photos are taken quietly: nothing is said in the room, and only the one photographed is told. Off if not sent. */
+    quiet?: boolean;
     confirm: boolean;
     /** Manual hand-off's prompt options, used while no prompt of your own is written. */
     handOffStyle: string;

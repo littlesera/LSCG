@@ -29,17 +29,32 @@ export interface Framing {
     avoid: string;
 }
 
-/** A close shot of feet or a hand is where models go wrong most: the parts are big in the frame, and the view from above
- *  foreshortens a leg into a stump. */
-const LEG_ANATOMY = " Anatomy for this shot: exactly two legs, each running unbroken from the hip or hem to its own foot, with the "
-    + "ankle joining shin to foot, and left and right the right way round. Both legs are joined at the hips to one body: whatever of the "
-    + "hips, thighs or torso is in the frame is drawn complete and attached, never floating, detached or missing, and a leg never "
-    + "ends in nothing. The downward view foreshortens the legs, but the thighs, "
-    + "knees and shins stay in natural, slim proportion and are not widened or shortened. Each foot is natural in size and points "
-    + "the way its leg does, with five toes where bare, and stockings, straps and shoes run continuously over the ankle.";
+/** A close shot of feet or a hand is where models go wrong most. Only what the shot has is said: a line about crossed legs or a
+ *  raised sole in a shot with neither invites them. */
+const legAnatomy = (selfie: boolean, part?: PartPose): string =>
+    " Anatomy for this shot: exactly two legs, left and right the right way round, each running unbroken up and out of the frame from "
+    + "its own foot through ankle, shin and knee to the body they are joined to, which is never floating, detached or missing. Each foot is "
+    + "natural in size and points the way its leg does, with five toes where bare, and stockings, straps and "
+    + "shoes run continuously over the ankle. The big toe of a bare foot is on its inner side. Knees bend only the natural way, with the foot following the shin."
+    + (selfie ? " The downward view foreshortens the legs, but the thighs, knees and shins stay in natural, slim proportion." : "")
+    + (part && /crossed/.test(part.words) ? " The legs cross at the ankles only: one ankle passes in front of the other, each foot stays on the end of its own leg, "
+        + "and the legs neither merge nor repeat." : "")
+    + (part?.sole ? " The soles tilt toward the viewer, each foot still on the end of its own straight leg and no larger than the other." : "");
+
+/** Where the lens is, by how they sit: said with the pose, since a leg's size and direction in the frame follow from it. */
+const FEET_VIEWPOINT = {
+    standing: " Viewpoint: they stand and look straight down, so the feet are seen from above, flat on the floor with the toes toward the top "
+        + "of the frame and the shins running down out of its bottom edge; the knees are out of frame or at its very edge.",
+    sitting: " Viewpoint: they sit with the knees nearest the lens, large at the bottom edge of the frame, and the shins and feet stretching "
+        + "away from it toward the top of the frame, smaller with distance. No foot is nearer the lens than the knees, so none is larger than a knee.",
+};
+
 const HAND_ANATOMY = " Anatomy for this shot: one hand with exactly five fingers, a thumb on the correct side and natural finger "
     + "lengths, joined to a wrist that continues into the forearm. The knuckles, nails and joints are natural, and no finger is "
     + "fused, doubled or bent the wrong way.";
+
+/** What the reference crop gives a foot shot: the feet and ankles, in the game's stiff stance. The legs are the model's to draw. */
+const FEET_REFERENCE = "The reference shows only the feet and ankles: draw the legs rising from them new, in the pose named below.";
 
 const REFERENCE = "The reference image is for the character's clothing, appearance and details only, never for pose, stance, limb positions or "
     + "composition: it is a flat render of a stiff standing figure. Compose a new picture, cropped to this framing, and draw nothing "
@@ -64,20 +79,22 @@ export type Waist = "covered" | "reference" | "bare";
 /** How feet or a hand are held in a picture of them. Without one, the model copies the reference's stiff, wide stance and
  *  its arm and hand positions, which are only placeholders. `posture` is how the whole body is, where that changes.
  *  `raises`: the arms go up, which lifts a top and bares the midriff under it. */
-export interface PartPose { words: string; tags: string; posture?: string; raises?: boolean }
+export interface PartPose { words: string; tags: string; posture?: string; raises?: boolean; sole?: boolean; name?: string }
 
+/** Few, and plain: each is a position models draw reliably, with no limb crossing over another beyond the ankles and no foot lifted
+ *  toward the lens, which is where the anatomy goes wrong. */
 export const FOOT_POSES: PartPose[] = [
-    { posture: "sitting", words: "legs crossed at the ankles, toes relaxed", tags: "sitting, crossed ankles" },
-    { posture: "sitting on the edge of a seat or bed", words: "heels dangling off the edge, toes pointed down", tags: "sitting, dangling feet, pointed toes" },
-    { posture: "lying back", words: "one leg raised, toes pointed at the ceiling, the other leg stretched out", tags: "lying, legs up, pointed toes" },
-    { posture: "sitting", words: "one leg crossed over the other, the top foot hanging free with the toes pointed", tags: "sitting, legs crossed, pointed toes" },
-    { posture: "standing", words: "one foot resting on top of the other, toes curled", tags: "standing, foot on foot, curled toes" },
-    { posture: "standing", words: "up on tiptoe, heels lifted off the floor", tags: "standing, tiptoes" },
-    { posture: "sitting", words: "knees together, feet turned inward so the toes almost touch", tags: "sitting, pigeon-toed, knees together" },
-    { posture: "standing", words: "one foot crossed in front of the other at the ankle, toes pointed", tags: "standing, crossed legs, pointed toes" },
-    { posture: "sitting", words: "legs stretched out ahead, ankles crossed, feet relaxed and toes loose", tags: "sitting, legs outstretched, crossed ankles" },
-    { posture: "lounging", words: "one knee raised and that foot flat, the other foot swinging free, toes pointed", tags: "lounging, knee up, pointed toes" },
-    { posture: "standing", words: "one heel lifted mid-step, the other foot flat, toes pointed", tags: "standing, mid-step, lifted heel" },
+    { name: "Legs out, relaxed", posture: "sitting", words: "legs stretched straight out ahead, side by side and parallel, feet relaxed", tags: "sitting, legs outstretched, feet together" },
+    { name: "Legs out, ankles crossed", posture: "sitting", words: "legs stretched straight out ahead, crossed at the ankles only, feet relaxed", tags: "sitting, legs outstretched, crossed ankles" },
+    { name: "Legs out, soles tilted", posture: "sitting", words: "legs stretched straight out ahead and parallel, the toes pulled back so both soles tilt toward the phone", tags: "sitting, legs outstretched, flexed feet, soles", sole: true },
+    { name: "Legs out, toes curled", posture: "sitting", words: "legs stretched straight out ahead and parallel, the toes curled", tags: "sitting, legs outstretched, curled toes" },
+    { name: "Legs out, toes spread", posture: "sitting", words: "legs stretched straight out ahead and parallel, the toes spread wide", tags: "sitting, legs outstretched, spread toes" },
+    { name: "Knees up, feet flat", posture: "sitting", words: "both knees bent, both feet flat on the floor side by side", tags: "sitting, knees up, feet flat" },
+    { name: "One knee up", posture: "sitting", words: "one leg stretched straight out, the other knee bent with that foot flat on the floor", tags: "sitting, one knee up, foot flat" },
+    { name: "Standing, feet apart", posture: "standing", words: "feet side by side, flat on the floor, a little apart", tags: "standing, feet apart, feet flat" },
+    { name: "Standing, toes in", posture: "standing", words: "feet together, toes turned slightly inward", tags: "standing, pigeon-toed, feet together" },
+    { name: "Standing, toe pointed", posture: "standing", words: "one foot a little ahead of the other, the toe pointed and the heel on the floor", tags: "standing, pointed toes, foot forward" },
+    { name: "Standing, ankles crossed", posture: "standing", words: "ankles crossed, both feet flat", tags: "standing, crossed ankles" },
 ];
 
 export const HAND_POSES: PartPose[] = [
@@ -122,11 +139,9 @@ export const TUMMY_POSES: PartPose[] = [
 ];
 
 export const THIGH_POSES: PartPose[] = [
-    { posture: "sitting", words: "legs crossed at the knee, one thigh resting over the other", tags: "sitting, crossed legs" },
     { posture: "sitting", words: "knees together and angled to one side, the hem smoothed over them", tags: "sitting, knees together" },
     { posture: "sitting on the edge of a seat or bed", words: "legs relaxed and slightly apart at the knee, a hand's width between them", tags: "sitting, legs relaxed" },
-    { posture: "sitting", words: "one knee drawn up toward the chest, the other leg stretched out", tags: "sitting, knee up" },
-    { posture: "lounging", words: "legs stretched out and crossed at the ankle, the thighs long and relaxed", tags: "lounging, legs outstretched, crossed ankles" },
+    { posture: "lounging", words: "legs stretched straight out and side by side, the thighs long and relaxed", tags: "lounging, legs outstretched" },
     { posture: "standing", words: "weight on one leg, the other knee bent and turned in a little", tags: "standing, weight on one leg, bent knee" },
     { posture: "sitting", words: "perched on the edge of a seat, thighs together and angled, knees touching", tags: "sitting, thighs together" },
 ];
@@ -135,9 +150,9 @@ export const THIGH_POSES: PartPose[] = [
 export const BUTT_POSES: PartPose[] = [
     { posture: "standing", words: "standing relaxed with the weight on one leg, a hip gently shifted and the arms loose at their sides", tags: "standing, weight on one leg, arms at sides" },
     { posture: "standing", words: "standing with one knee a little bent and a hand resting on the hip", tags: "standing, hand on hip" },
-    { posture: "standing", words: "leaning a shoulder against a wall, one foot crossed over the other", tags: "standing, leaning against wall, crossed legs" },
+    { posture: "standing", words: "leaning a shoulder against a wall, the weight on one hip", tags: "standing, leaning against wall, weight on one leg" },
     { posture: "standing", words: "stretching one arm up and the other loose, the back long and the waist curved", tags: "standing, stretching, arm up" },
-    { posture: "lying on their front", words: "lying on their front on a bed, the legs relaxed and one knee a little bent", tags: "lying, on stomach, bent knee" },
+    { posture: "lying on their front", words: "lying on their front on a bed, relaxed", tags: "lying, on stomach" },
     { posture: "kneeling upright", words: "kneeling upright on a bed or the floor with the hands resting on the thighs", tags: "kneeling, hands on thighs" },
     { posture: "sitting", words: "sitting on the floor or a bed with the legs folded to one side, turned away from the camera", tags: "sitting, wariza, legs to side" },
 ];
@@ -150,11 +165,27 @@ export const BUTT_MIRROR_POSES: PartPose[] = [
     { posture: "kneeling upright", words: "kneeling upright on a bed or the floor with their back to the mirror, one hand holding the phone up toward it, glancing back over a shoulder", tags: "kneeling, looking back, holding phone" },
 ];
 
-export const partPoseFor = (zone: PhotoZone, random: () => number = Math.random, down = false, previous?: PartPose, mirror = false): PartPose | undefined => {
-    const all = zone === "butt" && mirror ? BUTT_MIRROR_POSES : zone === "feet" ? FOOT_POSES : zone === "hands" ? HAND_POSES : zone === "thighs" ? THIGH_POSES : zone === "tummy" ? TUMMY_POSES : zone === "butt" ? BUTT_POSES : zone === "neck" ? NECK_POSES : undefined;
+/** The poses a shot may take: down low nothing stands, and curled or splayed toes are only seen on a bare foot. */
+export const partPoolFor = (zone: PhotoZone, down = false, mirror = false, toesShow = true, selfie = false): PartPose[] => {
+    const all = zone === "butt" && mirror ? BUTT_MIRROR_POSES : zone === "feet" ? FOOT_POSES : zone === "hands" ? HAND_POSES : zone === "thighs" ? THIGH_POSES : zone === "tummy" ? TUMMY_POSES : zone === "butt" ? BUTT_POSES : zone === "neck" ? NECK_POSES : [];
     // Down low, nothing stands: kneeling is how players sit, so the sitting, lounging and lying poses are the ones left.
-    const pool = down ? all?.filter(pose => pose.posture !== "standing") : all;
-    if (!pool?.length) return undefined;
+    // Taking a picture of their own feet while standing, they stay standing, and in what they can hold with a phone in one hand.
+    const own = selfie && zone === "feet";
+    const posed = down ? all.filter(pose => pose.posture !== "standing") : own ? all.filter(pose => pose.posture === "standing") : all;
+    return posed
+        .filter(pose => toesShow || zone !== "feet" || !/curled toes|spread toes/.test(pose.tags));
+};
+
+/** A short name for a pose in a list: its first clause, "Legs crossed at the ankles". */
+export const poseLabel = (pose: PartPose): string => {
+    if (pose.name) return pose.name;
+    const first = pose.words.split(",")[0];
+    return first[0].toUpperCase() + first.slice(1);
+};
+
+export const partPoseFor = (zone: PhotoZone, random: () => number = Math.random, down = false, previous?: PartPose, mirror = false, toesShow = true, selfie = false): PartPose | undefined => {
+    const pool = partPoolFor(zone, down, mirror, toesShow, selfie);
+    if (!pool.length) return undefined;
     const at = Math.min(pool.length - 1, Math.floor(random() * pool.length));
     // Not the one just taken: two pictures in a row in the same pose look like the same picture.
     return pool[pool[at] === previous && pool.length > 1 ? (at + 1) % pool.length : at];
@@ -194,12 +225,20 @@ export const HAND_VIEWS = [
 const NATURAL_ANGLE = " Keep it a mild, natural angle: no tilted horizon, fisheye or extreme foreshortening.";
 
 /** A camera position for this photo, at random. None where the framing already fixes it: a first-person look down at their own
- *  feet, thighs or hand, or a mirror, where the mirror decides. */
+ *  thighs or hand, or a mirror, where the mirror decides. */
 export function viewFor(zone: PhotoZone, selfie: boolean, mirror: boolean, random: () => number = Math.random): string {
     // The framing is from behind, which no random angle may undo.
     if (zone === "butt" && selfie && !mirror)
         return `Camera angle: ${BUTT_SELFIE_VIEWS[Math.min(BUTT_SELFIE_VIEWS.length - 1, Math.floor(random() * BUTT_SELFIE_VIEWS.length))]}.${NATURAL_ANGLE}`;
-    if (zone === "feet" || zone === "butt" || (selfie && (zone === "thighs" || zone === "tummy")) || (selfie && mirror)) return "";
+    // Feet are taken a quarter to a third of the way round to one side, so they're never dead-on: about 22 to 30 degrees, left or right.
+    if (zone === "feet" && !mirror) {
+        const degrees = 22 + Math.floor(random() * 9);
+        const side = random() < 0.5 ? "left" : "right";
+        return selfie
+            ? `Camera angle: the phone held a little to the ${side} of the body, so the view is turned about ${degrees} degrees off straight along the legs, the feet seen at a slight angle rather than dead-on.${NATURAL_ANGLE}`
+            : `Camera angle: from a position about ${degrees} degrees round to the character's ${side}, the feet seen at a slight angle rather than dead-on.${NATURAL_ANGLE}`;
+    }
+    if (zone === "butt" || (selfie && (zone === "thighs" || zone === "tummy")) || (selfie && mirror)) return "";
     const pool = zone === "hands" ? HAND_VIEWS : selfie ? SELFIE_VIEWS : VIEWS;
     return `Camera angle: ${pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]}.${NATURAL_ANGLE}`;
 }
@@ -342,7 +381,7 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
             tags: "pov, thigh focus, thighs, lower body, from above, head out of frame", avoid: "face, full body, feet, back view, from behind, looking at viewer",
         },
         other: {
-            words: `Framing: a close photo of the character's thighs. ${REFERENCE} Seen from the front, from the hips or hem to the knees, `
+            words: `Framing: a close photo of the character's thighs. ${REFERENCE} From the hips or hem to the knees, `
                 + "exactly as dressed, with stockings, garters, straps and skirt hem as shown. The head, torso and feet are out of "
                 + "frame and the face is not shown.",
             tags: "thigh focus, thighs, lower body, head out of frame", avoid: "face, full body, feet, back view, from behind",
@@ -350,14 +389,15 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
     },
     feet: {
         selfie: {
-            words: `Framing: a picture of the character's own feet, taken by them. ${REFERENCE} The view is first-person, from the phone `
-                + "held at their own eye level and pointing down: their feet and ankles fill the lower part of the frame, the legs "
-                + "foreshortened above them, with the floor around. The shot holds feet, ankles, shins, the floor and perhaps a dress hem, with no "
-                + "face: any of the rest of the body that reaches the edge of the frame is cropped by it, still attached to the legs.",
+            words: `Framing: a picture of the character's own feet, taken by them. ${REFERENCE} ${FEET_REFERENCE} The view is first-person, from the phone `
+                + "held in one hand above them and pointing down, looking along their own body at their own legs: the pose below is one they "
+                + "can hold while doing that, never one that needs a second pair of hands or a view from outside. No other person's body is in "
+                + "the frame. The shot holds feet, ankles, shins, the floor and perhaps a dress hem, with no face: any of the rest of the body "
+                + "that reaches the edge of the frame is cropped by it, still attached to the legs.",
             tags: "pov, foot focus, feet, from above, close-up, lower body, head out of frame", avoid: "full body, face, head, upper body, torso, looking at viewer",
         },
         other: {
-            words: `Framing: a close photo of the character's feet. ${REFERENCE} Taken from a low angle a step or two away, the feet and ankles `
+            words: `Framing: a close photo of the character's feet. ${REFERENCE} ${FEET_REFERENCE} Taken from a low angle a step or two away, the feet and ankles `
                 + "fill the frame with the lower legs rising behind them, and the floor around. The shot holds feet, ankles, shins and "
                 + "the floor, with no face: any of the rest of the body that reaches the edge of the frame is cropped by it, still attached to the legs.",
             tags: "foot focus, feet, close-up, from below, lower body, head out of frame", avoid: "full body, face, head, upper body, torso, looking at viewer",
@@ -382,6 +422,9 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
     },
 };
 
+/** What the reference's stiff pose is said to be doing, by what the shot shows: a hand shot has no stance to copy. */
+const REPLACED: Partial<Record<PhotoZone, string>> = { hands: "hand and arm", neck: "head and neck", tummy: "torso and arms", butt: "stance and arms", thighs: "legs", feet: "legs and feet" };
+
 /** How to frame a photo: of a part of the character, taken by them or by someone else, with the part held as `part` if it
  *  has a pose. A whole-body photo of someone else needs no words, but a selfie of the whole body is framed from the knees up. */
 export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, worn: { shod?: boolean; shoes?: boolean; warmers?: boolean; mirror?: boolean; look?: Look; waist?: Waist; handsBehind?: boolean; armsPose?: string; handsDressed?: boolean; hogtied?: boolean } = {}): Framing {
@@ -396,8 +439,9 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
         const shoed = zone === "feet" && worn.shod;
         const words = shoed ? part.words.replace(/\btoes\b/g, "shoe tips") : part.words;
         const tags = shoed ? part.tags.split(", ").filter(tag => !/\btoes\b/.test(tag)).join(", ") : part.tags;
-        framing.words += ` ${what}: ${words}. This pose replaces the reference's pose entirely: whatever the reference's legs, feet, arms and hands are doing, such as a wide, straight stance, the picture must not copy it, and must show this pose instead.`;
+        framing.words += ` ${what}: ${words}. This pose replaces the reference's pose entirely: whatever the reference's ${REPLACED[zone] ?? "legs, feet, arms and hands"} are doing, such as a wide, straight stance, the picture must not copy it, and must show this pose instead.`;
         framing.tags = `${framing.tags}, ${tags}`;
+        if (zone === "feet" && selfie && part.posture) framing.words += part.posture === "standing" ? FEET_VIEWPOINT.standing : FEET_VIEWPOINT.sitting;
     }
     // They're taking it, so the arm holding the phone is partly in the picture, at its edge.
     if (selfie) framing.words += worn.mirror
@@ -412,10 +456,19 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
             + "outfit has one: bare skin for a strapless or sleeveless garment.";
     // Framing is all this does: what's on the feet or hands stays as it is.
     if (zone === "feet") {
+        if (part?.sole && !worn.shod) framing.words += " The sole faces the lens, sharp and in focus, the toes and toenails above it, painted nails clearly visible if they are painted in the reference.";
+        else if (part?.sole && worn.shoes) framing.words += " The sole of the shoe and its heel face the lens, with the shoe's detail sharp.";
+        else if (part?.sole && worn.shod && !worn.shoes) framing.words += " The sole of the sock or stocking faces the lens, its fabric, weave and any pattern sharp, the toes showing only as shapes under it.";
+        else if (worn.shoes) framing.words += " The shoes are the subject: their design, material, straps, laces, buckles and heel are in sharp detail.";
+        else if (worn.shod && !worn.shoes) framing.words += " The legwear is shown off: the fabric, its colour, pattern and trim in sharp detail, hugging the foot and the shape of the toes.";
+        else if (!worn.shod) framing.words += worn.look === "female"
+            ? " The bare feet are shown off: toenails clearly visible (painted ones in sharp focus), with a gentle natural arch."
+            : " The bare feet are shown off: the toes and toenails in clear focus.";
         framing.words += " Whatever is on the feet in the reference stays on them exactly as shown, whether shoes, heels, boots, socks, "
             + "stockings, anklets or nothing: never draw bare feet through footwear.";
         // Toes are only for bare feet: a model draws them through a shoe or a sock unless told the footwear covers them.
-        framing.words += worn.shod && !worn.warmers ? LEG_ANATOMY.replace("with five toes where bare, and stockings", "with stockings") : LEG_ANATOMY;
+        const anatomy = legAnatomy(selfie, part);
+        framing.words += worn.shod && !worn.warmers ? anatomy.replace("with five toes where bare, and stockings", "with stockings") : anatomy;
         framing.words += " Both feet are a matched pair, the same size and shape: the nearer one may look only slightly larger from perspective, "
             + "never much bigger than the other, and each is in proportion to its own leg.";
         if (worn.shoes) framing.words += " The feet are inside their shoes: each shoe's upper covers the toes and the top of the foot, so no toes, toenails or bare skin of the foot show "
@@ -467,9 +520,9 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
                     + "length and in place, and any skin the reference shows there stays as shown. Never lift, shorten, open or remove a garment. " + ANATOMY;
             framing.avoid += ", bad anatomy, long torso";
         } else {
-            framing.words += " The reference shows the waist bare, so the skin there is drawn as the reference shows it, with its navel. " + ANATOMY;
-            framing.avoid += ", extra navel, deformed navel, bad anatomy, long torso";
-            framing.tags += ", midriff, navel, stomach focus";
+            // Not told it's bare: what is there, covered or not, is for the reference to say.
+            framing.words += " Show the waist exactly as the reference does: whatever it shows there, covered or bare, stays as shown. " + ANATOMY;
+            framing.avoid += ", bad anatomy, long torso";
         }
     } else if (zone === "butt") {
         framing.words += " Anatomy for this shot: one back in natural, symmetrical proportion, a smooth waist curve "
@@ -497,7 +550,7 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
         }
     } else if (zone === "thighs") {
         framing.words += " Anatomy for this shot: exactly two legs, each one continuous thigh into knee, with the hips or hem joining them "
-            + "correctly. The downward view foreshortens them, but they stay in natural, slim proportion, not widened or shortened, and "
+            + "correctly. " + (selfie ? "The downward view foreshortens them, but they " : "They ") + "stay in natural, slim proportion, not widened or shortened, and "
             + "left and right are the right way round. Stockings, straps and hems run continuously across the skin.";
         framing.avoid += ", extra legs, malformed legs, short legs, fused legs";
     } else if (zone === "hands") {

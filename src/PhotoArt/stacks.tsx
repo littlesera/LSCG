@@ -39,7 +39,7 @@ export interface StackHost {
     bucket?(): Promise<Stack[]>;
     /** Whether the host can take an upload back off. */
     hostRemoves(): boolean;
-    people(): { id: number; name: string }[];
+    people(): { id: number; name: string; title?: string }[];
     toRoom(link: string): void;
     /** A message if it couldn't be sent. */
     toPerson(id: number, link: string): string | null;
@@ -52,6 +52,13 @@ export interface StackHost {
     /** Brings a stack of this browser's back to the flyout, at one of its pictures. */
     open(stack: Stack, item: number): void;
     view(url: string, title?: string): void;
+    /** The options to make another rendering of a stack's photo, for a sidebar: null if this browser can't make from it. `changed`
+     *  is called once they have been sent, to redraw. */
+    makeFor?(stack: Stack, changed: () => void): HTMLElement | null;
+    /** Calls back when a photo, or what's made from it, changes. Returns how to stop. */
+    watch?(callback: () => void): () => void;
+    /** The roll has closed. */
+    closed?(): void;
 }
 
 /** Everything uploaded, as stacks: a photo and its pictures share a ref. Newest first, where there are dates. */
@@ -122,10 +129,11 @@ export function dayOf(date: number | undefined, now = Date.now()): string {
     return new Date(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-/** Which of a stack's pictures stands for it: the newest one made from the photo, if any, since the photos themselves all look
- *  alike (it's the game's own picture of the character). The photo, otherwise. */
+/** Which of a stack's pictures stands for it: the first rendering, in the order the backends are listed (a stack keeps its
+ *  renderings in that order), since the photos themselves all look alike (it's the game's own picture of the character). The
+ *  photo, if nothing has been made from it. */
 export function coverOf(stack: Stack): number {
-    return stack.items.length - 1;
+    return Math.min(1, stack.items.length - 1);
 }
 
 // The camera roll draws only the rows in view, with a little either side: a long roll is hundreds of full-size pictures, and
@@ -190,6 +198,8 @@ export function openStacks(host: StackHost): void {
     let at = 0;
     let loading = 0; // which load is the latest, so a slow one can't land after a newer one
     let asking: "item" | "stack" | undefined; // a delete waiting to be confirmed, for the stack and picture showing
+    let makeOpen = false; // the sidebar for making another rendering of the stack picked
+    const side = <div class="lscg-photo-stack-side" hidden /> as HTMLElement;
 
     const button = (label: string, onClick: () => void, glyph?: Parameters<typeof icon>[0]) =>
         <button type="button" class="lscg-photo-button" onClick={onClick}>{glyph ? icon(glyph) : null}{label}</button> as HTMLButtonElement;
@@ -199,7 +209,7 @@ export function openStacks(host: StackHost): void {
         const here = host.people();
         const menu = <select class="lscg-photo-send-to" aria-label="Send to" title="Send the link to someone in the room" disabled={!here.length}>
             <option value="">{here.length ? "Send to…" : "No one else is here"}</option>
-            {here.map(p => <option value={String(p.id)}>{p.name}</option>)}
+            {here.map(p => <option value={String(p.id)} title={p.title}>{p.name}</option>)}
         </select> as HTMLSelectElement;
         menu.addEventListener("change", () => {
             const id = Number(menu.value);
@@ -225,6 +235,8 @@ export function openStacks(host: StackHost): void {
     const drawDetail = () => {
         if (!chosen || !stacks.includes(chosen)) {
             chosen = undefined;
+            side.hidden = true;
+            side.replaceChildren();
             detail.replaceChildren(<span>Pick a stack to open it, copy a link to it or share it.</span> as HTMLElement);
             return;
         }
@@ -260,6 +272,11 @@ export function openStacks(host: StackHost): void {
             );
             return;
         }
+        // Only a photo this browser can still send somewhere can have another made of it.
+        const make = host.makeFor?.(stack, () => drawDetail());
+        if (!make) makeOpen = false;
+        side.hidden = !makeOpen;
+        side.replaceChildren(...(makeOpen && make ? [<div class="lscg-photo-popover-title">Make a rendering</div> as HTMLElement, make] : []));
         detail.replaceChildren(
             <div class="lscg-photo-strip">{stack.items.map((it, i) =>
                 <button type="button" class="lscg-photo-thumb" aria-label={it.label} aria-pressed={String(i === at)} title={it.label}
@@ -279,6 +296,7 @@ export function openStacks(host: StackHost): void {
                 }, "link")}
                 {button("Share to room", () => withLink(item, link => { host.toRoom(link); note.textContent = "Shared with the room."; }), "share")}
                 {sendTo(item)}
+                {make ? button(makeOpen ? "Hide making" : "Make a rendering", () => { makeOpen = !makeOpen; drawDetail(); }, "add") : null}
                 {deletableItem ? button("Delete rendering", () => { asking = "item"; drawDetail(); }, "delete") : null}
                 {deletable ? button(whole ? "Delete photo" : "Delete stack", () => { asking = "stack"; drawDetail(); }, "delete") : null}
             </div> as HTMLElement,
@@ -427,11 +445,15 @@ export function openStacks(host: StackHost): void {
         <div class="lscg-photo-row">{search}</div> as HTMLElement,
         chips,
         note,
-        grid,
-        detail,
+        <div class="lscg-photo-stack-body">
+            <div class="lscg-photo-stack-main">{grid}{detail}</div>
+            {side}
+        </div> as HTMLElement,
     );
+    // What's made from the roll comes back here, so follow it.
+    const unwatch = host.watch?.(() => { if (loading >= 0) { rebuild(); draw(); } });
     dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
-    dialog.addEventListener("close", () => { loading = -1; resizing?.disconnect(); dialog.remove(); });
+    dialog.addEventListener("close", () => { loading = -1; unwatch?.(); host.closed?.(); resizing?.disconnect(); dialog.remove(); });
     document.body.append(dialog);
     dialog.showModal();
     load();

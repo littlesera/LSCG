@@ -136,7 +136,7 @@ export interface PhotoSharer {
     hasHistory(): boolean;
     history(): Promise<HistoryItem[]>;
     /** Who's in the room besides you. */
-    people(): { id: number; name: string }[];
+    people(): { id: number; name: string; title?: string }[];
     toRoom(link: string): void;
     /** A message if it couldn't be sent. */
     toPerson(id: number, link: string): string | null;
@@ -170,6 +170,10 @@ export interface PhotoEntry {
     /** What can be sent to a backend, for "Make a rendering", and what to do with the ones ticked. */
     makes?: MakeOption[];
     onMake?: (ids: string[]) => void;
+    /** Being made from in the camera roll, so what comes back stays there rather than bringing up the flyout. */
+    fromRoll?: boolean;
+    /** Poses to pick from for the next rendering, where the photo has them: `selected` is -1 for a random one. */
+    pose?: { options: string[]; selected: number; pick: (index: number) => void };
     handOff?: HandOff;
     /** What is being sent, or was sent without a picture coming back, for this photo. A picture that does come back keeps
      *  what it was made from, so each shows its own; this is read under "Show prompt" with the photo itself. */
@@ -262,9 +266,13 @@ class PhotoPanel {
             this.trim();
         }
         this._index = this._entries.indexOf(entry);
-        this._minimized = false;
-        this.render();
-        if (!source || !open) this.slideUp();
+        // Made from the camera roll, it lands there: the flyout isn't brought up over it.
+        if (source?.fromRoll) this.refresh();
+        else {
+            this._minimized = false;
+            this.render();
+            if (!source || !open) this.slideUp();
+        }
         // Every photo and picture goes to the storage host once there is one: setting it up is what turns this on.
         // It says nothing unless it fails, so it doesn't talk over what's being said about the photo.
         if (this.sharer?.ready()) void this.upload(entry, part, true);
@@ -286,19 +294,19 @@ class PhotoPanel {
     pending(entry: PhotoEntry, label: string, rank?: number): () => void {
         const mark = { id: this._nextId++, label, rank };
         (entry.pending ??= []).push(mark);
-        if (this._root) this.render();
+        this.refresh();
         return () => {
             const at = entry.pending?.indexOf(mark) ?? -1;
             if (at < 0) return;
             entry.pending!.splice(at, 1);
-            if (this._root) this.render();
+            this.refresh();
         };
     }
 
-    update(entry: PhotoEntry, changes: Partial<Pick<PhotoEntry, "note" | "makes" | "onMake" | "handOff" | "sent">>): void {
+    update(entry: PhotoEntry, changes: Partial<Pick<PhotoEntry, "note" | "makes" | "onMake" | "pose" | "handOff" | "sent">>): void {
         Object.assign(entry, changes);
         if (changes.sent !== undefined) this.save(entry);
-        if (this._root) this.render(); // not reopened if you've closed it
+        this.refresh(); // not reopened if you've closed it
     }
 
     /** The oldest photos go, here and from the saved ones. */
@@ -369,7 +377,7 @@ class PhotoPanel {
         this._nextId = Math.max(this._nextId, ...this._entries.map(entry => entry.id + 1));
         this.trim();
         this._index = current ? Math.max(0, this._entries.indexOf(current)) : this._entries.length - 1;
-        if (this._root) this.render();
+        this.refresh();
     }
 
     /** Deletes every saved photo, and the ones in the flyout. */
@@ -530,6 +538,9 @@ class PhotoPanel {
                 this.render();
             },
             view: viewImage,
+            makeFor: (stack, changed) => this.makeFor(stack.id, changed),
+            watch: callback => this.watch(callback),
+            closed: () => this.rollClosed(),
         };
     }
 
@@ -567,11 +578,11 @@ class PhotoPanel {
             return null;
         }).finally(() => {
             this._uploads.delete(part.id);
-            if (this._root) this.render();
+            this.refresh();
         });
         this._uploads.set(part.id, job);
         if (quiet) {
-            if (this._root) this.render(); // the buttons show it's under way
+            this.refresh(); // the buttons show it's under way
         } else {
             this.say(entry, "Uploading…");
         }
@@ -579,6 +590,15 @@ class PhotoPanel {
     }
 
     /** Uploads it first if it hasn't been, then posts the link in the room, or to one person. One click either way. */
+    /** Copies the picture's link, uploading it first if it hasn't been. */
+    private async copyLink(entry: PhotoEntry, part: PhotoPart): Promise<void> {
+        const why = this.sharer?.blocked(entry.check);
+        if (why) return this.say(entry, why);
+        const link = await this.upload(entry, part);
+        if (!link) return;
+        this.say(entry, await this.copy(() => navigator.clipboard.writeText(link)) ? "Link copied." : "The browser wouldn't copy it.");
+    }
+
     private async share(entry: PhotoEntry, part: PhotoPart, to?: { id: number; name: string }): Promise<void> {
         const sharer = this.sharer;
         if (!sharer) return;
@@ -626,6 +646,20 @@ class PhotoPanel {
             { duration: 900, easing: "ease-out" });
     }
 
+    private readonly _watchers = new Set<() => void>();
+
+    /** Calls `callback` whenever a photo or what's made from it changes, for the camera roll to follow. Returns how to stop. */
+    watch(callback: () => void): () => void {
+        this._watchers.add(callback);
+        return () => { this._watchers.delete(callback); };
+    }
+
+    /** Redraws the flyout if it's up, and tells the watchers. */
+    private refresh(): void {
+        if (this._root) this.render(); // render tells them
+        else this._watchers.forEach(callback => callback());
+    }
+
     private render(): void {
         if (!this._root?.isConnected) {
             this._root = <div role="dialog" aria-label="Photos" class="lscg-photo-panel" /> as HTMLElement;
@@ -636,6 +670,7 @@ class PhotoPanel {
         this._root.classList.toggle("lscg-photo-minimized", this._minimized);
         this._root.replaceChildren(...this.content());
         this.anchorMenu();
+        this._watchers.forEach(callback => callback());
     }
 
     /** Puts an open menu beside the button that opened it, with an arrow from its edge to the button, rather than at the top of the rail
@@ -837,13 +872,13 @@ class PhotoPanel {
             const at = entry.renders.indexOf(render);
             entry.renders.splice(at, 1);
             entry.shown = entry.shown > at ? entry.shown - 1 : Math.min(entry.shown, entry.renders.length - 1);
-            if (this._root) this.render();
+            this.refresh();
         } else {
             const current = this.current;
             this._entries.splice(this._entries.indexOf(entry), 1);
             if (!this._entries.length) this.dismiss();
             this._index = Math.max(0, current && current !== entry ? this._entries.indexOf(current) : Math.min(this._index, this._entries.length - 1));
-            if (this._root) this.render();
+            this.refresh();
         }
         const found = (await Promise.all(links.map(link => link.catch(() => null)))).filter((link): link is string => !!link);
         if (!found.length) return "";
@@ -869,8 +904,10 @@ class PhotoPanel {
             const people = this.sharer?.people() ?? [];
             return pop("Share", title("Share this picture"),
                 row("room", "The room", () => { close(); void this.share(entry, shown); }),
-                people.length ? people.map(p => row("person", p.name, () => { close(); void this.share(entry, shown, p); }))
-                    : <div class="lscg-photo-popover-empty">No one else is here</div> as HTMLElement);
+                people.length ? people.map(p => { const r = row("person", p.name, () => { close(); void this.share(entry, shown, p); }); if (p.title) r.title = p.title; return r; })
+                    : <div class="lscg-photo-popover-empty">No one else is here</div> as HTMLElement,
+                <hr class="lscg-photo-popover-rule" /> as HTMLElement,
+                row("link", "Copy link", () => { close(); void this.copyLink(entry, shown); }));
         }
 
         if (entry.menu === "more") {
@@ -900,7 +937,12 @@ class PhotoPanel {
             return pop("More", ...shows);
         }
 
-        // Make a rendering: hand it over to somewhere you finish it yourself, or send it to the backends picked.
+        return pop("Make a rendering", ...this.makeParts(entry, row, title, () => { entry.menu = undefined; this.render(); }));
+    }
+    /** What "Make a rendering" offers for a photo: hand it over to somewhere you finish it yourself, or send it to the backends
+     *  picked. Empty if it can't be made from. `afterSend` is what to redraw once it's gone. */
+    private makeParts(entry: PhotoEntry, row: (name: IconName, label: string, onClick: () => void, danger?: boolean) => HTMLElement,
+        title: (text: string) => HTMLElement, afterSend: () => void): (HTMLElement | HTMLElement[] | null)[] {
         const parts: (HTMLElement | HTMLElement[] | null)[] = [];
         const handOff = entry.handOff;
         if (handOff) {
@@ -932,19 +974,42 @@ class PhotoPanel {
             };
             send.addEventListener("click", () => {
                 const ids = picked().map(m => m.id);
-                entry.menu = undefined;
                 entry.onMake?.(ids);
-                this.render();
+                afterSend();
             });
             relabel();
+            const pose = entry.pose;
+            const poseMenu = pose && <label class="lscg-photo-pose">Pose
+                <select aria-label="Pose" onChange={event => pose.pick(Number((event.target as HTMLSelectElement).value))}>
+                    <option value="-1" selected={pose.selected < 0}>Random</option>
+                    {pose.options.map((label, i) => <option value={String(i)} selected={pose.selected === i}>{label}</option>)}
+                </select></label> as HTMLElement;
             parts.push(title("Make a rendering with"), makes.map(m => {
                 const box = <input type="checkbox" checked={m.checked && !m.disabled} disabled={m.disabled}
                     onChange={() => { m.checked = box.checked; relabel(); }} /> as HTMLInputElement;
                 return <label class="lscg-photo-check" aria-disabled={String(!!m.disabled)}>{box}
                     <span><b>{m.label}</b>{m.note ? <small>{m.note}</small> : null}</span></label> as HTMLElement;
-            }), send);
+            }), poseMenu ?? null, send);
         }
-        return pop("Make a rendering", ...parts);
+        return parts;
+    }
+
+    /** The same options for the camera roll's sidebar, for the photo the stack is of. Null where there are none: a photo that was
+     *  taken before this session has nothing to send it with. */
+    makeFor(stackId: string, changed: () => void): HTMLElement | null {
+        const entry = this._entries.find(e => String(e.id) === stackId);
+        if (!entry || (!entry.handOff && !entry.makes?.length)) return null;
+        const row = (name: IconName, label: string, onClick: () => void, danger = false) =>
+            <button type="button" class={`lscg-photo-row-button${danger ? " lscg-photo-danger" : ""}`} onClick={onClick}>{icon(name)}<span>{label}</span></button> as HTMLElement;
+        const title = (text: string) => <div class="lscg-photo-popover-title">{text}</div> as HTMLElement;
+        entry.fromRoll = true;
+        const parts = this.makeParts(entry, row, title, changed);
+        return <div class="lscg-photo-make-side">{parts.flat().filter(c => !!c)}{entry.note ? <div class="lscg-photo-note" role="status">{entry.note}</div> : null}</div> as HTMLElement;
+    }
+
+    /** The camera roll has closed: what's made from now on comes up in the flyout again. */
+    rollClosed(): void {
+        this._entries.forEach(entry => { entry.fromRoll = false; });
     }
 }
 

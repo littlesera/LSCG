@@ -898,6 +898,24 @@
 		}
 	}
 
+	// Quiet: a small line above the send button, easy to miss until you want it.
+	.lscg-photo-pose {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6em;
+		padding: 0.2em 0.6em;
+		margin-top: var(--lscg-photo-gap);
+		font-size: 0.85em;
+		opacity: 0.8;
+
+		select {
+			min-width: 0;
+			max-width: 70%;
+			font: inherit;
+		}
+	}
+
 	.lscg-photo-send {
 		margin-top: var(--lscg-photo-gap);
 		font-weight: bold;
@@ -1058,6 +1076,48 @@
 
 	> * {
 		flex: none;
+	}
+
+	// The grid and what's picked, with the sidebar for making a rendering beside them when it's open.
+	> .lscg-photo-stack-body {
+		flex: 1 1 auto;
+		min-height: 0;
+		display: flex;
+		gap: var(--lscg-photo-gap);
+	}
+
+	.lscg-photo-stack-main {
+		flex: 1 1 auto;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--lscg-photo-gap);
+
+		// The grid takes what is left; what's picked keeps its height rather than being squeezed by it.
+		> .lscg-photo-stack-detail {
+			flex: none;
+		}
+	}
+
+	.lscg-photo-stack-side {
+		flex: none;
+		box-sizing: border-box;
+		width: min(19em, 45%);
+		padding: var(--lscg-photo-gap);
+		overflow: hidden auto;
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		text-align: left;
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+	.lscg-photo-make-side {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
 	}
 
 	.lscg-photo-row {
