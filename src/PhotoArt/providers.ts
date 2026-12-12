@@ -23,6 +23,8 @@ export interface PhotoRequest {
 }
 
 export interface BackendConfig {
+    /** Kept, with everything set up, but nothing is sent to it. */
+    disabled?: boolean;
     key?: string;
     model?: string;
     /** OpenAI: pixel size. Gemini: aspect ratio. */

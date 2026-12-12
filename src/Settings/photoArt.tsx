@@ -5,7 +5,7 @@ import { DomSettingsHost } from "./domSettingsHost";
 import { Button, ButtonRow, CheckboxRow, Chip, ChipTone, Expando, KitContext, Notice, openDialog, SectionLabel, SelectRow, Tabs, TextRow } from "Dom/kit";
 import { CONTENT_LEVEL_NAMES, ContentLevel } from "PhotoArt/describe";
 import { BackendConfig, BACKENDS } from "PhotoArt/providers";
-import { accountVault, backendConfig, contentLimit, forgetSecrets, keepsLocal, keyStatus, KeyItemState, KeyState, needsUnlock, setKeepLocal, saveSecrets, setBackendValue, setShareValue, shareConfig, unlockSecrets } from "PhotoArt/localConfig";
+import { accountVault, backendConfig, backendDisabled, contentLimit, forgetSecrets, keepsLocal, keyStatus, KeyItemState, KeyState, needsUnlock, setKeepLocal, saveSecrets, setBackendValue, setShareValue, shareConfig, unlockSecrets } from "PhotoArt/localConfig";
 import { removeUpload, ShareConfig, uploadPhoto } from "PhotoArt/share";
 import { s3Configured } from "PhotoArt/s3";
 import { base64ToBlob } from "PhotoArt/providers";
@@ -15,7 +15,7 @@ import { PHOTO_ZONES, PhotoZone, ZONE_NOUN } from "PhotoArt/framing";
 import { addBackend, backendList, makeMain, removeBackend, reorderBackends, unlisted } from "PhotoArt/backendList";
 
 interface Field {
-	key: Exclude<keyof BackendConfig, "limit">;
+	key: Exclude<keyof BackendConfig, "limit" | "disabled">;
 	label: string;
 	description?: string;
 	secret?: boolean;
@@ -182,8 +182,13 @@ export class GuiPhotoArt extends GuiSubscreen {
 	private backendList(ctx: KitContext): HTMLElement {
 		const s = this.settings;
 		const rows = new Map<PhotoBackend, HTMLElement>((Object.keys(FIELDS) as PhotoBackend[]).map(id => [id, Expando(ctx, {
-			summary: () => `${BACKENDS[id].label}${backendList(s)[0] === id ? " (main)" : ""}${BACKENDS[id].configured(backendConfig(id)) ? "" : " - not set up yet"}`,
+			summary: () => `${BACKENDS[id].label}${backendList(s)[0] === id ? " (main)" : ""}${backendDisabled(id) ? " - off" : BACKENDS[id].configured(backendConfig(id)) ? "" : " - not set up yet"}`,
 			content: [
+				CheckboxRow(ctx, {
+					label: "Send to this backend",
+					description: "Turn off to keep its settings but send nothing to it.",
+					get: () => !backendDisabled(id), set: v => { setBackendValue(id, "disabled", v ? undefined : true); ctx.changed(); },
+				}),
 				...this.backendRows(ctx, id),
 				...this.tryRows(ctx, id),
 				ButtonRow(ctx, {
@@ -680,6 +685,11 @@ export class GuiPhotoArt extends GuiSubscreen {
 							{ value: "Public", label: "Anyone with item permission" },
 						],
 						get: () => s.allowance ?? "Nobody", set: v => s.allowance = v as PhotoAllowance,
+					}),
+					CheckboxRow(ctx, {
+						label: "Take photos quietly",
+						description: "Every photo, selfie and selfie with someone is taken without a word in the room. Only the one you photograph is told, with a flash and a private message. Doesn't change who may send photos of them.",
+						get: () => s.quiet ?? false, set: v => s.quiet = v,
 					}),
 					CheckboxRow(ctx, {
 						label: "Keep my photos after I log out",

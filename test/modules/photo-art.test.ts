@@ -4,10 +4,10 @@ import { CoreModule } from "Modules/core";
 import { canSendPhotoOf, DEFAULT_PHOTO_PROMPT, PhotoArtModule, PhotoJob } from "Modules/photo-art";
 import { colorName, contentCheck, ContentLevel, fillPrompt, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf } from "PhotoArt/describe";
 import { ANATOMY_AVOID } from "PhotoArt/anatomy";
-import { FOOT_POSES, framingFor, HAND_POSES, HAND_VIEWS, NECK_POSES, partPoseFor, PHOTO_ZONES, PhotoZone, REFERENCE_BAND, THIGH_POSES, TUMMY_POSES, viewFor, ZONE_ACTIVITIES } from "PhotoArt/framing";
+import { FOOT_POSES, framingFor, partPoolFor, poseLabel, HAND_POSES, HAND_VIEWS, NECK_POSES, partPoseFor, PHOTO_ZONES, PhotoZone, REFERENCE_BAND, THIGH_POSES, TUMMY_POSES, viewFor, ZONE_ACTIVITIES } from "PhotoArt/framing";
 import { ONE_CHARACTER, ONE_CHARACTER_AVOID, PERSPECTIVE_AVOID, QUALITY_AVOID } from "PhotoArt/quality";
 import { guardsFor, posingFor } from "PhotoArt/shot";
-import { distanceInRoom, distanceTo, duoCaptions } from "PhotoArt/duo";
+import { cuddleWith, distanceInRoom, distanceTo, duoCaptions } from "PhotoArt/duo";
 import { accountVault, backendConfig, contentLimit, forgetSecrets, keepsLocal, keyStatus, migrateShare, needsUnlock, saveSecrets, setBackendValue, setKeepLocal, setShareValue, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
 import { openVault, sealVault } from "PhotoArt/vault";
 import { fetchHistory, historyAvailable, historyItem, objectName, removeUpload, ShareLabels, shareConfigured, slug, uploadPhoto } from "PhotoArt/share";
@@ -200,24 +200,48 @@ describe("content level", () => {
 		expect(promptValues(me(), false, "feet").attitude).not.toContain(";");
 	});
 
+	it("lists each foot pose once, by its own name, and turns the camera a little to one side", () => {
+		const labels = FOOT_POSES.map(poseLabel);
+		expect(new Set(labels).size).toBe(labels.length);
+		expect(new Set(FOOT_POSES.map(p => p.words)).size).toBe(FOOT_POSES.length);
+		expect(new Set(FOOT_POSES.map(p => p.tags)).size).toBe(FOOT_POSES.length);
+		// 22 to 30 degrees, left or right, for their own feet or someone else's.
+		for (const selfie of [true, false]) {
+			const low = viewFor("feet", selfie, false, () => 0);
+			const high = viewFor("feet", selfie, false, () => 0.99);
+			expect(low).toMatch(/about 22 degrees/);
+			expect(low).toContain("left");
+			expect(high).toMatch(/about 30 degrees/);
+			expect(high).toContain("right");
+		}
+		expect(viewFor("feet", true, true)).toBe("");
+	});
+
 	it("poses feet and a hand differently each time, and sits them down where the pose says so", () => {
 		const me = () => Object.assign(makeCharacter(), { IsPlayer: () => true }) as unknown as Character;
 		const seen = new Set<string>();
-		for (let i = 0; i < FOOT_POSES.length; i++) {
-			vi.spyOn(Math, "random").mockReturnValue(i / FOOT_POSES.length);
+		// Their own feet, standing: only standing poses they can hold with a phone in one hand.
+		const own = partPoolFor("feet", false, false, true, true);
+		expect(own.every(p => p.posture === "standing")).toBe(true);
+		expect(own.length).toBeGreaterThan(2);
+		// Down low nothing stands, and a photo of someone else's feet draws from them all.
+		expect(partPoolFor("feet", true, false, true, true).every(p => p.posture !== "standing")).toBe(true);
+		expect(partPoolFor("feet")).toEqual(FOOT_POSES);
+		for (let i = 0; i < own.length; i++) {
+			vi.spyOn(Math, "random").mockReturnValue(i / own.length);
 			const v = promptValues(me(), false, "feet");
-			const pose = FOOT_POSES[i];
+			const pose = own[i];
 			expect(v.frame).toContain(`Pose the feet and legs: ${pose.words}`);
 			expect(v.frame).toContain("This pose replaces the reference's pose entirely");
 			expect(v.tags).toContain(pose.tags);
 			expect(v.pose).toBe(pose.posture);
-			// A seated pose isn't also "standing", in the pose or in the tags.
-			if (pose.posture !== "standing") expect(v.tags.split(", ")).not.toContain("standing");
 			seen.add(pose.words);
 			vi.restoreAllMocks();
 		}
-		expect(seen.size).toBe(FOOT_POSES.length);
-		expect(FOOT_POSES.some(p => /crossed/.test(p.words)) && FOOT_POSES.some(p => /dangling/.test(p.words)) && FOOT_POSES.some(p => /pointed/.test(p.words))).toBe(true);
+		expect(seen.size).toBe(own.length);
+		// Plain poses only: nothing lifted toward the lens, and no leg crossed over a knee.
+		expect(FOOT_POSES.some(p => /crossed at the ankles/.test(p.words)) && FOOT_POSES.some(p => p.sole)).toBe(true);
+		expect(FOOT_POSES.some(p => /over the other knee|raised toward|lifted toward|kicked/.test(p.words))).toBe(false);
 		for (let i = 0; i < THIGH_POSES.length; i++) {
 			vi.spyOn(Math, "random").mockReturnValue(i / THIGH_POSES.length);
 			const v = promptValues(me(), false, "thighs");
@@ -230,7 +254,7 @@ describe("content level", () => {
 			vi.spyOn(Math, "random").mockReturnValue(i / NECK_POSES.length);
 			const v = promptValues(me(), false, "neck");
 			expect(v.frame).toContain(`Pose the head and neck: ${NECK_POSES[i].words}`);
-			expect(v.tags).toContain(NECK_POSES[i].tags);
+			NECK_POSES[i].tags.split(", ").forEach(tag => expect(v.tags.split(", ")).toContain(tag));
 			vi.restoreAllMocks();
 		}
 		for (let i = 0; i < HAND_POSES.length; i++) {
@@ -665,8 +689,8 @@ describe("content level", () => {
 			const me = Object.assign(makeCharacter(), { IsPlayer: () => true }) as unknown as Character;
 			frameSelfie("feet");
 			const feet = promptValuesWithFeet(me, false, "feet");
-			expect(feet.frame).toContain("exactly two legs, each running unbroken from the hip or hem to its own foot");
-			expect(feet.frame).toContain("not widened or shortened");
+			expect(feet.frame).toContain("exactly two legs, left and right the right way round, each running unbroken up and out of the frame");
+			expect(feet.frame).toContain("natural, slim proportion");
 			expect(feet.avoid).toContain("extra toes");
 			expect(feet.avoid).toContain("malformed legs");
 			const hands = promptValuesWithFeet(me, false, "hands");
@@ -872,12 +896,17 @@ describe("content level", () => {
 			expect(she.avoid).toContain("face");
 			expect(she.posing).toContain("natural and candid");
 			expect(she.guards).not.toContain("one head, two arms");
-			// Nothing worn over the torso: the skin is shown and flattered, with the tags that ask for it.
+			// Nothing worn over the torso: the prompt doesn't ask for skin, a navel or a midriff; the reference says what is there.
 			const bare = promptValuesWithFeet(Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" }) as unknown as Character, false, "tummy");
-			expect(bare.frame).toContain("Where the reference shows bare skin there");
-			expect(bare.frame).toContain("soft, smooth midriff");
-			expect(bare.tags).toContain("navel");
+			expect(bare.frame).toContain("exactly as the reference has it");
+			expect(bare.frame).toContain("whatever it shows there, covered or bare, stays as shown");
+			expect(bare.frame).not.toMatch(/midriff|navel|bare skin/i);
+			expect(bare.tags).not.toMatch(/midriff|navel|stomach/);
 			expect(bare.avoid).not.toContain("bare midriff");
+			// Nor do thighs: skin is the reference's to show.
+			const thighs = promptValuesWithFeet(Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" }) as unknown as Character, false, "thighs");
+			expect(thighs.frame).not.toMatch(/bare skin|smooth skin|along the skin/i);
+			expect(thighs.tags).not.toContain("smooth skin");
 		});
 
 		it("judges the waist from a name only where it says so outright, and otherwise leaves it to the reference", () => {
@@ -907,7 +936,7 @@ describe("content level", () => {
 			// A name that says it's cropped, or nothing on the torso, shows it.
 			const cropped = wearing("Cloth", "CropTop");
 			expect(waistOf(cropped.Appearance)).toBe("bare");
-			expect(tummy(cropped).frame).toContain("The reference shows the waist bare");
+			expect(tummy(cropped).frame).toContain("whatever it shows there, covered or bare, stays as shown");
 			expect(tummy(cropped).avoid).not.toMatch(/bare midriff/);
 		});
 
@@ -1074,7 +1103,8 @@ describe("content level", () => {
 			for (const zone of ["body", "feet"] as PhotoZone[]) {
 				const v = promptValues(barefoot, false, zone);
 				expect(v.posing).toContain("drawn pointing down on tiptoe");
-				expect(v.posing).toContain("soles flat on the floor");
+				// A body shot is told how bare feet stand; a foot shot has its pose named in the framing, so only the warning is here.
+				expect(v.posing).toContain(zone === "body" ? "soles flat on the floor" : "The feet rest as the pose says");
 				expect(v.avoid).toContain("tiptoes");
 			}
 			// A shot with no feet in it says nothing about them, and nor does a shod one.
@@ -2456,6 +2486,26 @@ describe("selfie with someone", () => {
 		expect(distanceTo(C)).toBe("far");
 	});
 
+	it("tells whose arms they are in from Echo's cuddle pairing, wherever they are in the room", () => {
+		const C = friend();
+		vi.stubGlobal("ChatRoomMapViewIsActive", () => false);
+		vi.stubGlobal("ChatRoomCharacter", [player(), {}, {}, {}, {}, C]);
+		const asset = { asset: "贴贴" };
+		const pair = (a: object, b: object) => { Object.assign(player(), { XCharacterDrawOrder: a }); Object.assign(C, { XCharacterDrawOrder: b }); };
+		pair({ nextCharacter: 2, associatedAsset: asset }, { prevCharacter: 1, associatedAsset: asset });
+		expect(player().MemberNumber).toBe(1);
+		expect(cuddleWith(C)).toBe("holding");
+		expect(distanceTo(C)).toBe("holding");
+		pair({ prevCharacter: 2, associatedAsset: asset }, { nextCharacter: 1, associatedAsset: asset });
+		expect(distanceTo(C)).toBe("held");
+		// one side not saying so, or another item, is no cuddle
+		pair({ prevCharacter: 2, associatedAsset: asset }, {});
+		expect(distanceTo(C)).toBe("far");
+		pair({ nextCharacter: 2, associatedAsset: { asset: "Leash" } }, { prevCharacter: 1, associatedAsset: asset });
+		expect(distanceTo(C)).toBe("far");
+		pair({}, {});
+	});
+
 	it("lets 'near' reach further in a bigger room, where the same gap is less of it", () => {
 		const at = (apart: number, size: number) => distanceInRoom(apart, size);
 		expect([at(1, 20), at(2, 20), at(4, 20), at(5, 20)]).toEqual(["close", "near", "near", "far"]);
@@ -3542,7 +3592,7 @@ describe("sharing photos", () => {
 					inRoll("Delete").click();
 					await vi.waitFor(() => expect(photoPanel.count).toBe(0));
 					await vi.waitFor(() => expect(cards()).toHaveLength(0));
-					expect(s.remove).toHaveBeenCalledTimes(3);
+					await vi.waitFor(() => expect(s.remove).toHaveBeenCalledTimes(3));
 				});
 
 				it("deletes a stack from the host, where it can, and takes it off the page", async () => {
@@ -3622,7 +3672,7 @@ describe("sharing photos", () => {
 				const stack = cards().find(c => c.querySelector(".lscg-photo-count"))!;
 				expect(stack.querySelector(".lscg-photo-count")!.textContent).toBe("2"); // pictures made from the photo
 				expect(stack.querySelector(".lscg-photo-pile")!.getAttribute("data-layers")).toBe("2");
-				// The newest picture is the cover, with the photo it was made from small in the corner.
+				// The first rendering, in the backends' order, is the cover, with the photo it was made from small in the corner.
 				const covers = stack.querySelectorAll<HTMLImageElement>(".lscg-photo-pile > img");
 				expect(covers).toHaveLength(1);
 				expect(stack.querySelector(".lscg-photo-inset img")).toBeTruthy();
@@ -3630,12 +3680,31 @@ describe("sharing photos", () => {
 				expect(alone.querySelector(".lscg-photo-inset")).toBeNull(); // a photo with nothing made from it is just itself
 				expect(alone.querySelector(".lscg-photo-count")).toBeNull();
 				stack.click();
-				expect(roll().querySelector('.lscg-photo-thumb[aria-pressed="true"]')!.getAttribute("aria-label")).toBe("Rendering 2");
+				expect(roll().querySelector('.lscg-photo-thumb[aria-pressed="true"]')!.getAttribute("aria-label")).toBe("Rendering 1");
 				inRoll("Rendering 2").click();
 				inRoll("Open").click();
 				expect(document.querySelector('[aria-label="Camera roll"]')).toBeNull();
 				expect(photoPanel.current).toBe(first);
 				expect(first.shown).toBe(1);
+			});
+
+			it("makes another rendering from a stack, in a sidebar, and leaves the flyout alone when it comes back", () => {
+				photoPanel.sharer = sharer();
+				const entry = take();
+				const onMake = vi.fn();
+				photoPanel.update(entry, { makes: [{ id: "openai", label: "OpenAI", checked: true }], onMake });
+				photoPanel.minimize();
+				photoPanel.showStacks();
+				cards()[0].click();
+				expect(roll().querySelector<HTMLElement>(".lscg-photo-stack-side")!.hidden).toBe(true);
+				inRoll("Make a rendering").click();
+				expect(roll().querySelector<HTMLElement>(".lscg-photo-stack-side")!.hidden).toBe(false);
+				inRoll("Send to OpenAI").click();
+				expect(onMake).toHaveBeenCalledWith(["openai"]);
+				// What comes back lands in the roll's stack, not in the flyout.
+				photoPanel.add(photo(), "Your picture", entry);
+				expect(document.querySelector(".lscg-photo-panel .lscg-photo-picture")).toBeNull();
+				expect(roll().querySelector(".lscg-photo-stack")!.getAttribute("aria-label")).toContain("1 rendering");
 			});
 
 			it("reads what's on the host as stacks, finds them by who's in them, and shares from them", async () => {

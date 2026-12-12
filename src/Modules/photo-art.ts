@@ -7,13 +7,13 @@ import { GuiPhotoArt } from "Settings/photoArt";
 import { getCharacter, hasRemotePermission, LSCG_SendLocal, SendChat, settingsSave } from "../utils";
 import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, forModeration, isRestrained, PromptValues, promptValues, youthWord, frameSelfie } from "PhotoArt/describe";
 import { BACKENDS, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
-import { backendConfig, contentLimit, migrateShare, onSettingsChange, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
+import { backendConfig, backendDisabled, contentLimit, migrateShare, onSettingsChange, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
 import { backendList } from "PhotoArt/backendList";
 import { fetchHistory, historyAvailable, removalAvailable, removeUpload, ShareLabels, shareConfigured, uploadPhoto } from "PhotoArt/share";
 import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, MakeOption, PhotoAbout, PhotoEntry, photoPanel, PhotoSharer } from "PhotoArt/panel";
 import type { ItemUseModule } from "./item-use";
 import { ONE_CHARACTER, styleHold } from "PhotoArt/quality";
-import { PhotoZone, ZONE_NOUN } from "PhotoArt/framing";
+import { PartPose, PhotoZone, poseLabel, ZONE_NOUN } from "PhotoArt/framing";
 import { indexedDbStore } from "PhotoArt/store";
 import { Distance, DISTANCES, Duo, duoCaptions, duoDetails, duoPrompt, getDown } from "PhotoArt/duo";
 
@@ -87,6 +87,8 @@ export interface PhotoJob {
     character?: Blob;
     /** What it's a photo of. */
     zone?: PhotoZone;
+    /** Makes the values again with a given pose, or a random one if none: for choosing the pose of the next rendering. */
+    repose?: (pose?: PartPose) => PromptValues;
     /** A "selfie with": `values` is then you, and this is the other, whose number is `memberNumber`. */
     duo?: Duo;
 }
@@ -95,6 +97,9 @@ export interface PhotoJob {
  *  or on a version without the setting, the answer is no. */
 export function canSendPhotoOf(target: Character): boolean {
     if (target.IsPlayer()) return true;
+    // TODO(remove before release): a local development build (`npm run watch`) may render anyone, to test with test characters.
+    // The define is false in a release build, so this is dead code there; the localStorage opt-in of Utilities/dev.ts is not used.
+    if (typeof LSCG_DEV !== "undefined" && LSCG_DEV) return true;
     const other = target as OtherCharacter;
     if (!ServerChatRoomGetAllowItem(Player, other)) return false;
     const level = other.LSCG?.PhotoArtModule?.allowance ?? "Nobody";
@@ -106,6 +111,7 @@ export class PhotoArtModule extends BaseModule {
     private readonly _running = new Map<PhotoBackend, AbortController>();
     /** Which of a photo's backends are waiting to be sent to, being sent to now, and what to say about it. */
     private readonly _makes = new WeakMap<PhotoEntry, { waiting: Set<PhotoBackend>; busy: Set<PhotoBackend>; notes: string[] }>();
+    private readonly _picked = new WeakMap<PhotoEntry, PartPose>();
     private _refusals: Partial<Record<PhotoBackend, number>> = {};
 
     get settingsScreen(): Subscreen | null {
@@ -173,7 +179,9 @@ export class PhotoArtModule extends BaseModule {
 
     createJob(C: Character, photoDataUrl: string, characterDataUrl?: string, zone: PhotoZone = "body"): PhotoJob {
         const values = promptValues(C, this.settings.craftText, zone);
+        const dominance = -Infinity;
         return {
+            repose: pose => promptValues(C, this.settings.craftText, zone, dominance, pose),
             memberNumber: C.MemberNumber!,
             ...contentCheck(C),
             values,
@@ -343,7 +351,10 @@ export class PhotoArtModule extends BaseModule {
         remove: link => removeUpload(link, shareConfig()),
         hasHistory: () => historyAvailable(shareConfig()),
         history: () => fetchHistory(shareConfig()),
-        people: () => ChatRoomCharacter.filter(c => !c.IsPlayer()).map(c => ({ id: c.MemberNumber!, name: CharacterNickname(c) })),
+        people: () => ChatRoomCharacter.filter(c => !c.IsPlayer()).map(c => {
+            const nick = CharacterNickname(c);
+            return { id: c.MemberNumber!, name: nick === c.Name ? nick : `${nick} [${c.Name}]`, title: `Member number ${c.MemberNumber}` };
+        }),
         toRoom: link => SendChat(link),
         toPerson: (id, link) => {
             // Older versions of the game have no function for it, and then it isn't shown to you as sent.
@@ -356,7 +367,7 @@ export class PhotoArtModule extends BaseModule {
 
     /** Where each photo may go: the main backend first, then the others in the list. */
     private targets(): PhotoBackend[] {
-        return backendList(this.settings);
+        return backendList(this.settings).filter(id => !backendDisabled(id));
     }
 
     /** Whether a photo waits for the player's say-so before it's sent there. A hand-off only readies a tab: nothing leaves. */
@@ -391,7 +402,7 @@ export class PhotoArtModule extends BaseModule {
         if (!rows.some(r => !r.disabled)) {
             for (const id of Object.keys(BACKENDS) as PhotoBackend[]) {
                 const info = BACKENDS[id];
-                if (info.generate && !targets.includes(id) && job.level <= contentLimit(id) && info.configured(backendConfig(id)))
+                if (info.generate && !backendDisabled(id) && !targets.includes(id) && job.level <= contentLimit(id) && info.configured(backendConfig(id)))
                     rows.push({ id, label: info.label, checked: false });
             }
         }
@@ -405,7 +416,25 @@ export class PhotoArtModule extends BaseModule {
             note: state.notes.join(" "),
             makes: this.makeRows(job, [...state.waiting], [...state.busy]),
             onMake: ids => { void this.deliverSome(entry, job, ids as PhotoBackend[]); },
+            pose: this.poseChoice(entry, job),
         });
+    }
+
+    /** A way to pick the pose for the next rendering, where the photo has poses. */
+    private poseChoice(entry: PhotoEntry, job: PhotoJob): PhotoEntry["pose"] {
+        const poses = job.values.poses;
+        if (!job.repose || !poses || poses.length < 2) return undefined;
+        const picked = this._picked.get(entry);
+        return {
+            options: poses.map(poseLabel),
+            selected: picked === undefined ? -1 : poses.findIndex(p => p.words === picked.words),
+            pick: index => {
+                const pose = index < 0 ? undefined : poses[index];
+                if (pose) this._picked.set(entry, pose); else this._picked.delete(entry);
+                job.values = job.repose!(pose);
+                this.publish(entry, job);
+            },
+        };
     }
 
     private makesOf(entry: PhotoEntry) {

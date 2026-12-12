@@ -28,6 +28,9 @@ export function backendConfig(backend: PhotoBackend): BackendConfig {
     return { ...BACKENDS[backend].defaults, ...load()[backend] };
 }
 
+/** Whether it's switched off: its settings are kept, but nothing is sent to it. */
+export const backendDisabled = (backend: PhotoBackend): boolean => !!backendConfig(backend).disabled;
+
 /** An empty value goes back to the default. */
 export function setBackendValue<K extends keyof BackendConfig>(backend: PhotoBackend, field: K, value: BackendConfig[K]): void {
     const stored = load();

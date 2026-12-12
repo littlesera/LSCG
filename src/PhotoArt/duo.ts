@@ -7,7 +7,8 @@ import { ARMS_LENGTH, IN_A_MIRROR, PromptValues } from "./describe";
 import { DEFAULT_HANDOFF_STYLE, HandOffPromptOptions } from "./panel";
 import { NATURAL_POSE } from "./shot";
 
-export type Distance = "close" | "near" | "far";
+/** `holding` and `held` are for Echo's "in arms" cuddle: you hold them, or they hold you. */
+export type Distance = "close" | "near" | "far" | "holding" | "held";
 
 /** The further off the other is, the less they know of the picture: ready for it beside you, aware of it a little way off,
  *  and not aware of it at all across the room. */
@@ -20,6 +21,18 @@ export const DISTANCES: Record<Distance, { words: string; tags: string; aware: s
         words: "a step or two behind them, noticeably smaller in the frame", tags: "standing behind",
         aware: "They know a picture is being taken, but it has interrupted what they were doing, and they glance at the lens.",
         mood: "looking at viewer, glancing, candid, caught in the moment",
+    },
+    holding: {
+        words: "held in the arms of the one taking the selfie, cradled against them with the taker's free arm around them, snuggled "
+            + "in close, both large in the frame and almost overlapping",
+        tags: "cuddling, snuggling, held in arms, hug, close together",
+        aware: "They know the selfie is being taken and are ready for it, relaxed and happy in the embrace, looking into the lens.",
+    },
+    held: {
+        words: "holding the one taking the selfie in their arms, who is snuggled into their embrace, the other's arms wrapped around "
+            + "them, both large in the frame and almost overlapping",
+        tags: "cuddling, snuggling, held in arms, hug, close together",
+        aware: "They know the selfie is being taken and are ready for it, relaxed and happy holding the other close, looking into the lens.",
     },
     far: {
         words: "well back across the room, small in the frame, caught in the background", tags: "distant, in background",
@@ -94,8 +107,27 @@ export function distanceInRoom(apart: number, roomSize: number): Distance {
     return apart <= 1 ? "close" : apart <= near ? "near" : "far";
 }
 
+/** The name of the item Echo's activity mod wears for "in arms", and the state it syncs for each of the pair. */
+const ECHO_CUDDLE = "贴贴";
+interface EchoPair { prevCharacter?: number; nextCharacter?: number; associatedAsset?: { asset?: string } }
+const pairOf = (C: Character): EchoPair | undefined => (C as unknown as { XCharacterDrawOrder?: EchoPair }).XCharacterDrawOrder;
+
+/** Whether either is in the other's arms, by Echo's pairing: the one holding has `nextCharacter` set to the one held, who has
+ *  `prevCharacter` set back. Both must say so, and name the cuddle item. */
+export function cuddleWith(other: Character): "holding" | "held" | undefined {
+    const mine = pairOf(Player);
+    const theirs = pairOf(other);
+    if (mine?.associatedAsset?.asset !== ECHO_CUDDLE || theirs?.associatedAsset?.asset !== ECHO_CUDDLE) return undefined;
+    if (mine.nextCharacter === other.MemberNumber && theirs.prevCharacter === Player.MemberNumber) return "holding";
+    if (mine.prevCharacter === other.MemberNumber && theirs.nextCharacter === Player.MemberNumber) return "held";
+    return undefined;
+}
+
 /** By map tiles in the map view, otherwise by places apart in the room's line-up. */
 export function distanceTo(other: Character): Distance {
+    // In each other's arms, they are as close as can be, however far apart the room puts them.
+    const cuddle = cuddleWith(other);
+    if (cuddle) return cuddle;
     const mine = Player.MapData?.Pos;
     const theirs = other.MapData?.Pos;
     if (ChatRoomMapViewIsActive() && mine && theirs) {
