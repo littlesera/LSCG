@@ -21,14 +21,13 @@ export const DEFAULT_PHOTO_PROMPT = "Redraw the supplied reference as one finish
     + "The character is a fictional adult.\n"
     + "{{frame}}\n"
     + "{{view}}\n"
-    + "Treat the reference as authoritative for who the character is and what they wear: keep the same face, hairstyle, hair colour, eye colour, skin tone, distinctive features, "
-    + "proportions, clothing, accessories, gear and colours. Do not redesign, replace, omit or add details. "
-    + "Every print, logo, lettering and rip stays on the same garment, in the same place, as shown.\n"
+    // What the reference decides, for the shot: one without the face doesn't ask for the face kept.
+    + "{{fidelity}}\n"
     + "{{body}}\n"
     + "{{posing}}\n"
     + "{{selfie}}\n"
-    + "Improve materials, textures, lighting, atmospheric depth and cinematic composition. "
-    + "A new camera angle is welcome if the character stays clearly recognisable.\n"
+    // Every shot already names its camera angle, or has it fixed by a mirror or a view from behind: inviting another undoes it.
+    + "Improve materials, textures, lighting, atmospheric depth and cinematic composition.\n"
     + "{{guards}}\n"
     + `${styleHold("{{style}}")}\n`
     + "Exactly one standalone image: no collage, no panels, no extra characters, no new text (keep what is printed on the clothing).\n"
@@ -261,6 +260,9 @@ export class PhotoArtModule extends BaseModule {
         template = angle ? template.replaceAll("{{angle}}", angle) : template.replaceAll("{{angle}}, ", "").replaceAll("{{angle}}", "");
         let values = job.values;
         if (BACKENDS[backend].tagged) values = { ...values, attitude: values.mood };
+        // Tags can't point at a picture, so a custom room is left out of them.
+        if (BACKENDS[backend].tagged && values.customRoom)
+            values = { ...values, background: "", scene: values.scene.replace(` The setting is the ${values.background}.`, "") };
         if (job.duo) {
             // The shared prompt keeps the style and setting; each one's own tags go separately.
             template = `duo, cowboy shot, ${template.replace("solo, ", "")}`;

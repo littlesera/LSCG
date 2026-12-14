@@ -192,12 +192,15 @@ describe("photo content level (real BC data)", () => {
 		expect(level(["Cloth", "Swimsuit1"])).toBe(ContentLevel.Clothed);
 	});
 
-	it("bars age-play assets, but not a babydoll nightie", () => {
-		for (const [group, name] of [["Cloth", "AdultBabyDress1"], ["Panties", "Diapers1"], ["ItemMouth", "PacifierGag"],
+	it("bars age-play assets, but not a babydoll nightie or a puffy dress", () => {
+		for (const [group, name] of [["ItemTorso", "AdultBabyHarness"], ["Panties", "Diapers1"], ["ItemMouth", "PacifierGag"],
 			["ItemMouth", "PaciGag"], ["ItemMouth", "RegressedMilk"], ["ItemMouth", "MilkBottle"], ["ItemHandheld", "Rattle"], ["ItemDevices", "Crib"],
 			["ItemDevices", "Stroller"], ["ItemDevices", "Highchair"], ["ItemDevices", "Potty"]] as const)
 			expect(contentCheck(dressed([group, name])).barred, name).toBeTruthy();
 		expect(contentCheck(dressed(["Cloth", "BabydollDress1"])).barred).toBeUndefined();
+		// BC's code names for its puffy dresses say "AdultBaby"; the dresses themselves are for anyone.
+		for (const dress of ["AdultBabyDress1", "AdultBabyDress2", "AdultBabyDress3", "AdultBabyDress4"])
+			expect(contentCheck(dressed(["Cloth", dress])).barred, dress).toBeUndefined();
 	});
 
 	it("allows school and Lolita cosplay, except in an exposed photo", () => {

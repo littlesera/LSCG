@@ -23,6 +23,7 @@ const DRAWN = {
     prompt: "M6 3h9l4 4v14H6zM9 12h7M9 16h7",
     picture: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01",
     text: "M6 4h12v16H6zM9 9h6M9 13h6",
+    paste: "M9 4h6v3H9zM9 5H6v16h12V5h-3M9 12h6M9 16h4",
     hand: "M7 11V5a2 2 0 0 1 4 0v5m0-1V4a2 2 0 0 1 4 0v6m0-3a2 2 0 0 1 4 0v7a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-3-5a2 2 0 0 1 3-2l2 2",
     room: "M4 11l8-7 8 7v9H4z",
     person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6",

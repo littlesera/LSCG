@@ -104,8 +104,10 @@ const FEET: Record<Look, { bare: Framing; shod: Framing }> = {
     },
 };
 
-/** What to add to a close shot's framing so what's in it looks good, for this kind of character. */
-export function aestheticFor(zone: CloseZone, who: Look, shod = false, waist: Waist = "bare"): Framing {
+/** What to add to a close shot's framing so what's in it looks good, for this kind of character. With the eyes covered, a face
+ *  isn't flattered with bright eyes: asked for, they're drawn over the blindfold. */
+export function aestheticFor(zone: CloseZone, who: Look, shod = false, waist: Waist = "bare", blind = false): Framing {
     if (zone === "tummy" && waist !== "bare") return COVERED_TUMMY[who];
-    return zone === "feet" ? FEET[who][shod ? "shod" : "bare"] : LOOKS[zone][who];
+    const chosen = zone === "feet" ? FEET[who][shod ? "shod" : "bare"] : LOOKS[zone][who];
+    return blind ? { ...chosen, words: chosen.words.replace(", bright expressive eyes", ""), tags: chosen.tags.replace(", detailed eyes", "") } : chosen;
 }

@@ -1,5 +1,17 @@
 [
     {
+        "version": "0.9.25",
+        "date": "2026-12-14",
+        "items": [
+            {
+                "kind": "new",
+                "title": "Paste a saved result",
+                "summary": "Finishing a rendering yourself? Copy the picture where you made it and paste it back under Make a rendering, or press Ctrl+V with that menu open, instead of saving it and uploading the file.",
+                "enabledBy": "PhotoArtModule.enabled"
+            }
+        ]
+    },
+    {
         "version": "0.9.24",
         "date": "2026-12-10",
         "items": [
