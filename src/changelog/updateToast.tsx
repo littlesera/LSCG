@@ -1,5 +1,5 @@
 import { h } from "tsx-dom";
-import { Release } from "./releaseNotes";
+import { rankNotes, Release } from "./releaseNotes";
 import { isNewInstall, markAnnounced, unannouncedReleases } from "./updateState";
 import { canLeaveForSettings, openLscgScreen, WHATS_NEW_SCREEN } from "./navigate";
 
@@ -11,7 +11,8 @@ const MAX_TITLES = 3;
 const SETTINGS_PATH = "Preferences > Extensions > LSCG Settings";
 
 function show(releases: Release[]): void {
-    const titles = releases.flatMap(r => r.items.map(i => i.title));
+    // The most important first, whichever release it came in: a fix in the latest patch doesn't take a feature's place.
+    const titles = rankNotes(releases).map(note => note.title);
     const more = titles.length - MAX_TITLES;
     const message = <span>
         {titles.slice(0, MAX_TITLES).map(title => <span style="display: block">{`• ${title}`}</span>)}

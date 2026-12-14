@@ -1,7 +1,8 @@
 // Update notices: what a player is told about after updating, once, without touching their beep log.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreModule } from "Modules/core";
-import { RELEASES, type Release } from "changelog/releaseNotes";
+import { rankNotes, RELEASES, type Release } from "changelog/releaseNotes";
+import { whatsNewLayout } from "Settings/whatsNew";
 import { initGuideState, markAnnounced, markRead, markTourOffered, releasesSince, shouldOfferTour, unannouncedReleases, unreadReleases } from "changelog/updateState";
 import { placeCard } from "Tour/tour";
 import { announceLoaded, NOTICE_DELAY_MS } from "changelog/updateToast";
@@ -148,8 +149,10 @@ describe("the notice on loading", () => {
         expect(g.ToastManager.success).not.toHaveBeenCalled();
         const [message, options] = shown();
         expect(options.title).toContain(LSCG_VERSION);
-        expect(message.textContent).toContain(RELEASES[0].items[0].title);
-        expect(message.textContent).toMatch(/and \d+ more/);
+        // The most important first, from whichever release: not the newest patch's notes.
+        const lines = [...message.children].map(line => line.textContent!.replace(/^• /, ""));
+        expect(lines.slice(0, 3)).toEqual(rankNotes(unannouncedReleases()).slice(0, 3).map(n => n.title));
+        expect(lines[3]).toMatch(/^and \d+ more$/);
         // Only counted as announced once it is actually on screen.
         expect(unannouncedReleases()).not.toEqual([]);
         options.onShow();
@@ -172,6 +175,29 @@ describe("the notice on loading", () => {
             // Where it can't, it says where to find the page instead.
             expect(g.ToastManager.info).toHaveBeenCalledTimes(opened ? 1 : 2);
         });
+});
+
+describe("What's New after skipping versions", () => {
+    const fix = (title: string) => ({ kind: "fix" as const, title, summary: "." });
+    const releases: Release[] = [
+        { version: "1.0.3", date: "", items: [fix("small fix")] },
+        { version: "1.0.2", date: "", items: [note("big feature"), fix("old fix")] },
+        { version: "1.0.1", date: "", items: [note("read already")] },
+    ];
+
+    it("puts everything unread first as one list, most important first, and folds the releases below", () => {
+        const { since, open } = whatsNewLayout(releases, new Set(["1.0.3", "1.0.2"]));
+        expect(since).toMatchObject({ from: "1.0.2", to: "1.0.3" });
+        expect(since!.notes.map(n => n.title)).toEqual(["big feature", "small fix", "old fix"]);
+        expect(releases.filter(open)).toEqual([]);
+    });
+
+    it("just opens the release when there is only one to read", () => {
+        const { since, open } = whatsNewLayout(releases, new Set(["1.0.3"]));
+        expect(since).toBeUndefined();
+        expect(releases.filter(open).map(r => r.version)).toEqual(["1.0.3"]);
+        expect(whatsNewLayout(releases, new Set()).since).toBeUndefined();
+    });
 });
 
 describe("revealSetting", () => {
