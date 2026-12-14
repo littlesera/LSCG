@@ -2,7 +2,7 @@ import { h } from "tsx-dom";
 import { getModule } from "modules";
 import { LSCG_CHANGES } from "utils";
 import { Button, Chip, ChipTone, Notice, Panel } from "Dom/kit";
-import { NoteKind, ReleaseNote, RELEASES } from "changelog/releaseNotes";
+import { NoteKind, rankNotes, Release, ReleaseNote, RELEASES } from "changelog/releaseNotes";
 import { markRead, readVersion, releasesSince } from "changelog/updateState";
 import { goToScreen, settingsLockReason, WHATS_NEW_SCREEN } from "changelog/navigate";
 import { startTour } from "Tour/tour";
@@ -22,6 +22,20 @@ function isOn(path: string): boolean {
     const settings = getModule(module)?.settings as unknown as Record<string, unknown> | undefined;
     return !!settings?.[key];
 }
+
+/** How the page is laid out for someone who hasn't read `unread`'s releases. Updating past several at once (from main, a
+ *  patch at a time on dev), their notes come first as one list, most important first, so a big feature isn't buried under
+ *  the latest small fix; the releases themselves are kept below, folded. With one release unread, it simply starts open. */
+export function whatsNewLayout(releases: Release[], unread: Set<string>): {
+    since?: { from: string; to: string; notes: ReleaseNote[] };
+    open: (release: Release) => boolean;
+} {
+    const fresh = releases.filter(release => unread.has(release.version));
+    if (fresh.length < 2) return { open: release => unread.has(release.version) };
+    return { since: { from: fresh[fresh.length - 1].version, to: fresh[0].version, notes: rankNotes(fresh) }, open: () => false };
+}
+
+const changes = (n: number) => `${n} ${n === 1 ? "change" : "changes"}`;
 
 /** The release notes bundled with this version. */
 export class GuiWhatsNew extends GuiSubscreen {
@@ -67,18 +81,29 @@ export class GuiWhatsNew extends GuiSubscreen {
         const unread = new Set(releasesSince(this._unreadSince ?? LSCG_VERSION).map(r => r.version));
         if (!releases.length)
             return Panel([Notice("Nothing to show yet.")]);
-        // Each release folds away; the ones not yet seen start open.
-        return Panel(releases.map(release => {
+        const { since, open } = whatsNewLayout(releases, unread);
+        const rolledUp = since
+            ? <details class="lscg-news-release lscg-news-since" open>
+                <summary>
+                    <h2>Since you last looked</h2>
+                    {Chip("New", { tone: "ok" })}
+                    <small class="lscg-kit-desc">{`v${since.from} to v${since.to} · ${changes(since.notes.length)}`}</small>
+                </summary>
+                {since.notes.map(note => this.card(note))}
+            </details> as HTMLElement
+            : null;
+        // Each release folds away.
+        return Panel([rolledUp, ...releases.map(release => {
             const isNew = unread.has(release.version);
-            return <details class="lscg-news-release" open={isNew}>
+            return <details class="lscg-news-release" open={open(release)}>
                 <summary>
                     <h2>{`v${release.version}`}</h2>
                     {isNew ? Chip("New", { tone: "ok" }) : null}
-                    <small class="lscg-kit-desc">{`${release.date} · ${release.items.length} ${release.items.length === 1 ? "change" : "changes"}`}</small>
+                    <small class="lscg-kit-desc">{`${release.date} · ${changes(release.items.length)}`}</small>
                 </summary>
                 {release.items.map(note => this.card(note))}
             </details> as HTMLElement;
-        }));
+        })].filter((part): part is HTMLElement => !!part));
     }
 
     Load(): void {
