@@ -20,6 +20,66 @@ export const NATURAL_POSE = "The reference is a flat game render: its stiff, fro
     + "The reference's arm and hand positions, such as hands held at the waist, are placeholders too: do not copy them, and take "
     + "any pose named below instead. Do not default to a hand resting on the chest. " + CANDID;
 
+/** Where on the body something is worn. A close shot shows only some of these, and says only what is worn there. "jaw" is the
+ *  lower face, which a picture of the neck still shows; "shoulders", what a portrait shows below the head. */
+export type Region = "head" | "jaw" | "neck" | "shoulders" | "chest" | "arms" | "hands" | "waist" | "back" | "hips" | "thighs" | "shins" | "feet";
+
+const HAIR: Region[] = ["head", "jaw"];
+const TOP: Region[] = ["shoulders", "chest", "arms", "waist", "back"];
+/** BC's own slots, by where they're worn. A slot not here (one the game or a mod adds later) is placed by its name, and if
+ *  that says nothing, it's left to the whole-body photo: listed as worn on a hand, it's drawn there. */
+const SLOT_REGIONS: Record<string, Region[] | ((name: string) => Region[])> = {
+    HairFront: HAIR, HairBack: HAIR, FacialHair: HAIR, Mouth: HAIR, ItemMouth: HAIR, ItemMouth2: HAIR, ItemMouth3: HAIR, ItemEars: HAIR,
+    Eyes: ["head"], Eyes2: ["head"], Eyebrows: ["head"], EyeShadow: ["head"], Head: ["head"], Hat: ["head"], Glasses: ["head"], Mask: ["head"],
+    FaceMarkings: ["head"], HairAccessory1: ["head"], HairAccessory2: ["head"], HairAccessory3: ["head"], ItemHead: ["head"], ItemHood: ["head"], ItemNose: ["head"],
+    // Mostly earrings and face piercings, and one anklet.
+    Jewelry: name => /anklet/i.test(name) ? ["feet"] : HAIR,
+    Necklace: ["neck", "chest"], ItemNeck: ["neck"], ItemNeckAccessories: ["neck"], ItemNeckRestraints: ["neck"],
+    Cloth: TOP, ClothOuter: TOP, Decals: ["chest"], Suit: [...TOP, "hips"],
+    // Scarves, collars, cuffs, capes, hoods and aprons.
+    ClothAccessory: name => /cuff/i.test(name) ? ["arms", "hands"] : /cape|cloak|bolero|shoulder/i.test(name) ? ["shoulders", "back", "arms"]
+        : /hood/i.test(name) ? ["head", "back"] : /apron|ruffle|layer/i.test(name) ? ["waist", "hips"] : ["neck", "shoulders", "chest"],
+    Bra: ["shoulders", "chest"], ItemBreast: ["chest"], ItemNipples: ["chest"], ItemNipplesPiercings: ["chest"],
+    Corset: ["chest", "waist", "back"], ItemTorso: ["chest", "waist", "back"], ItemTorso2: ["chest", "waist", "back"],
+    ItemArms: ["arms", "hands", "back"], Gloves: ["arms", "hands"], Bracelet: ["hands"], HandAccessoryLeft: ["hands"], HandAccessoryRight: ["hands"], ItemHands: ["hands"],
+    ClothLower: ["waist", "hips", "thighs"], Panties: ["hips"], ItemPelvis: ["waist", "hips"], ItemVulva: ["hips"], ItemVulvaPiercings: ["hips"],
+    // A tail hangs behind, and wings rise from the shoulder blades: neither is in a picture of the thighs, or of the hips from behind.
+    ItemButt: ["hips"], ItemAddon: ["waist", "hips"], TailStraps: ["back"], Wings: ["shoulders"],
+    // Tights may or may not cover the foot: shown with the feet, but not insisted on there.
+    Garters: ["hips", "thighs"], SuitLower: ["hips", "thighs", "shins"], ItemLegs: ["thighs", "shins"],
+    // Stockings reach the thighs; socks stop below the knee.
+    Socks: name => /stocking|thigh|pantyhose|tights|over.?knee/i.test(name) ? ["thighs", "shins", "feet"] : ["shins", "feet"],
+    AnkletLeft: ["feet"], AnkletRight: ["feet"], Shoes: ["feet"], ItemBoots: ["feet", "shins"], ItemFeet: ["feet", "shins"],
+    // Most markings could be anywhere: only a womb tattoo says where.
+    BodyMarkings: name => /womb/i.test(name) ? ["waist"] : [],
+    Nipples: ["chest"],
+    // Held, furniture, or not worn at all: only the whole-body photo has them.
+    ItemHandheld: [], ItemDevices: [], ItemMisc: [], ItemScript: [], Pronouns: [], Height: [], BodyStyle: [], BodyUpper: [], BodyLower: [],
+    ArmsLeft: [], ArmsRight: [], HandsLeft: [], HandsRight: [], Pussy: [], Blush: [], Fluids: [], Emoticon: [],
+};
+SLOT_REGIONS.SocksLeft = SLOT_REGIONS.SocksRight = SLOT_REGIONS.Socks;
+
+/** For a slot BC doesn't have, what its name says. Feet first, so "Toe Rings" are on the feet; the head before the hands, so
+ *  "Earrings" are on the ears. */
+const GUESSED: [RegExp, Region[]][] = [
+    [/ankle|anklet|\btoe|foot|feet|shoe|boot|sock|heel/i, ["feet", "shins"]],
+    [/\bear|hair|eye|brow|\blip|mouth|face|head|\bhat\b|mask|glass|nose/i, ["head"]],
+    [/neck|collar|choker/i, ["neck"]],
+    [/glove|hand|finger|nail|ring|wrist|bracelet/i, ["hands"]],
+    [/thigh|garter|stocking|\bleg/i, ["thighs", "shins"]],
+    [/tail/i, ["back"]],
+    [/wing/i, ["shoulders"]],
+    [/\bbra\b|breast|chest|nipple/i, ["chest"]],
+];
+
+/** Where something is worn: `slot` is its group's name (without a mod's suffix), `name` its own name and description, and
+ *  `label` the group's description, read for a slot BC doesn't have. */
+export function regionsOf(slot: string, name = "", label = ""): Region[] {
+    const known = SLOT_REGIONS[slot];
+    if (known) return typeof known === "function" ? known(name) : known;
+    return GUESSED.find(([pattern]) => pattern.test(`${slot} ${label}`))?.[1] ?? [];
+}
+
 export interface ShotNeeds {
     /** A pose for the whole body. Close shots are posed by their framing, and only asked to be candid. */
     posing: boolean;
@@ -33,47 +93,42 @@ export interface ShotNeeds {
     anatomy: string;
     /** Whether the whole scene is in view, with a floor and furniture to share a perspective with. */
     scene: boolean;
-    /** What is worn there: false for what can't be in the picture, which only invites drawing more than the frame. */
-    shows: (slot: string) => boolean;
-    /** Of those, what the shot is of and must keep, said outright (default: all of them), and where it is worn. */
-    keeps?: (slot: string) => boolean;
+    /** Where on the body the picture shows; none for the whole of them. What is worn anywhere else isn't said, since it only
+     *  invites drawing more than the frame. */
+    shows?: Region[];
+    /** Of those, what the shot is of and must keep, said outright (default: none), and where it is worn. */
+    keeps?: Region[];
+    keepWhere?: string;
     /** Whether a garment that reaches the legs or feet (a long dress or gown) is part of the shot, as it hangs over them. */
     reaches?: boolean;
-    keepWhere?: string;
+    /** Whether the face is in the picture, so the reference's face, hair and eyes are kept, and there's someone to recognise. */
+    face: boolean;
 }
-
-const HEAD = /^(Hair|Eyes|Eyebrows|Mouth|Hat|Glasses|Mask|Head|Blindfold|ItemHead|ItemHood|ItemMouth|ItemEars|ItemNose)/;
-const HANDS = /^(Gloves|Bracelet|HandAccessory|ItemHands)/;
-/** Gloves, cuffs and the like on the hands: left out of shots where the hands aren't, and kept where they are. */
-export const isHandSlot = (slot: string): boolean => HANDS.test(slot);
-const FEET = /^(Shoes|ItemBoots|ItemFeet|Socks|Garters)/;
-const LEGS = /^(ItemLegs|ClothLower|Panties|SuitLower)/;
-
-// What can't be in a picture of a foot or a hand, said as what to leave out: a slot the game or a mod adds later, such as
-// an anklet or a ring, is then kept rather than lost.
-const UPPER = /^(Cloth|ClothOuter|ClothAccessory|Bra|Suit|Necklace|ItemNeck\w*|ItemBreast|ItemTorso2?|ItemNipples\w*|ItemHandheld|ItemMisc)$/;
-const ARMS = /^ItemArms$/;
-const PELVIS = /^(Panties|ItemPelvis|ItemVulva\w*|ItemButt)$/;
-const except = (...patterns: RegExp[]) => (slot: string) => !patterns.some(pattern => pattern.test(slot));
 
 const FACE_ANATOMY = "Anatomy for this shot: one face with two eyes, a nose and a mouth, natural symmetry and proportions, and ears or "
     + "other features only as described. Nothing is duplicated or merged. A hand in view has five fingers and is the character's own.";
-const NECK_ANATOMY = "Anatomy for this shot: one neck, with the jaw, shoulders and collarbones natural, symmetrical and in proportion, "
-    + "and nothing stretched or doubled. A hand in view has five fingers and is the character's own.";
+/** What the face's anatomy says of features that are covered: asked for "two eyes", a model draws them over a blindfold. */
+const faceParts = (covered: { eyes?: boolean; mouth?: boolean }): string =>
+    `${covered.eyes ? "its eyes covered as described" : "two eyes"}, a nose and ${covered.mouth ? "its mouth covered as described" : "a mouth"}`;
+const NECK_ANATOMY = "Anatomy for this shot: one neck of natural length and width, joined smoothly to the jaw and shoulders, the collarbones "
+    + "symmetrical, and nothing stretched or doubled, with no extra folds or doubled chin. A hand in view has five fingers and is the character's own.";
 const TORSO_ANATOMY = "Anatomy for this shot: one torso with natural, symmetrical proportions and a believable waist and shoulders. "
     + "Any arm in view is one of two, ending in a hand of five fingers, and nothing is duplicated or merged.";
 
 const NEEDS: Record<PhotoZone, ShotNeeds> = {
-    body: { posing: true, demeanour: true, build: true, footwear: true, anatomy: ANATOMY_GUARD, scene: true, shows: () => true },
-    face: { posing: false, demeanour: true, build: false, footwear: false, anatomy: FACE_ANATOMY, scene: false, shows: except(FEET, LEGS, HANDS) },
-    neck: { posing: false, demeanour: false, build: false, footwear: false, anatomy: NECK_ANATOMY, scene: false, shows: except(FEET, LEGS, HANDS), keeps: slot => /^(ItemNeck|Necklace|Collar|Scarf)/.test(slot), keepWhere: "the neck" },
-    torso: { posing: false, demeanour: false, build: true, footwear: false, anatomy: TORSO_ANATOMY, scene: false, shows: except(HEAD, FEET, LEGS) },
-    tummy: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, shows: except(HEAD, FEET, HANDS) },
-    butt: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, shows: except(HEAD, FEET, HANDS), keepWhere: "the lower back and hips", keeps: () => true, reaches: true },
-    thighs: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, shows: except(HEAD, FEET, HANDS), keepWhere: "the thighs and legs", keeps: () => true, reaches: true },
-    feet: { posing: false, demeanour: false, build: false, footwear: true, anatomy: "", scene: false, shows: except(HEAD, HANDS, UPPER, ARMS, PELVIS), keeps: except(/^(ClothLower|SuitLower)$/), keepWhere: "the legs and feet", reaches: true },
-    hands: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, shows: except(HEAD, FEET, LEGS, UPPER, PELVIS), keepWhere: "the hand and wrist", keeps: () => true },
+    body: { posing: true, demeanour: true, build: true, footwear: true, anatomy: ANATOMY_GUARD, scene: true, face: true },
+    face: { posing: false, demeanour: true, build: false, footwear: false, anatomy: FACE_ANATOMY, scene: false, face: true, shows: ["head", "jaw", "neck", "shoulders"] },
+    neck: { posing: false, demeanour: false, build: false, footwear: false, anatomy: NECK_ANATOMY, scene: false, face: false, shows: ["jaw", "neck", "shoulders"], keeps: ["neck"], keepWhere: "the neck" },
+    torso: { posing: false, demeanour: false, build: true, footwear: false, anatomy: TORSO_ANATOMY, scene: false, face: false, shows: ["neck", "shoulders", "chest", "arms", "hands"] },
+    tummy: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, face: false, shows: ["waist", "hips", "arms", "hands"], keeps: ["waist"], keepWhere: "the waist" },
+    butt: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, face: false, shows: ["back", "hips", "thighs"], keeps: ["back", "hips", "thighs"], keepWhere: "the lower back and hips", reaches: true },
+    thighs: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, face: false, shows: ["hips", "thighs"], keeps: ["hips", "thighs"], keepWhere: "the thighs and legs", reaches: true },
+    feet: { posing: false, demeanour: false, build: false, footwear: true, anatomy: "", scene: false, face: false, shows: ["shins", "feet"], keeps: ["feet"], keepWhere: "the legs and feet", reaches: true },
+    hands: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, face: false, shows: ["hands"], keeps: ["hands"], keepWhere: "the hand and wrist" },
 };
+
+/** Gloves, cuffs and the like on the hands: left out of shots where the hands aren't, and kept where they are. */
+export const isHandSlot = (slot: string, name = "", label = ""): boolean => regionsOf(slot, name, label).includes("hands");
 
 /** A dress, gown or robe that hangs to the legs and feet. BC says how long a garment is only in its name. */
 const LONG_GARMENT = /dress|gown|robe|qipao|maxi|long|cloak|cape|kimono|yukata|sari|abaya|kaftan|jumpsuit/i;
@@ -82,12 +137,26 @@ export const reachesLegs = (slot: string, name: string): boolean =>
 
 export const shotNeeds = (zone: PhotoZone): ShotNeeds => NEEDS[zone];
 
+/** Whether a shot of `zone` shows what is worn in `regions`, and whether it must keep it. */
+export const zoneShows = (zone: PhotoZone, regions: Region[]): boolean => !NEEDS[zone].shows || regions.some(r => NEEDS[zone].shows!.includes(r));
+export const zoneKeeps = (zone: PhotoZone, regions: Region[]): boolean => regions.some(r => !!NEEDS[zone].keeps?.includes(r));
+
 /** The pose advice for the shot: the whole of it for a whole body, and the candid part for a close one, which its framing poses. */
 export const posingFor = (zone: PhotoZone): string => NEEDS[zone].posing ? NATURAL_POSE : CANDID;
 
 /** Perspective, anatomy and quality: the ones that matter for this shot, one to a line. */
-export const guardsFor = (zone: PhotoZone): string =>
-    [NEEDS[zone].scene ? PERSPECTIVE_GUARD : PERSPECTIVE_GUARD_CLOSE, NEEDS[zone].anatomy, ONE_CHARACTER, QUALITY_GUARD].filter(line => !!line).join("\n");
+export const guardsFor = (zone: PhotoZone, covered: { eyes?: boolean; mouth?: boolean } = {}): string =>
+    [NEEDS[zone].scene ? PERSPECTIVE_GUARD : PERSPECTIVE_GUARD_CLOSE, NEEDS[zone].anatomy.replace("two eyes, a nose and a mouth", faceParts(covered)),
+        ONE_CHARACTER, QUALITY_GUARD].filter(line => !!line).join("\n");
+
+/** What the reference decides. A shot without the face doesn't ask for the face, hair or eyes kept: told to keep them, a
+ *  model draws them. */
+export const fidelityFor = (zone: PhotoZone, blind = false): string => (NEEDS[zone].face
+    ? `Treat the reference as authoritative for who the character is and what they wear: keep the same face, hairstyle, hair colour, ${blind ? "" : "eye colour, "}skin tone, `
+        + "distinctive features, proportions, clothing, accessories, gear and colours."
+    : "Treat the reference as authoritative for what the character wears and how they look: keep the same skin tone, distinctive features, "
+        + "proportions, clothing, accessories, gear and colours.")
+    + " Do not redesign, replace, omit or add details. Every print, logo, lettering and rip stays on the same garment, in the same place, as shown.";
 
 /** For a close shot of a part that wears things, says what must be on it: the reference is small and models drop what they
  *  can't make out, or invent what isn't there. `worn` are the descriptions of what's on it. */

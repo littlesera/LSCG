@@ -9,7 +9,7 @@ import { InjectorModule } from "./injector";
 import { CommandListener } from "./core";
 import type { PhotoArtModule } from "./photo-art";
 import { distanceTo } from "PhotoArt/duo";
-import { frameSelfie, heldCamera } from "PhotoArt/describe";
+import { customRoomURL, frameSelfie, heldCamera } from "PhotoArt/describe";
 import { PhotoZone, ZONE_ACTIVITIES } from "PhotoArt/framing";
 import { ICONS } from "../utils";
 
@@ -1622,8 +1622,11 @@ export class ItemUseModule extends BaseModule {
 		let backgroundURL = "";
 		const bgName = ChatRoomData?.Background ?? "";
 		const itemBackground = DrawGetCustomBackground(Player);
+		const roomImage = customRoomURL();
 		if (itemBackground) {
 			backgroundURL = `Backgrounds/${itemBackground}.jpg`;
+		} else if (roomImage) {
+			backgroundURL = roomImage;
 		} else if (bgName) {
 			backgroundURL = `Backgrounds/${bgName}.jpg`;
 		}

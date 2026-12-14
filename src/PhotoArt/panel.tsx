@@ -32,8 +32,9 @@ export function handOffPrompt(options: HandOffPromptOptions, values: PromptValue
         values.view,
         options.keepDesign
             ? "Use the supplied image as the authoritative reference for the character's identity and design. Preserve the distinctive "
-                + "facial features, hairstyle, hair colour, skin tone, body proportions, clothing design, colour palette, accessories "
-                + "and other identifying details. Do not redesign, simplify, replace or omit distinctive elements. Copy the clothing "
+                // Asked to keep a face in a picture of the feet, a model draws one.
+                + (values.faceless ? "skin tone, body proportions" : "facial features, hairstyle, hair colour, skin tone, body proportions")
+                + ", clothing design, colour palette, accessories and other identifying details. Do not redesign, simplify, replace or omit distinctive elements. Copy the clothing "
                 + "exactly: each garment's cut, neckline, length and fit, and every print, logo, lettering, patch, rip and trim. Each "
                 + "stays on the same garment, in the same place, spelled as shown. Never move, repeat or invent one."
             : "Use the supplied image as a guide to the character; you may reinterpret the design.",
@@ -404,6 +405,7 @@ class PhotoPanel {
     private dismiss(): void {
         window.removeEventListener("keydown", this.onKey, true);
         document.removeEventListener("click", this.onClickAway, true);
+        document.removeEventListener("paste", this.onPaste, true);
         this._root?.remove();
         this._root = null;
     }
@@ -441,6 +443,33 @@ class PhotoPanel {
         else if (entry?.menu) { entry.menu = undefined; this.render(); }
         else this.minimize();
     };
+
+    /** Ctrl+V with a hand-off's menu open adds the picture pasted as its saved result. Anything else pasted, or a paste with the
+     *  menu shut, goes where it was going (the chat, say). */
+    private readonly onPaste = (event: ClipboardEvent): void => {
+        const entry = this.current;
+        if (!entry?.menu || !entry.handOff || this._minimized || !this._root?.isConnected) return;
+        const picture = Array.from(event.clipboardData?.files ?? []).find(file => file.type.startsWith("image/"));
+        if (!picture) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.add(picture, "Your saved result", entry);
+    };
+
+    /** Adds the picture on the clipboard as a hand-off's saved result. Called straight from a click: the browser may ask first. */
+    private async pasteResult(entry: PhotoEntry): Promise<void> {
+        let picture: Blob | undefined;
+        try {
+            for (const item of await navigator.clipboard.read()) {
+                const type = item.types.find(t => t.startsWith("image/"));
+                if (type) { picture = await item.getType(type); break; }
+            }
+        } catch {
+            return this.say(entry, "The browser wouldn't let Photolab read the clipboard. With this menu open, press Ctrl+V instead.");
+        }
+        if (!picture) return this.say(entry, "There's no picture on the clipboard. Copy the image (right-click it, Copy image), then paste it here.");
+        this.add(picture, "Your saved result", entry);
+    }
 
     /** Drops the hand-off if the photo may no longer leave the game. */
     private allowed(entry: PhotoEntry): boolean {
@@ -666,6 +695,7 @@ class PhotoPanel {
             document.body.append(this._root);
             window.addEventListener("keydown", this.onKey, true); // ahead of the game's own keys
             document.addEventListener("click", this.onClickAway, true);
+            document.addEventListener("paste", this.onPaste, true);
         }
         this._root.classList.toggle("lscg-photo-minimized", this._minimized);
         this._root.replaceChildren(...this.content());
@@ -960,6 +990,7 @@ class PhotoPanel {
                         .then(ok => this.say(entry, ok ? "Prompt copied." : "The browser wouldn't copy the prompt. Save it as text instead."));
                 }),
                 row("text", "Save prompt as text", () => downloadBlob(new Blob([handOff.prompt], { type: "text/plain" }), `lscg-brief-${Date.now()}.txt`)),
+                row("paste", "Paste a saved result", () => { void this.pasteResult(entry); }),
                 <label class="lscg-photo-row-button">{icon("add")}<span>Add a saved result</span>{picker}</label> as HTMLElement,
             );
         }
