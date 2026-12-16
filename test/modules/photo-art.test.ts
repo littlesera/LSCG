@@ -678,20 +678,41 @@ describe("content level", () => {
 		expect(v.description).not.toMatch(/woman/i);
 	});
 
-	it("says they're in the water when they stand on a map's water tile, in a whole-body shot only", () => {
+	it("says they're in the water when they stand on a map's water tile, how deep, and what of it each shot shows", () => {
 		vi.stubGlobal("ChatRoomData", { Background: "CastleHall" });
 		let active = true;
-		const tiles: Record<string, { Type: string; Style: string }> = { "3,4": { Type: "Water", Style: "Pool" }, "5,5": { Type: "Floor", Style: "Stone" } };
+		const tiles: Record<string, { Type: string; Style: string }> = {
+			"3,4": { Type: "Water", Style: "Pool" }, "5,5": { Type: "Floor", Style: "Stone" }, "6,6": { Type: "Water", Style: "Shallow" },
+			"7,7": { Type: "Water", Style: "Lava" }, "8,8": { Type: "Water", Style: "Swamp" },
+		};
 		vi.stubGlobal("ChatRoomMapViewIsActive", () => active);
 		vi.stubGlobal("ChatRoomMapViewGetTileAtPos", (x: number, y: number) => tiles[`${x},${y}`] ?? null);
 		onTestFinished(() => { vi.stubGlobal("ChatRoomMapViewIsActive", undefined); vi.stubGlobal("ChatRoomMapViewGetTileAtPos", undefined); });
-		const at = (X: number, Y: number) => Object.assign(makeCharacter(), { MapData: { Pos: { X, Y } } }) as unknown as Character;
+		const at = (X: number, Y: number, ActivePose: string[] = []) => Object.assign(makeCharacter(), { MapData: { Pos: { X, Y } }, ActivePose }) as unknown as Character;
+		// The whole of them: how deep, standing or kneeling.
 		const wet = promptValues(at(3, 4));
-		expect(wet.background).toBe("castle hall, with the character in the pool, partly submerged in its water");
-		expect(wet.scene).toContain("in the pool");
-		expect(wet.tags).toContain("partially submerged");
+		expect(wet.background).toBe("castle hall, with the character waist-deep in the pool, its surface at the waist");
+		expect(wet.scene).toContain("waist-deep in the pool");
+		expect(wet.tags).toContain("partially submerged, waist-deep water");
+		expect(promptValues(at(3, 4, ["Kneel"])).background).toContain("chest-deep in the pool, its surface at the chest");
+		expect(promptValues(at(6, 6)).background).toContain("ankle-deep in the shallow water");
+		// Close shots: the feet under it, the waist crossed by it, the face above it and wet.
+		const feet = promptValues(at(3, 4), false, "feet");
+		expect(feet.background).toContain("waist-deep in the pool");
+		expect(feet.frame).toContain("All of this picture is under the pool's surface: drawn through the water");
+		expect(feet.tags).toContain("underwater");
+		const tummy = promptValues(at(3, 4), false, "tummy");
+		expect(tummy.frame).toContain("The pool's surface crosses the picture at the waist");
+		const face = promptValues(at(3, 4), false, "face");
+		expect(face.frame).toContain("They stand waist-deep in the pool, below the picture: skin, hair and clothes are wet");
+		expect(face.tags).toContain("wet, water droplets");
+		// Ankle-deep, a face is just in the room; the feet are crossed by it. Murky water hides what's under it.
+		expect(promptValues(at(6, 6), false, "face").frame).not.toMatch(/water|wet/);
+		expect(promptValues(at(6, 6), false, "feet").frame).toContain("surface crosses the picture at the ankles");
+		expect(promptValues(at(8, 8), false, "feet").frame).toContain("the murky water hiding much of it");
+		// Lava is a water tile nobody stands in; off the map or on the floor, there's no water.
+		expect(promptValues(at(7, 7)).background).toBe("castle hall");
 		expect(promptValues(at(5, 5)).background).toBe("castle hall");
-		expect(promptValues(at(3, 4), false, "feet").background).toBe("castle hall");
 		active = false;
 		expect(promptValues(at(3, 4)).background).toBe("castle hall");
 	});

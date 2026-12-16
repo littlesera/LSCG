@@ -195,14 +195,65 @@ export function customRoomURL(): string | undefined {
     return DrawGetImage(url) ? url : undefined;
 }
 
-/** Where `C` stands on a water tile of the map, what that water is, in words ("pool"), or "water" where its style says
- *  nothing more. The reference only shows the room's background, so without this the water is never drawn. */
-export function waterAt(C: Character): string | undefined {
+/** The water a character stands in on a map: what it's called, whether it's shallow, and whether it's murky. */
+export interface Water {
+    name: string;
+    shallow: boolean;
+    murky: boolean;
+}
+
+/** BC's water styles, in words. Lava is a water tile too, but nobody stands in it (only a dragon can), so it isn't water. */
+const WATER_NAMES: Record<string, string> = {
+    Pool: "pool", Sea: "sea", Ocean: "ocean", OceanCyan: "ocean", OceanCalm: "calm ocean", Swamp: "swamp", Waves: "surf", Shallow: "shallow water",
+};
+
+/** Where `C` stands on a water tile of the map, the water they're in. The reference only shows the room's background, so
+ *  without this the water is never drawn. */
+export function waterAt(C: Character): Water | undefined {
     const pos = C.MapData?.Pos;
     if (!pos || typeof ChatRoomMapViewIsActive !== "function" || !ChatRoomMapViewIsActive()) return undefined;
     const tile = ChatRoomMapViewGetTileAtPos(pos.X, pos.Y);
-    if (tile?.Type !== "Water") return undefined;
-    return grownUp(words(tile.Style ?? "")) || "water";
+    if (tile?.Type !== "Water" || /lava/i.test(tile.Style ?? "")) return undefined;
+    const style = tile.Style ?? "";
+    return { name: WATER_NAMES[style] ?? (grownUp(words(style)) || "water"), shallow: /shallow/i.test(style), murky: /swamp/i.test(style) };
+}
+
+/** How deep they're in, standing or down low (kneeling, on all fours): what's under it, and where its surface is. */
+interface Depth {
+    deep: string;
+    under: Region[];
+    surface: Region;
+    line: string;
+}
+const DEPTHS: Record<"ankles" | "thighs" | "waist" | "chest", Depth> = {
+    ankles: { deep: "ankle-deep", under: ["feet"], surface: "shins", line: "the ankles" },
+    thighs: { deep: "knee-deep", under: ["feet", "shins"], surface: "thighs", line: "the thighs" },
+    waist: { deep: "waist-deep", under: ["feet", "shins", "thighs", "hips"], surface: "waist", line: "the waist" },
+    chest: { deep: "chest-deep", under: ["feet", "shins", "thighs", "hips", "waist", "back"], surface: "chest", line: "the chest" },
+};
+const depthOf = (water: Water, low: boolean): Depth => water.shallow ? (low ? DEPTHS.thighs : DEPTHS.ankles) : (low ? DEPTHS.chest : DEPTHS.waist);
+
+/** What a picture says of the water they're in: in the setting, as tags, and for a close shot, how the part it shows is drawn:
+ *  under the surface, crossed by it, or above it and wet. */
+export function waterWords(water: Water, low: boolean, shows: Region[] | undefined): { setting: string; tags: string; frame: string } {
+    const depth = depthOf(water, low);
+    const setting = `, with the character ${depth.deep} in the ${water.name}, its surface at ${depth.line}`;
+    const through = `drawn through the water, with ripples and refracted light${water.murky ? ", the murky water hiding much of it" : ""}`;
+    if (!shows) return { setting, tags: `partially submerged, ${depth.deep} water`, frame: "" };
+    const under = shows.filter(region => depth.under.includes(region));
+    if (under.length === shows.length) {
+        return { setting, tags: "underwater, partially submerged, water", frame: ` All of this picture is under the ${water.name}'s surface: ${through}.` };
+    }
+    if (under.length || shows.includes(depth.surface)) {
+        return {
+            setting, tags: "partially submerged, water, wet",
+            frame: ` The ${water.name}'s surface crosses the picture at ${depth.line}: what's below it is ${through}; what's above it is wet.`,
+        };
+    }
+    // Above the water: deep in it, they're wet from it; ankle-deep, it's only where they stand.
+    return water.shallow
+        ? { setting, tags: "", frame: "" }
+        : { setting, tags: "wet, water droplets", frame: ` They stand ${depth.deep} in the ${water.name}, below the picture: skin, hair and clothes are wet, with droplets.` };
 }
 
 /** A custom picture could be of anywhere, so it isn't named: the reference shows it. */
@@ -874,6 +925,8 @@ function withoutNames(text: string): string {
  *  that's theirs to remove, not ours to rewrite around. */
 export function cleanOwnText(value: unknown, max: number): string {
     if (typeof value !== "string") return "";
+    // Control characters are what's being removed.
+    // eslint-disable-next-line no-control-regex
     const text = value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/[{}<>`]|={2,}/g, "").replace(/\s+/g, " ").trim();
     if (!text || youthWord(text) || AGE_TEXT.test(text)) return "";
     return grownUp(withoutNames(text)).replace(/\s+/g, " ").replace(/^[\s,;:.]+|[\s,;]+$/g, "").slice(0, max).trim();
@@ -1188,10 +1241,9 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     if (part) lastPart[zone] = part;
     const pose = part?.posture ?? basePose;
     const customRoom = !!customRoomURL();
-    // Only a whole-body shot shows where they stand: told of water, a picture of the feet would draw them under it.
-    const water = zone === "body" ? waterAt(C) : undefined;
-    const background = (customRoom ? CUSTOM_ROOM : grownUp(words(ChatRoomData?.Background ?? "plain")))
-        + (water ? `, with the character in the ${water}, partly submerged in its water` : "");
+    // Standing in water on the map: how deep, and in a close shot, whether what it shows is under it, crossed by it or wet.
+    const water = (found => found && waterWords(found, low.length > 0, needs.shows))(waterAt(C));
+    const background = (customRoom ? CUSTOM_ROOM : grownUp(words(ChatRoomData?.Background ?? "plain"))) + (water?.setting ?? "");
     const look = build(C, self);
     const { noun } = look;
     // Keeping their appearance out, nothing worn is named, restraints included: the reference shows them.
@@ -1267,7 +1319,7 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
         poses: posed && !mirrorButt ? partPoolFor(zone, low.length > 0, mirrorButt, barefoot || warmers, !!selfieText, longHair) : undefined,
         part,
         selfie: selfieText,
-        frame: framing.words + keepFor(zone, kept) + (handSide ? ` The hand in the picture is the character's ${handSide} hand.` : ""),
+        frame: framing.words + (water?.frame ?? "") + keepFor(zone, kept) + (handSide ? ` The hand in the picture is the character's ${handSide} hand.` : ""),
         fidelity: fidelityFor(zone, !!covered.eyes),
         faceless: !needs.face,
         view: viewFor(zone, !!selfieText, mirrorShot),
@@ -1279,7 +1331,7 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
         description: [self.description ? `in their own words: ${self.description}` : "", self.hideItems ? "" : skinTone(C, true), bust?.words, ...listed.map(describeItem), ...coverNotes, shod || !needs.footwear ? "" : barefoot ? "no footwear: no shoes, boots or heels" : "no shoes, boots or heels over the socks"].filter(v => !!v).join("; "),
         // For tag-based models: pose and restraints first, then "blonde hair, blue eyes, black skirt". Hair styles are
         // only numbered, so their shape can't be put into words.
-        tags: [...new Set([framing.tags, water ? "partially submerged, water" : "", buildTags, ...named.tags.filter(tag => (tag !== "standing" || (pose === "standing" && zone !== "hands")) && !(part && tag === "legs together") && (zone === "body" || tag !== "natural pose")), self.hideItems ? "" : skinTone(C), bust?.tag ?? "", barefoot && needs.footwear ? "barefoot" : "", eyesHidden ? "covered eyes" : "", mouthHidden ? "covered mouth" : "", ...listed.filter(item => !inFrame.handled.has(item) && !hiddenUnder(item)).map(item => {
+        tags: [...new Set([framing.tags, water?.tags ?? "", buildTags, ...named.tags.filter(tag => (tag !== "standing" || (pose === "standing" && zone !== "hands")) && !(part && tag === "legs together") && (zone === "body" || tag !== "natural pose")), self.hideItems ? "" : skinTone(C), bust?.tag ?? "", barefoot && needs.footwear ? "barefoot" : "", eyesHidden ? "covered eyes" : "", mouthHidden ? "covered mouth" : "", ...listed.filter(item => !inFrame.handled.has(item) && !hiddenUnder(item)).map(item => {
             if (isDecal(item)) return top ? "print shirt" : "";
             if (eyes && isEye(item)) return item === firstEye ? eyes.tags.filter(tag => !!tag).join(", ") : "";
             const color = isLips(item) ? colorsOf(item).slice(0, 1).map(c => colorName(c)).find(c => !!c) : colorOf(item);

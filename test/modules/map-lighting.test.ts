@@ -90,6 +90,20 @@ describe("MapModule lighting", () => {
 			expect(map.mapLights[0].y).toBeCloseTo(0.5 - 1.4);
 		});
 
+		it("lights a lava tile, though a lamppost object has the same id, and a screen faintly, cast forward", () => {
+			room(["P~T"]);
+			map.ParseMapForObjects();
+			expect(map.mapLights).toHaveLength(2);
+			expect(map.mapLights[0]).toMatchObject({ tileX: 1, radius: 2, animType: "pulse", color: [255, 90, 20, 0.7] });
+			expect(map.mapLights[1]).toMatchObject({ tileX: 2, radius: 1.5, angle: 90, fov: 120 });
+		});
+
+		it("has a light for each fire, lamp, sconce and screen BC has", () => {
+			const ids = new Set(map.lightSources.map(source => source.objId));
+			// Fire bowl, lantern, furnace, jack-o'-lantern; sconces; lamps; fireflies; screens and the DJ booth.
+			for (const id of [612, 690, 362, 596, 3131, 3139, 3140, 176, 177, 178, 190, 412, 850, 387, 337, 3301, 3302, 3303, 382, 383, 599]) expect(ids.has(id), `object ${id}`).toBe(true);
+		});
+
 		it("builds lights for the whole map, and draws only those inside the window around the player", () => {
 			// The window is lightingVisionMax tiles either way (10 at the default range)
 			room(["P" + ".".repeat(9) + "S"]);
@@ -248,6 +262,28 @@ describe("MapModule lighting", () => {
 			expect(mine).toEqual([]);
 			wear(player(), makeItem(makeAsset(makeGroup({ Name: "ItemHandheld" }), { Name: "Torch2" }), { Craft: { Name: "narrow flashlight", Description: "" } }));
 			expect(map.GetCharacterLights(asChar(player()), 0, 0)[0]).toMatchObject({ animType: "flashlight", fov: 20 });
+		});
+
+		it("a cigarette worn in the mouth, a halo and a lampshade hood give light", () => {
+			const C = makeCharacter();
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "ItemMouth" }), { Name: "Cigarette" })));
+			expect(map.GetCharacterLights(asChar(C), 0, 0)).toMatchObject([{ radius: 0.25, animType: "flicker" }]);
+			const halo = makeCharacter();
+			wear(halo, makeItem(makeAsset(makeGroup({ Name: "HairAccessory1", Category: "Appearance" }), { Name: "Halo" })));
+			expect(map.GetCharacterLights(asChar(halo), 0, 0)).toMatchObject([{ radius: 1.5, animType: "pulse" }]);
+			const lamp = makeCharacter();
+			wear(lamp, makeItem(makeAsset(makeGroup({ Name: "ItemHood" }), { Name: "LampHeadHood" })));
+			expect(map.GetCharacterLights(asChar(lamp), 0, 0)).toMatchObject([{ radius: 3 }]);
+		});
+
+		it("takes any of the glow words, as whole words, and LEDs only in capitals", () => {
+			const crafted = (Name: string) => {
+				const C = makeCharacter();
+				wear(C, makeItem(makeAsset(makeGroup({ Name: "Necklace", Category: "Appearance" }), { Name: "Pendant" }), { Craft: { Name, Description: "" } }));
+				return map.GetCharacterLights(asChar(C), 0, 0).length;
+			};
+			for (const name of ["Glow Collar", "glowstick bracelet", "Neon Choker", "Luminous Pendant", "LED Harness", "Paper Lantern", "glow-in-the-dark charm"]) expect(crafted(name), name).toBe(1);
+			for (const name of ["Glowering Mask", "Leash she is led by", "Ledge Charm", "Plain Pendant"]) expect(crafted(name), name).toBe(0);
 		});
 
 		it("an astral projection glows in its tint", () => {

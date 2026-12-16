@@ -2,7 +2,7 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const g = globalThis as any;
 
-/** A room from rows of characters: "#" wall, "D" door, "L" lamppost, "." floor. The player stands at "P". */
+/** A room from rows of characters: "#" wall, "D" door, "L" lamppost, "T" television, "~" lava, "." floor. The player stands at "P". */
 export function room(rows: string[]) {
 	const height = rows.length;
 	const width = rows[0].length;
@@ -14,8 +14,9 @@ export function room(rows: string[]) {
 	g.Player.MapData = { Pos: { X: px, Y: py } };
 	g.ChatRoomData = { Admin: [], MapData: {} };
 	g.ChatRoomMapViewIsWall = (x: number, y: number) => at(x, y) === "#";
-	g.ChatRoomMapViewGetTileAtPos = (x: number, y: number) => (at(x, y) === "#" || at(x, y) === "D") ? { Type: "Wall" } : { Type: "Floor" };
-	g.ChatRoomMapViewGetObjectAtPos = (x: number, y: number) => at(x, y) === "D" ? { Type: "WallPath", Style: "Wood" } : at(x, y) === "L" ? { ID: 2090 } : at(x, y) === "W" ? { Type: "WallPath", Style: "WoodOpen" } : null;
+	g.ChatRoomMapViewGetTileAtPos = (x: number, y: number) => (at(x, y) === "#" || at(x, y) === "D") ? { Type: "Wall" }
+		: at(x, y) === "~" ? { ID: 2090, Type: "Water", Style: "Lava" } : { Type: "Floor" };
+	g.ChatRoomMapViewGetObjectAtPos = (x: number, y: number) => at(x, y) === "D" ? { Type: "WallPath", Style: "Wood" } : at(x, y) === "L" ? { ID: 2090 } : at(x, y) === "T" ? { ID: 387 } : at(x, y) === "W" ? { Type: "WallPath", Style: "WoodOpen" } : null;
 	g.ChatRoomMapViewGetCharacterAtPos = () => null;
 	g.MapManager = { Map: { getTileId: () => 0, getEffects: (x: number, y: number) => at(x, y) === "S" ? [{ Type: "StaticLighting", Color: [10, 20, 30, 1] }] : [] } };
 }
