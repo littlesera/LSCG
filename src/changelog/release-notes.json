@@ -129,13 +129,7 @@
                     "reveal": "Enable mask restriction"
                 },
                 "enabledBy": "MiscModule.maskChokeEnabled"
-            }
-        ]
-    },
-    {
-        "version": "0.9.21",
-        "date": "2026-12-08",
-        "items": [
+            },
             {
                 "kind": "opt-in",
                 "title": "Turn photos into pictures",
@@ -153,6 +147,11 @@
                 "summary": "A new activity that takes one photo of you with someone else."
             }
         ]
+    },
+    {
+        "version": "0.9.21",
+        "date": "2026-12-08",
+        "items": []
     },
     {
         "version": "0.9.20",
