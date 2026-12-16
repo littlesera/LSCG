@@ -3,9 +3,10 @@
 
 import { getDominance } from "utils";
 import { SELF_LIMITS, SelfBust, SelfCraft, SelfLook } from "Settings/Models/photoArt";
+import type { Look } from "./aesthetics";
 import { facesCamera, framingFor, mirrorPossible, partPoolFor, partPoseFor, PartPose, PhotoZone, viewFor, Waist } from "./framing";
 import { ONE_CHARACTER_AVOID } from "./quality";
-import { fidelityFor, guardsFor, keepFor, posingFor, reachesLegs, Region, regionsOf, shotNeeds, zoneKeeps, zoneShows } from "./shot";
+import { fidelityFor, guardsFor, keepFor, ONLY_AS_SHOWN, posingFor, reachesLegs, Region, regionsOf, shotNeeds, zoneKeeps, zoneShows } from "./shot";
 import { ECHO_EYE_LAYERS } from "./echoEyes";
 import { stateTags } from "./tags";
 
@@ -250,10 +251,12 @@ export function waterWords(water: Water, low: boolean, shows: Region[] | undefin
             frame: ` The ${water.name}'s surface crosses the picture at ${depth.line}: what's below it is ${through}; what's above it is wet.`,
         };
     }
-    // Above the water: deep in it, they're wet from it; ankle-deep, it's only where they stand.
+    // Above the water: deep in it, they're wet from it; in the shallows, it's only around them. Said either way: the reference
+    // shows the room's background, so a close shot told nothing of the water stands them on dry ground.
+    const there = ` They are ${depth.deep} in the ${water.name}, below the picture`;
     return water.shallow
-        ? { setting, tags: "", frame: "" }
-        : { setting, tags: "wet, water droplets", frame: ` They stand ${depth.deep} in the ${water.name}, below the picture: skin, hair and clothes are wet, with droplets.` };
+        ? { setting, tags: "water", frame: `${there}: any ground or surroundings in view are water.` }
+        : { setting, tags: "wet, water droplets", frame: `${there}: skin, hair and clothes are wet, with droplets.` };
 }
 
 /** A custom picture could be of anywhere, so it isn't named: the reference shows it. */
@@ -985,37 +988,49 @@ const BUST_SIZES: Record<string, { words: string; tag: string; keep?: string; av
     XLarge: { words: "very large bust", tag: "huge breasts" },
 };
 
-/** The bust size of a character who isn't drawn as a man. Nothing for a flat chest or a name BC adds later. */
+/** The bust size of a character who isn't drawn masculine. Nothing for a flat chest or a name BC adds later. */
 function bustSize(C: Character, self: SelfView = NO_SELF): { words: string; tag: string; keep?: string; avoid?: string } | undefined {
     if (self.bust === "unsaid" || self.bust === "flat") return undefined;
     if (self.bust) return BUST_SIZES[self.bust]; // their own word, whatever the body
-    if (build(C, self).noun === "man" || C.IsFlatChested?.()) return undefined;
+    if (build(C, self).look === "male" || C.IsFlatChested?.()) return undefined;
     const upper = C.Appearance.find(item => item.Asset.Group.Name === "BodyUpper");
     return upper ? BUST_SIZES[upper.Asset.Name] : undefined;
 }
 
-/** Men: he/him, or one of BC's flat bodies (its male ones) without she/her. It's said outright and at length, because
- *  BC draws every face and body soft, and models copy that or fall back on a female shape. A he/him character's chest is
- *  left as drawn; only a flat body is called flat. */
-function build(C: Character, self: SelfView = NO_SELF): { words: string; tags: string; avoid: string; noun: string } {
-    const { words: pronouns, tag } = pronounsOf(C);
+/** How they're drawn: their own say first, else by their pronouns. It's said outright, because BC draws every face and body
+ *  soft, and models copy that or fall back on a female shape. Models act on visible features and on the words they were
+ *  trained on, so the features are spelled out and tag models get their usual tags, but someone is only called a man or a
+ *  woman where their pronouns say so. A chest is left as drawn; only a flat body is called flat. */
+function build(C: Character, self: SelfView = NO_SELF): { words: string; tags: string; avoid: string; noun: string; look: Look } {
+    const { words: pronouns } = pronounsOf(C);
     const gameFlat = C.IsFlatChested?.() ?? false;
-    // Their own say over the chest and look comes first; the game's body and pronouns only where they've said nothing.
+    // Their own say over the chest comes first; the game's body only where they've said nothing.
     const flat = self.bust === "flat" || (!self.bust && gameFlat);
-    if (self.look ? self.look === "male" : pronouns === "he/him" || (gameFlat && pronouns !== "she/her")) {
+    const look: Look = self.look || (pronouns === "he/him" ? "male" : pronouns === "she/her" ? "female" : "neutral");
+    const noun = look === "male" && pronouns === "he/him" ? "man" : look === "female" && pronouns === "she/her" ? "woman" : "";
+    if (look === "male") {
+        const chest = flat ? `a flat ${noun ? "male" : "masculine"} chest with no breasts` : "the chest as the reference shows it";
         return {
-            noun: "man",
-            words: "This character is an adult man. The game draws every body with the same soft face and curves: do not copy that, "
-                + "even where asked to keep the reference's face and proportions. Draw a masculine face with a defined jaw, broad "
-                + `shoulders, narrow hips, ${flat ? "a flat male chest with no breasts" : "the chest as the reference shows it"}, `
-                + "and a man's grounded posture, with both feet planted if standing.",
+            noun, look,
+            words: `This character is ${noun ? "an adult man" : "an adult with a masculine appearance"}. The game draws every body with `
+                + "the same soft face and curves: do not copy that, even where asked to keep the reference's face and proportions. "
+                + `Draw a masculine face with a defined jaw, broad shoulders, narrow hips, ${chest}, `
+                + `and ${noun ? "a man's grounded posture" : "a grounded, masculine posture"}, with both feet planted if standing.`,
             tags: `mature male, male focus, masculine, broad shoulders${flat ? ", pectorals" : ""}`,
             avoid: `${flat ? "breasts, cleavage, " : ""}feminine, wide hips, contrapposto`,
         };
     }
-    const noun = (self.look ? self.look === "female" : tag === "female") ? "woman" : "";
-    if (flat) return { noun, words: "This character has a flat male chest with no breasts: keep it that way.", tags: "pectorals", avoid: "breasts, cleavage" };
-    return { noun, words: "", tags: noun ? "mature female" : "", avoid: "" };
+    // Picked, or a flat body with they/them: said, or a model falls back on one shape or the other.
+    const androgynous = look === "neutral" && (self.look === "neutral" || gameFlat);
+    const words = [
+        self.look === "female" ? `This character is ${noun ? "an adult woman" : "an adult with a feminine appearance"}: `
+            + "draw a feminine face with soft features, and a feminine figure and posture." : "",
+        androgynous ? "This character is an adult with an androgynous appearance: draw a face and build that read as neither "
+            + "distinctly masculine nor feminine, with balanced features, a softly defined jaw, and shoulders and hips of similar width." : "",
+        flat ? "This adult character has a flat chest with no breasts: keep it that way." : "",
+    ].filter(v => !!v).join(" ");
+    const tags = [look === "female" ? "mature female" : "", androgynous ? "androgynous" : "", flat ? "pectorals" : ""].filter(v => !!v).join(", ");
+    return { noun, look, words, tags, avoid: flat ? "breasts, cleavage" : "" };
 }
 
 /** BC backgrounds where there'd be a mirror to take a selfie in, judged by name. A room with a custom picture is judged
@@ -1244,13 +1259,13 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     // Standing in water on the map: how deep, and in a close shot, whether what it shows is under it, crossed by it or wet.
     const water = (found => found && waterWords(found, low.length > 0, needs.shows))(waterAt(C));
     const background = (customRoom ? CUSTOM_ROOM : grownUp(words(ChatRoomData?.Background ?? "plain"))) + (water?.setting ?? "");
-    const look = build(C, self);
-    const { noun } = look;
+    const drawn = build(C, self);
+    const { noun } = drawn;
     // Keeping their appearance out, nothing worn is named, restraints included: the reference shows them.
     const named = self.hideItems ? stateTags([], poses) : inFrame;
     const listed = self.hideItems ? [] : shown;
     const placed = named.placed.length > 1 ? `${named.placed.slice(0, -1).join(", ")} and ${named.placed.at(-1)}` : named.placed[0];
-    const framing = framingFor(zone, !!selfieText, part, { blind: !!covered.eyes, shod: shod || socked, shoes: shod, warmers, mirror: mirrorShot, waist, handsBehind, armsPose: posesOf(C).find(pose => ARMS_BEHIND.includes(pose) && pose !== "Hogtied"), handsDressed: items.some(onHands), hogtied, look: noun === "man" ? "male" : noun === "woman" ? "female" : "neutral" });
+    const framing = framingFor(zone, !!selfieText, part, { blind: !!covered.eyes, shod: shod || socked, shoes: shod, warmers, mirror: mirrorShot, waist, handsBehind, armsPose: posesOf(C).find(pose => ARMS_BEHIND.includes(pose) && pose !== "Hogtied"), handsDressed: items.some(onHands), hogtied, look: drawn.look });
     // One worn thing in words: "Hemp Rope (box tie, on arms, white)".
     // What's drawn under a garment over the same part shows only as far as the reference shows it. Named plainly, a garter
     // under a skirt has a model hike the skirt up to show it, whatever the pose.
@@ -1291,7 +1306,7 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
             colors.join(" and "),
             // Faded part way: drawn solid, it would hide what the reference shows through it.
             !isBody(item) && sheer(item) ? "see-through" : "",
-            (cover => cover ? `under the ${name(cover)}: only as much as the reference shows` : "")(coverOf(item)),
+            (cover => cover ? `under the ${name(cover)}${ONLY_AS_SHOWN}` : "")(coverOf(item)),
             isFootless(item) ? "loose and slouchy, covering the heel, ending above the toes, with nothing worn under or below it" : "",
             includeCraft ? craftText(item) : "",
         ].filter(v => !!v);
@@ -1304,8 +1319,8 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     // Keeping their appearance out, the game's bust size is part of it: only a size they gave is said.
     const bust = needs.build ? bustSize(C, self.hideItems && !self.bust ? { ...self, bust: "unsaid" } : self) : undefined;
     // What the build says of shoulders, a chest or hips is for a picture with them in it.
-    const buildTags = look.tags.split(", ").filter(tag => tag === "broad shoulders" ? zoneShows(zone, ["shoulders"]) : tag === "pectorals" ? zoneShows(zone, ["chest"]) : true).join(", ");
-    const buildAvoid = look.avoid.split(", ").filter(tag => tag === "contrapposto" ? zone === "body" : tag === "wide hips" ? zoneShows(zone, ["hips"]) : true).join(", ");
+    const buildTags = drawn.tags.split(", ").filter(tag => tag === "broad shoulders" ? zoneShows(zone, ["shoulders"]) : tag === "pectorals" ? zoneShows(zone, ["chest"]) : true).join(", ");
+    const buildAvoid = drawn.avoid.split(", ").filter(tag => tag === "contrapposto" ? zone === "body" : tag === "wide hips" ? zoneShows(zone, ["hips"]) : true).join(", ");
     // Said outright where the face is in the picture: kept silent, a model fills the gap with eyes.
     const eyesHidden = !!covered.eyes && zoneShows(zone, ["head"]);
     const mouthHidden = !!covered.mouth && zoneShows(zone, ["jaw"]);
@@ -1353,7 +1368,7 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
         posing: zone === "feet" && part ? (needs.footwear && !shod ? UNSHOD_NOT_TIPTOE : "") : [zone !== "body" ? CANDID_CLOSE : covered.eyes ? posingFor(zone).replace("with life in the face and gaze", "with life in the face and body language") : posingFor(zone), needs.footwear && !shod ? UNSHOD_STANCE : ""].filter(v => !!v).join(" "),
         guards: guardsFor(zone, { eyes: !!covered.eyes, mouth: !!covered.mouth }),
         // Models enlarge a bust under a corset or low neckline, and copy the reference's too: smaller sizes are held to.
-        body: [needs.build ? look.words : "", needs.build && bust?.keep ? `Bust size: ${bust.keep}, modest and in proportion to the frame. This overrides the reference image and its proportions: if the reference looks fuller, draw this size anyway. Do not enlarge, push up or exaggerate it, whatever the clothing, neckline, corset or pose.` : "", needs.build ? state.pet?.words : "",
+        body: [needs.build ? drawn.words : "", needs.build && bust?.keep ? `Bust size: ${bust.keep}, modest and in proportion to the frame. This overrides the reference image and its proportions: if the reference looks fuller, draw this size anyway. Do not enlarge, push up or exaggerate it, whatever the clothing, neckline, corset or pose.` : "", needs.build ? state.pet?.words : "",
             self.avoid.length ? `Never draw any of these on this character: ${self.avoid.join(", ")}.` : ""].filter(v => !!v).join("\n\n"),
         covers: items.some(item => new RegExp(OPEN_NAMES.source, "i").test(`${item.Asset.Description ?? ""} ${item.Asset.Name}`)) ? KEEP_COVERED : "",
         avoid: [buildAvoid, framing.avoid, bust?.avoid, outlineOnly(listed), self.avoid.join(", "), ...inFrame.avoid, ...(state.pet ? state.avoid : []), eyesHidden ? "eye contact, looking at viewer" : "", ONE_CHARACTER_AVOID, selfieText && !mirrorShot ? "holding phone, phone, smartphone, camera" : "", shod || !needs.footwear ? "" : "shoes, high heels, boots, sandals, tiptoes, standing on tiptoes"].filter(v => !!v).join(", ").split(", ").filter((tag, at, all) => all.indexOf(tag) === at).join(", "),

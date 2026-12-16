@@ -11,9 +11,10 @@ import { BACKENDS, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_
 import { backendConfig, backendDisabled, contentLimit, migrateShare, onSettingsChange, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
 import { backendList } from "PhotoArt/backendList";
 import { fetchHistory, historyAvailable, removalAvailable, removeUpload, ShareLabels, shareConfigured, uploadPhoto } from "PhotoArt/share";
-import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, MakeOption, PhotoAbout, PhotoEntry, photoPanel, PhotoSharer } from "PhotoArt/panel";
+import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, MakeOption, PhotoAbout, PhotoEntry, photoPanel, PhotoSharer, shortForLink } from "PhotoArt/panel";
 import type { ItemUseModule } from "./item-use";
-import { ONE_CHARACTER, styleHold } from "PhotoArt/quality";
+import { ONE_CHARACTER, PERSPECTIVE_GUARD, QUALITY_GUARD, SELFIE_VIEWPOINT, styleHold } from "PhotoArt/quality";
+import { ANATOMY_GUARD_DUO } from "PhotoArt/anatomy";
 import { NOTES_LABEL, referenceFirst } from "PhotoArt/shot";
 import { PartPose, PhotoZone, poseLabel, ZONE_NOUN } from "PhotoArt/framing";
 import { indexedDbStore, SavedJob } from "PhotoArt/store";
@@ -670,8 +671,18 @@ export class PhotoArtModule extends BaseModule {
 
     private handOff(job: PhotoJob, backend: PhotoBackend): HandOff {
         const link = backendConfig(backend).url ?? "";
+        const prompt = this.promptFor(job, backend);
+        // General advice a link can do without, least missed first. What says who they are and how it's framed stays.
+        const style = backendConfig(backend).pictureStyle?.trim() || this.settings.handOffStyle?.trim() || DEFAULT_HANDOFF_STYLE;
+        // The guards one at a time, quality (the last) first. The one character rule stays: nothing else says it.
+        // Each also without the words on selfies, which the built-in prompt leaves out of other pictures.
+        const guards = job.values.guards.split("\n").filter(line => line && line !== ONE_CHARACTER);
+        const spare = [styleHold(style), ...(job.duo ? [QUALITY_GUARD, PERSPECTIVE_GUARD, ANATOMY_GUARD_DUO]
+            : [...guards.slice(-1), ...guards.slice(0, -1), job.values.posing])]
+            .flatMap(block => [block, block.replace(SELFIE_VIEWPOINT, "")]);
         return {
-            prompt: this.promptFor(job, backend),
+            prompt,
+            linkPrompt: shortForLink(link, prompt, spare.map(forModeration)),
             link,
             fill: this.settings.fillChat ?? true,
             warning: job.level === ContentLevel.Exposed && isChatGpt(link)

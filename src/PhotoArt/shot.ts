@@ -161,6 +161,9 @@ export const referenceFirst = (two = false): string => [
     "The instructions on framing, pose, camera, setting and demeanour, and anything said outright to override the reference, still apply.",
 ].join(" ");
 
+/** Said after a worn thing that's drawn under another. */
+export const ONLY_AS_SHOWN = ": only as much as the reference shows";
+
 /** The heading the list of what's worn goes under, wherever it goes. */
 export const NOTES_LABEL = "Character, as seen in the reference (notes only: where they differ, the picture is right)";
 

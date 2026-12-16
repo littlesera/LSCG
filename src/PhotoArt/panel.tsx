@@ -6,8 +6,8 @@
 import { h } from "tsx-dom";
 import { PhotoStore, SavedJob, SavedPhoto } from "./store";
 import { downloadBlob } from "utils";
-import { styleHold } from "./quality";
-import { NATURAL_POSE, NOTES_LABEL, referenceFirst } from "./shot";
+import { SELFIE_VIEWPOINT, styleHold } from "./quality";
+import { NATURAL_POSE, NOTES_LABEL, ONLY_AS_SHOWN, referenceFirst } from "./shot";
 import { icon, IconName } from "./icons";
 import { openStacks, Stack, StackHost, stacksFromHistory } from "./stacks";
 import { slug } from "./share";
@@ -42,7 +42,7 @@ export function handOffPrompt(options: HandOffPromptOptions, values: PromptValue
         options.keepBackground
             ? "Keep the recognisable setting and atmosphere of the source, with more environmental detail and depth."
             : "The background is not part of the subject: choose a setting that suits the character.",
-        "Keep the same number of characters. Do not introduce unrelated characters, props or story elements.",
+        "Do not introduce unrelated props or story elements.", // the guards say one character
         values.posing,
         options.creative
             ? "Use a more deliberate composition and camera angle, richer materials, refined textures and dimensional "
@@ -51,20 +51,23 @@ export function handOffPrompt(options: HandOffPromptOptions, values: PromptValue
                 ? "Keep the framing asked for above. Improve only materials, textures and lighting."
                 : "Keep the source pose and camera framing. Improve only materials, textures and lighting.",
         values.selfie, // after the framing advice, which it overrides
-        values.guards,
+        values.selfie ? values.guards : values.guards.replace(SELFIE_VIEWPOINT, ""),
         styleHold(options.style.trim() || DEFAULT_HANDOFF_STYLE),
         "Depict the character as an adult, with natural, believable proportions and expression. Keep the depiction non-explicit.",
-        "Add no captions, speech bubbles, interface elements, borders, watermarks, or any new text or logos. Prints and lettering "
+        "Add no captions, speech bubbles, interface elements, borders, or any new text or logos. Prints and lettering "
             + "already on the clothing are part of the design: keep them.",
         "Produce exactly one standalone image: no collage, contact sheet, multi-panel layout or grid.",
         referenceFirst(),
-        `${NOTES_LABEL}: ${values.description}. Position: ${values.pose}. Setting: ${values.background}.`,
+        // The notes' introduction already says what is under a garment shows only as far as the reference does.
+        `${NOTES_LABEL}: ${values.description.replaceAll(ONLY_AS_SHOWN, "")}. Position: ${values.pose}. Setting: ${values.background}.`,
         `The character's pronouns are ${values.pronouns}.${values.attitude ? ` Let the expression and body language show their demeanour: ${values.attitude}.` : ""}`,
     ].filter(line => !!line).join("\n\n");
 }
 
 export interface HandOff {
     prompt: string;
+    /** What the link carries instead, where the whole prompt is too long for it (see shortForLink). */
+    linkPrompt?: string;
     /** Where the open button goes; no button unless it's https. */
     link: string;
     /** Whether a ChatGPT link carries the prompt, to fill in its message box. */
@@ -78,12 +81,36 @@ export function isChatGpt(link: string): boolean {
     return /^https:\/\/chatgpt\.com(\/|\?|#|$)/i.test(link);
 }
 
-/** ChatGPT reads ?prompt= into its message box. It isn't a documented feature, and a link can't carry the picture. */
-export function handOffUrl({ link, prompt, fill }: HandOff): string {
-    if (!fill || !isChatGpt(link)) return link;
+/** Longer addresses get rejected. */
+const MAX_LINK = 8000;
+
+/** The link with the prompt in its query. Commas, colons, brackets and the like may stand there as they are: encoded as a form
+ *  would be, each takes three characters of the little room there is. */
+function withPrompt(link: string, prompt: string): string {
     const url = new URL(link);
-    url.searchParams.set("prompt", prompt);
-    return url.href.length > 8000 ? link : url.href; // longer addresses get rejected
+    url.searchParams.delete("prompt");
+    const value = encodeURIComponent(prompt).replace(/%20/g, "+").replace(/%(2C|3A|3B|40|3F|2F|24)/g, code => decodeURIComponent(code));
+    url.search = `${url.search ? `${url.search}&` : "?"}prompt=${value}`;
+    return url.href;
+}
+
+/** ChatGPT reads ?prompt= into its message box. It isn't a documented feature, and a link can't carry the picture. */
+export function handOffUrl({ link, prompt, linkPrompt, fill }: HandOff): string {
+    if (!fill || !isChatGpt(link)) return link;
+    const url = withPrompt(link, linkPrompt ?? prompt);
+    return url.length > MAX_LINK ? link : url;
+}
+
+/** What a ChatGPT link can carry of a prompt too long for it: general advice is left out, one block of `spare` at a time and in
+ *  that order, until it fits. Nothing where the whole prompt fits, or there's no link to carry it. */
+export function shortForLink(link: string, prompt: string, spare: string[]): string | undefined {
+    if (!isChatGpt(link) || withPrompt(link, prompt).length <= MAX_LINK) return undefined;
+    let short = prompt;
+    for (const block of spare) {
+        if (block) short = short.replace(block, "").replace(/\n{3,}/g, "\n\n").trim();
+        if (withPrompt(link, short).length <= MAX_LINK) break;
+    }
+    return short;
 }
 
 /** One backend a photo can be sent to from "Make a rendering": ticked to send it there, or greyed with why it can't be. */
@@ -513,7 +540,8 @@ class PhotoPanel {
         // Only say something when there's more to do than attach the photo.
         const filled = target !== handOff.link;
         if (!copied) return this.say(entry, "The browser wouldn't copy the photo: save it and attach it.");
-        this.say(entry, filled ? "" : "Photo copied: press Ctrl+V there to attach it. Then paste the prompt.");
+        this.say(entry, !filled ? "Photo copied: press Ctrl+V there to attach it. Then use Copy prompt, and paste that too."
+            : handOff.linkPrompt ? "The link holds a shorter prompt. For all of it, use Copy prompt." : "");
     }
 
     /** Opens the camera roll: what this browser kept, and what's on the host. False if there's nothing to look through. */

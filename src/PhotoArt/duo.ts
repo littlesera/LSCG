@@ -177,7 +177,7 @@ export function duoPrompt(options: HandOffPromptOptions, mine: PromptValues, duo
         QUALITY_GUARD,
         styleHold(options.style.trim() || DEFAULT_HANDOFF_STYLE),
         "Depict both as adults, with natural, believable proportions and expressions. Keep the depiction non-explicit.",
-        "Add no captions, borders, watermarks or any new text. Exactly one image, with these two characters and nobody else.",
+        "Add no captions, borders or any new text. Exactly one image, with these two characters and nobody else.",
         referenceFirst(true),
         "The notes below also say how to stage the shot: follow those.",
         duoDetails(mine, duo),

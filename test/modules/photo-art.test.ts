@@ -17,7 +17,7 @@ import { captionOf, filterHistory } from "PhotoArt/history";
 import { dayOf, filterStacks, layoutStacks, mergeStacks, stackCaption, stacksFromHistory } from "PhotoArt/stacks";
 import { addBackend, backendList, makeMain, removeBackend, reorderBackends, unlisted } from "PhotoArt/backendList";
 import { GuiPhotoArt } from "Settings/photoArt";
-import { handOffPrompt, handOffUrl, PhotoSharer, photoPanel, whenTaken } from "PhotoArt/panel";
+import { handOffPrompt, handOffUrl, PhotoSharer, photoPanel, shortForLink, whenTaken } from "PhotoArt/panel";
 import { PhotoStore, SavedPhoto } from "PhotoArt/store";
 import { BACKENDS, blobToDataUrl, dataUrlToBlob, fillTemplate, PhotoRequest, safeUrl, cameraAngle } from "PhotoArt/providers";
 import { deflateRawSync } from "node:zlib";
@@ -704,10 +704,18 @@ describe("content level", () => {
 		const tummy = promptValues(at(3, 4), false, "tummy");
 		expect(tummy.frame).toContain("The pool's surface crosses the picture at the waist");
 		const face = promptValues(at(3, 4), false, "face");
-		expect(face.frame).toContain("They stand waist-deep in the pool, below the picture: skin, hair and clothes are wet");
+		expect(face.frame).toContain("They are waist-deep in the pool, below the picture: skin, hair and clothes are wet");
 		expect(face.tags).toContain("wet, water droplets");
-		// Ankle-deep, a face is just in the room; the feet are crossed by it. Murky water hides what's under it.
-		expect(promptValues(at(6, 6), false, "face").frame).not.toMatch(/water|wet/);
+		// Every close shot says of the water, even one wholly above the shallows.
+		for (const zone of ["face", "neck", "torso", "tummy", "butt", "thighs", "feet", "hands"] as const) {
+			for (const [x, y, name] of [[3, 4, "pool"], [6, 6, "shallow water"]] as const) {
+				const close = promptValues(at(x, y), false, zone);
+				expect(close.frame, `${zone} in the ${name}`).toContain(name);
+				expect(close.tags, `${zone} in the ${name}`).toContain("water");
+			}
+		}
+		expect(promptValues(at(6, 6), false, "face").frame).toContain("any ground or surroundings in view are water");
+		// The feet are crossed by it. Murky water hides what's under it.
 		expect(promptValues(at(6, 6), false, "feet").frame).toContain("surface crosses the picture at the ankles");
 		expect(promptValues(at(8, 8), false, "feet").frame).toContain("the murky water hiding much of it");
 		// Lava is a water tile nobody stands in; off the map or on the floor, there's no water.
@@ -731,7 +739,9 @@ describe("content level", () => {
 		expect(values("HeHim", true).avoid).toContain("breasts");
 		expect(values("HeHim", false).body).toContain("the chest as the reference shows it");
 		expect(values("HeHim", false).avoid).not.toContain("breasts");
-		expect(values("TheyThem", true).body).toContain("adult man");
+		expect(values("TheyThem", true).body).toContain("androgynous");
+		expect(values("TheyThem", true).body).not.toMatch(/\b(man|male)\b/);
+		expect(values("TheyThem", false).body).toBe("");
 		expect(values("SheHer", true).body).not.toContain("man.");
 		expect(values("SheHer", false).body).toBe("");
 		const prompt = handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, values("HeHim", true));
@@ -780,8 +790,24 @@ describe("content level", () => {
 			expect(promptValuesWithFeet(as({ avoid: "tattoos, high heels" })).avoid).toMatch(/tattoos, high heels/);
 			expect(v.body).toContain("Never draw any of these on this character: tattoos, high heels.");
 			expect(promptValues(as({ bust: "unsaid" })).tags).not.toMatch(/breasts/);
-			expect(promptValues(as({ bust: "flat" })).body).toMatch(/flat male chest/);
+			expect(promptValues(as({ bust: "flat" })).body).toMatch(/flat chest with no breasts/);
 			expect(promptValues(as({ look: "neutral" }, { GetPronouns: () => "SheHer" })).tags).not.toContain("mature female");
+		});
+
+		it("draws the look they pick, and only says man or woman where their pronouns do", () => {
+			const drawn = (look: string, pronouns: string) => promptValues(as({ look }, { GetPronouns: () => pronouns }));
+			expect(drawn("male", "HeHim").body).toContain("adult man");
+			for (const p of ["SheHer", "TheyThem"]) {
+				expect(drawn("male", p).body).toContain("masculine appearance");
+				expect(`${drawn("male", p).body} ${drawn("male", p).scene}`).not.toMatch(/\b(man|woman)\b/);
+				expect(drawn("male", p).tags).toContain("male focus");
+			}
+			expect(drawn("female", "SheHer").body).toContain("adult woman");
+			expect(drawn("female", "HeHim").body).toContain("feminine appearance");
+			expect(drawn("female", "HeHim").scene).not.toMatch(/\b(man|woman)\b/);
+			expect(drawn("female", "HeHim").tags).toContain("mature female");
+			expect(drawn("neutral", "HeHim").body).toContain("androgynous");
+			expect(drawn("neutral", "HeHim").tags).toContain("androgynous");
 		});
 
 		it("lets them keep their crafted item text in or out, whatever the photographer chose", () => {
@@ -2580,6 +2606,36 @@ describe("manual hand-off", () => {
 		openMenu("Make a rendering");
 		expect(menuOf()!.textContent).toContain("Save prompt as text");
 		await photoPanel.keep(null);
+	});
+
+	it("leaves general advice out of a ChatGPT link only where the whole prompt won't fit in it", () => {
+		const link = "https://chatgpt.com/";
+		const prompt = ["Who they are.", "a".repeat(3000), "b".repeat(3000), "c".repeat(3000)].join("\n\n");
+		const spare = ["a".repeat(3000), "b".repeat(3000), "c".repeat(3000)];
+		const short = shortForLink(link, prompt, spare)!;
+		expect(short).toBe(["Who they are.", "b".repeat(3000), "c".repeat(3000)].join("\n\n"));
+		const url = handOffUrl({ link, fill: true, prompt, linkPrompt: short, blocked: () => null });
+		expect(new URL(url).searchParams.get("prompt")).toBe(short);
+		expect(shortForLink(link, "Short.", spare)).toBeUndefined();
+		expect(shortForLink("https://example.com/", prompt, spare)).toBeUndefined();
+	});
+
+	it("says each thing once in the hand-off prompt, and keeps the link's encoding light", () => {
+		const under = "Hat; Garter (white, under the Skirt: only as much as the reference shows)";
+		const values = { ...job().values, description: under };
+		const prompt = handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, values);
+		expect(prompt).toContain("Garter (white, under the Skirt).");
+		expect(prompt).not.toContain("selfie's");
+		expect(prompt).not.toContain("same number of characters");
+		expect(prompt.match(/watermarks/g)).toHaveLength(1);
+		expect(prompt).toContain(ONE_CHARACTER);
+		expect(handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, { ...values, selfie: "A selfie." })).toContain("selfie's");
+
+		const text = "Notes: a (b); c, d? e/f & g=h #1 + 50%\nnext 'line' é";
+		const url = handOffUrl({ link: "https://chatgpt.com/?model=x", fill: true, prompt: text, blocked: () => null });
+		expect(new URL(url).searchParams.get("prompt")).toBe(text);
+		expect(new URL(url).searchParams.get("model")).toBe("x");
+		expect(url).toContain("Notes:+a+(b);+c,+d?+e/f+%26+g%3Dh+%231+%2B+50%25%0A");
 	});
 
 	it("keeps the hand-off's buttons in a menu, and copies the prompt from it", async () => {
