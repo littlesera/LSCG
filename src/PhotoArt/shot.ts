@@ -37,7 +37,7 @@ const SLOT_REGIONS: Record<string, Region[] | ((name: string) => Region[])> = {
     Necklace: ["neck", "chest"], ItemNeck: ["neck"], ItemNeckAccessories: ["neck"], ItemNeckRestraints: ["neck"],
     Cloth: TOP, ClothOuter: TOP, Decals: ["chest"], Suit: [...TOP, "hips"],
     // Scarves, collars, cuffs, capes, hoods and aprons.
-    ClothAccessory: name => /cuff/i.test(name) ? ["arms", "hands"] : /cape|cloak|bolero|shoulder/i.test(name) ? ["shoulders", "back", "arms"]
+    ClothAccessory: name => /tiara|circlet|diadem|forehead|crown|headband|veil/i.test(name) ? ["head"] : /cuff/i.test(name) ? ["arms", "hands"] : /cape|cloak|bolero|shoulder/i.test(name) ? ["shoulders", "back", "arms"]
         : /hood/i.test(name) ? ["head", "back"] : /apron|ruffle|layer/i.test(name) ? ["waist", "hips"] : ["neck", "shoulders", "chest"],
     Bra: ["shoulders", "chest"], ItemBreast: ["chest"], ItemNipples: ["chest"], ItemNipplesPiercings: ["chest"],
     Corset: ["chest", "waist", "back"], ItemTorso: ["chest", "waist", "back"], ItemTorso2: ["chest", "waist", "back"],
@@ -149,6 +149,21 @@ export const guardsFor = (zone: PhotoZone, covered: { eyes?: boolean; mouth?: bo
     [NEEDS[zone].scene ? PERSPECTIVE_GUARD : PERSPECTIVE_GUARD_CLOSE, NEEDS[zone].anatomy.replace("two eyes, a nose and a mouth", faceParts(covered)),
         ONE_CHARACTER, QUALITY_GUARD].filter(line => !!line).join("\n");
 
+/** Which source wins, said the same way by every prompt: the picture is what the model sees, and the item list only names what's
+ *  in it. Names are guesses at looks (a "Long Dress" may be worn short, faded or moved in the game), so a model that takes the list
+ *  as orders draws what the name suggests over what's there. The list still decides where the picture can't show something. */
+export const referenceFirst = (two = false): string => [
+    `The reference image is the primary source for how ${two ? "each character" : "the character"} looks and what ${two ? "each wears" : "they wear"}.`,
+    `The ${two ? "lists" : "list"} of what is worn, further down, ${two ? "are" : "is"} only notes on what the reference shows, to help read it: names, not descriptions.`,
+    "Where a note and the picture differ (something missing or extra, or its colour, shape, length, size, position or how see-through it is), follow the picture,",
+    "and draw nothing from the notes that the picture doesn't show. Only a part of the body out of the reference's view (such as the back, or hands held behind it) is drawn from the notes alone.",
+    "What is under clothing stays under it: something noted as under another garment shows only as far as the reference shows it, or not at all. Never lift, hike up, open, shorten or move a garment to reveal what is under it, whatever the pose.",
+    "The instructions on framing, pose, camera, setting and demeanour, and anything said outright to override the reference, still apply.",
+].join(" ");
+
+/** The heading the list of what's worn goes under, wherever it goes. */
+export const NOTES_LABEL = "Character, as seen in the reference (notes only: where they differ, the picture is right)";
+
 /** What the reference decides. A shot without the face doesn't ask for the face, hair or eyes kept: told to keep them, a
  *  model draws them. */
 export const fidelityFor = (zone: PhotoZone, blind = false): string => (NEEDS[zone].face
@@ -166,6 +181,6 @@ export function keepFor(zone: PhotoZone, worn: string[]): string {
     const nothing = "Add no decoration of your own: no faces, charms, emblems, patterns, lettering or trim that the reference doesn't show, "
         + "and where a detail is too small to make out in it, keep that item plain.";
     return worn.length
-        ? ` On ${where} the character wears exactly: ${worn.join("; ")}. Draw every one of these as shown, on the correct side, and leave none out. ${nothing}`
+        ? ` On ${where} the reference shows: ${worn.join("; ")}. Each of these is in the reference, so draw every one as it looks there, on the correct side, and leave none out; where one looks different from its name, the picture is right. ${nothing}`
         : ` Nothing is listed as worn on ${where}: draw only what the reference shows there. ${nothing}`;
 }

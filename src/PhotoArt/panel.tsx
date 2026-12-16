@@ -7,7 +7,7 @@ import { h } from "tsx-dom";
 import { PhotoStore, SavedPhoto } from "./store";
 import { downloadBlob } from "utils";
 import { styleHold } from "./quality";
-import { NATURAL_POSE } from "./shot";
+import { NATURAL_POSE, NOTES_LABEL, referenceFirst } from "./shot";
 import { icon, IconName } from "./icons";
 import { openStacks, Stack, StackHost, stacksFromHistory } from "./stacks";
 import { slug } from "./share";
@@ -57,8 +57,8 @@ export function handOffPrompt(options: HandOffPromptOptions, values: PromptValue
         "Add no captions, speech bubbles, interface elements, borders, watermarks, or any new text or logos. Prints and lettering "
             + "already on the clothing are part of the design: keep them.",
         "Produce exactly one standalone image: no collage, contact sheet, multi-panel layout or grid.",
-        "The list below only names what is in the picture. Where they differ the picture is right: add nothing you can't see in it.",
-        `For reference, the character: ${values.description}. Position: ${values.pose}. Setting: ${values.background}.`,
+        referenceFirst(),
+        `${NOTES_LABEL}: ${values.description}. Position: ${values.pose}. Setting: ${values.background}.`,
         `The character's pronouns are ${values.pronouns}.${values.attitude ? ` Let the expression and body language show their demeanour: ${values.attitude}.` : ""}`,
     ].filter(line => !!line).join("\n\n");
 }

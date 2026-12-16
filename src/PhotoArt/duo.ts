@@ -5,7 +5,7 @@ import { ANATOMY_GUARD_DUO } from "./anatomy";
 import { PERSPECTIVE_GUARD, QUALITY_GUARD, styleHold } from "./quality";
 import { ARMS_LENGTH, IN_A_MIRROR, PromptValues } from "./describe";
 import { DEFAULT_HANDOFF_STYLE, HandOffPromptOptions } from "./panel";
-import { NATURAL_POSE } from "./shot";
+import { NATURAL_POSE, referenceFirst } from "./shot";
 
 /** `holding` and `held` are for Echo's "in arms" cuddle: you hold them, or they hold you. */
 export type Distance = "close" | "near" | "far" | "holding" | "held";
@@ -178,8 +178,8 @@ export function duoPrompt(options: HandOffPromptOptions, mine: PromptValues, duo
         styleHold(options.style.trim() || DEFAULT_HANDOFF_STYLE),
         "Depict both as adults, with natural, believable proportions and expressions. Keep the depiction non-explicit.",
         "Add no captions, borders, watermarks or any new text. Exactly one image, with these two characters and nobody else.",
-        "The notes below name what each is wearing and say how to stage the shot. Where they differ from the picture about how someone "
-            + "looks, the picture is right.",
+        referenceFirst(true),
+        "The notes below also say how to stage the shot: follow those.",
         duoDetails(mine, duo),
     ].join("\n\n");
 }

@@ -209,7 +209,7 @@ export class PublicSettingsModel implements IPublicSettingsModel {
     ChaoticItemModule: BaseSettingsModel = <BaseSettingsModel>{enabled: false};
     SpeechAnalysisModule: SpeechAnalysisPublicSettingsModel = defaultSpeechPublicSettings();
     // Only these keys are shared with the room; backend, prompt and the rest stay private.
-    PhotoArtModule: PhotoArtPublicSettingsModel = <PhotoArtPublicSettingsModel>{enabled: false, allowance: "Nobody"};
+    PhotoArtModule: PhotoArtPublicSettingsModel = <PhotoArtPublicSettingsModel>{enabled: false, allowance: "Nobody", friends: undefined, allowMembers: undefined, blockMembers: undefined, self: undefined};
     SplatterModule: SplatterSettingsModel = <SplatterSettingsModel>{
         enabled: false,
         giver: false,

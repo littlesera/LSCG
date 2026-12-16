@@ -204,17 +204,26 @@ export function openStacks(host: StackHost): void {
     const button = (label: string, onClick: () => void, glyph?: Parameters<typeof icon>[0]) =>
         <button type="button" class="lscg-photo-button" onClick={onClick}>{glyph ? icon(glyph) : null}{label}</button> as HTMLButtonElement;
 
-    /** "Send to…", a menu of the others in the room: picking one sends them the link. It's read as the room is now, each time. */
+    /** "Send to…": the room first, then each of the others in it, as the flyout's Share menu has them. Picking one posts the link
+     *  there. The room is read as it is now, each time. */
     const sendTo = (item: StackItem) => {
         const here = host.people();
-        const menu = <select class="lscg-photo-send-to" aria-label="Send to" title="Send the link to someone in the room" disabled={!here.length}>
-            <option value="">{here.length ? "Send to…" : "No one else is here"}</option>
-            {here.map(p => <option value={String(p.id)} title={p.title}>{p.name}</option>)}
+        const menu = <select class="lscg-photo-send-to" aria-label="Send to" title="Post the link in the room, or send it to someone in it">
+            <option value="">Send to…</option>
+            <option value="room">The room</option>
+            {here.length
+                ? here.map(p => <option value={String(p.id)} title={p.title}>{p.name}</option>)
+                : <option value="none" disabled>No one else is here</option>}
         </select> as HTMLSelectElement;
         menu.addEventListener("change", () => {
-            const id = Number(menu.value);
+            const picked = menu.value;
             const name = menu.selectedOptions[0]?.textContent;
             menu.value = "";
+            if (picked === "room") {
+                withLink(item, link => { host.toRoom(link); note.textContent = "Shared with the room."; });
+                return;
+            }
+            const id = Number(picked);
             if (!id) return;
             withLink(item, link => {
                 const failed = host.toPerson(id, link);
@@ -276,7 +285,13 @@ export function openStacks(host: StackHost): void {
         const make = host.makeFor?.(stack, () => drawDetail());
         if (!make) makeOpen = false;
         side.hidden = !makeOpen;
-        side.replaceChildren(...(makeOpen && make ? [<div class="lscg-photo-popover-title">Make a rendering</div> as HTMLElement, make] : []));
+        side.replaceChildren(...(makeOpen && make ? [
+            <div class="lscg-photo-header"><b>Make a rendering</b>
+                <button type="button" class="lscg-photo-button lscg-photo-icon lscg-photo-icon-close" aria-label="Close" title="Close"
+                    onClick={() => { makeOpen = false; drawDetail(); }}>{"✕"}</button>
+            </div> as HTMLElement,
+            make,
+        ] : []));
         detail.replaceChildren(
             <div class="lscg-photo-strip">{stack.items.map((it, i) =>
                 <button type="button" class="lscg-photo-thumb" aria-label={it.label} aria-pressed={String(i === at)} title={it.label}
@@ -294,7 +309,6 @@ export function openStacks(host: StackHost): void {
                         withLink(item, link => { void navigator.clipboard.writeText(link).then(() => { note.textContent = "Link copied."; }, () => { note.textContent = "The browser wouldn't copy it."; }); });
                     }
                 }, "link")}
-                {button("Share to room", () => withLink(item, link => { host.toRoom(link); note.textContent = "Shared with the room."; }), "share")}
                 {sendTo(item)}
                 {make ? button(makeOpen ? "Hide making" : "Make a rendering", () => { makeOpen = !makeOpen; drawDetail(); }, "add") : null}
                 {deletableItem ? button("Delete rendering", () => { asking = "item"; drawDetail(); }, "delete") : null}

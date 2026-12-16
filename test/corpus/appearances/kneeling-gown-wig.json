@@ -1,0 +1,9969 @@
+{
+	"version": 1,
+	"captured": "2026-12-15",
+	"notes": "Version 1 capture: AllowTypes ids were lost (rebuilt from the option keys), and colour indexes, group categories and AllowNone weren't recorded.",
+	"reference": "Kneeling, arms behind. Long pale blonde hair (the Rubber Mask's wig; its face is put under the skin) with a blue flower; a gemmed tiara on the forehead; hoop earrings; a heart-shaped rose pendant; a white gown with a blue patterned bodice and a large white bow; a pale blue scarf at the sides; no crown on the head; no face paint visible.",
+	"poses": {
+		"draw": [
+			"BackBoxTie",
+			"Kneel"
+		],
+		"active": [
+			"Kneel",
+			"BackBoxTie"
+		]
+	},
+	"pronouns": "SheHer",
+	"heightRatio": 0.88,
+	"drawnLayers": [
+		{
+			"group": "Bra",
+			"item": "LatexBunnySuit",
+			"layer": "Navel",
+			"priority": 0,
+			"opacity": 1
+		},
+		{
+			"group": "Mask",
+			"item": "RubberMask",
+			"layer": "Main",
+			"priority": 0,
+			"opacity": 1
+		},
+		{
+			"group": "Mask",
+			"item": "RubberMask",
+			"layer": "Eyelids",
+			"priority": 0,
+			"opacity": 1
+		},
+		{
+			"group": "Mask",
+			"item": "RubberMask",
+			"layer": "Eyes",
+			"priority": 0,
+			"opacity": 1
+		},
+		{
+			"group": "Mask",
+			"item": "RubberMask",
+			"layer": "Eyebrows",
+			"priority": 0,
+			"opacity": 1
+		},
+		{
+			"group": "Mask",
+			"item": "RubberMask",
+			"layer": "Iris",
+			"priority": 0,
+			"opacity": 1
+		},
+		{
+			"group": "Mask",
+			"item": "RubberMask",
+			"layer": "Lips",
+			"priority": 0,
+			"opacity": 1
+		},
+		{
+			"group": "BodyLower",
+			"item": "Small",
+			"layer": null,
+			"priority": 3,
+			"opacity": 1
+		},
+		{
+			"group": "Pussy",
+			"item": "Pussy1",
+			"layer": null,
+			"priority": 3,
+			"opacity": 1
+		},
+		{
+			"group": "ArmsLeft",
+			"item": "",
+			"layer": null,
+			"priority": 4,
+			"opacity": 1
+		},
+		{
+			"group": "ArmsRight",
+			"item": "",
+			"layer": null,
+			"priority": 4,
+			"opacity": 1
+		},
+		{
+			"group": "长袖子_Luzi",
+			"item": "白色礼服丝巾",
+			"layer": "后d",
+			"priority": 4,
+			"opacity": 1
+		},
+		{
+			"group": "Mask",
+			"item": "RubberMask",
+			"layer": "WigComp",
+			"priority": 5,
+			"opacity": 1
+		},
+		{
+			"group": "Suit",
+			"item": "SleevelessSlimLatexLeotard",
+			"layer": "Latex",
+			"priority": 5,
+			"opacity": 1
+		},
+		{
+			"group": "BodyUpper",
+			"item": "Small",
+			"layer": null,
+			"priority": 6,
+			"opacity": 1
+		},
+		{
+			"group": "FaceMarkings",
+			"item": "FacePaint",
+			"layer": null,
+			"priority": 6,
+			"opacity": 1
+		},
+		{
+			"group": "SuitLower",
+			"item": "RippedPantyhose",
+			"layer": "BaseUpper",
+			"priority": 6,
+			"opacity": 1
+		},
+		{
+			"group": "长袖子_Luzi",
+			"item": "白色礼服丝巾",
+			"layer": "后g",
+			"priority": 6,
+			"opacity": 1
+		},
+		{
+			"group": "Bra",
+			"item": "LatexBunnySuit",
+			"layer": "Bottom",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Bra",
+			"item": "LatexBunnySuit",
+			"layer": "Breasts",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Eyebrows",
+			"item": "Eyebrows2",
+			"layer": "Main",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Gloves",
+			"item": "HaremGlove",
+			"layer": "Fabric",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Gloves",
+			"item": "HaremGlove",
+			"layer": "Bands",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Socks",
+			"item": "NetSocks",
+			"layer": "UpperSocks",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Socks",
+			"item": "NetSocks",
+			"layer": "LowerSocks",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Socks",
+			"item": "NetSocks",
+			"layer": "UpperNet",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Socks",
+			"item": "NetSocks",
+			"layer": "LowerNet",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Socks",
+			"item": "NetSocks",
+			"layer": "UpperPattern",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Socks",
+			"item": "NetSocks",
+			"layer": "LowerPattern",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Socks",
+			"item": "NetSocks",
+			"layer": "Waistline",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "长袖子_Luzi",
+			"item": "白色礼服丝巾",
+			"layer": "前g",
+			"priority": 7,
+			"opacity": 1
+		},
+		{
+			"group": "Blush",
+			"item": "Blush",
+			"layer": null,
+			"priority": 8,
+			"opacity": 1
+		},
+		{
+			"group": "Cloth",
+			"item": "SummerDress",
+			"layer": "Base",
+			"priority": 8,
+			"opacity": 1
+		},
+		{
+			"group": "Cloth",
+			"item": "SummerDress",
+			"layer": "Layer4",
+			"priority": 8,
+			"opacity": 1
+		},
+		{
+			"group": "Cloth",
+			"item": "SummerDress",
+			"layer": "Layer2",
+			"priority": 8,
+			"opacity": 1
+		},
+		{
+			"group": "Cloth",
+			"item": "SummerDress",
+			"layer": "Layer3",
+			"priority": 8,
+			"opacity": 1
+		},
+		{
+			"group": "Cloth",
+			"item": "SummerDress",
+			"layer": "Layer1",
+			"priority": 8,
+			"opacity": 1
+		},
+		{
+			"group": "ClothLower",
+			"item": "ElegantSkirt",
+			"layer": "SkirtV2",
+			"priority": 8,
+			"opacity": 1
+		},
+		{
+			"group": "ClothLower",
+			"item": "ElegantSkirt",
+			"layer": "DesignV2",
+			"priority": 8,
+			"opacity": 1
+		},
+		{
+			"group": "Decals",
+			"item": "DenOfSin",
+			"layer": null,
+			"priority": 8,
+			"opacity": 1
+		},
+		{
+			"group": "EyeShadow",
+			"item": "LargeBlurred",
+			"layer": null,
+			"priority": 8,
+			"opacity": 0.8
+		},
+		{
+			"group": "长袖子_Luzi",
+			"item": "白色礼服丝巾",
+			"layer": "前d",
+			"priority": 8,
+			"opacity": 1
+		},
+		{
+			"group": "Eyes",
+			"item": "Eyes1",
+			"layer": null,
+			"priority": 9,
+			"opacity": 1
+		},
+		{
+			"group": "Eyes2",
+			"item": "Eyes1",
+			"layer": null,
+			"priority": 9,
+			"opacity": 1
+		},
+		{
+			"group": "Bra",
+			"item": "LatexBunnySuit",
+			"layer": "BottomShine",
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "ClothAccessory",
+			"item": "ForeheadJewelry",
+			"layer": "Metal",
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "ClothAccessory",
+			"item": "ForeheadJewelry",
+			"layer": "SmallGem",
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "ClothAccessory",
+			"item": "ForeheadJewelry",
+			"layer": "MainGem",
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "ClothAccessory",
+			"item": "ForeheadJewelry",
+			"layer": "Pearl",
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "Corset",
+			"item": "Corset3",
+			"layer": null,
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "Hat",
+			"item": "Crown3",
+			"layer": "Crown",
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "Hat",
+			"item": "Crown3",
+			"layer": "Jewels",
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "Mouth",
+			"item": "Full",
+			"layer": "Lips",
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "Mouth",
+			"item": "Full",
+			"layer": "Inner",
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "Necklace",
+			"item": "RosePendant",
+			"layer": "Metal",
+			"priority": 10,
+			"opacity": 1
+		},
+		{
+			"group": "Garters",
+			"item": "BowBelt",
+			"layer": "Belt",
+			"priority": 11,
+			"opacity": 1
+		},
+		{
+			"group": "Necklace",
+			"item": "RosePendant",
+			"layer": "Petals",
+			"priority": 11,
+			"opacity": 1
+		},
+		{
+			"group": "ClothOuter",
+			"item": "WhiteDress",
+			"layer": "Pattern",
+			"priority": 12,
+			"opacity": 1
+		},
+		{
+			"group": "ClothOuter",
+			"item": "WhiteDress",
+			"layer": "Hip",
+			"priority": 12,
+			"opacity": 1
+		},
+		{
+			"group": "ClothOuter",
+			"item": "WhiteDress",
+			"layer": "Waist",
+			"priority": 12,
+			"opacity": 1
+		},
+		{
+			"group": "Fluids",
+			"item": "Fluids",
+			"layer": null,
+			"priority": 12,
+			"opacity": 1
+		},
+		{
+			"group": "Garters",
+			"item": "BowBelt",
+			"layer": "Bow",
+			"priority": 12,
+			"opacity": 1
+		},
+		{
+			"group": "Bra",
+			"item": "LatexBunnySuit",
+			"layer": "BreastsShine",
+			"priority": 15,
+			"opacity": 1
+		},
+		{
+			"group": "Suit",
+			"item": "SleevelessSlimLatexLeotard",
+			"layer": "Shine",
+			"priority": 20,
+			"opacity": 1
+		},
+		{
+			"group": "Suit",
+			"item": "SleevelessSlimLatexLeotard",
+			"layer": "BreastShade",
+			"priority": 21,
+			"opacity": 1
+		},
+		{
+			"group": "Mask",
+			"item": "RubberMask",
+			"layer": "Cheeks",
+			"priority": 25,
+			"opacity": 1
+		},
+		{
+			"group": "ClothOuter",
+			"item": "WhiteDress",
+			"layer": "ChestStrap",
+			"priority": 26,
+			"opacity": 1
+		},
+		{
+			"group": "ClothOuter",
+			"item": "WhiteDress",
+			"layer": "ShoulderStrap",
+			"priority": 26,
+			"opacity": 1
+		},
+		{
+			"group": "ClothOuter",
+			"item": "WhiteDress",
+			"layer": "Main",
+			"priority": 26,
+			"opacity": 1
+		},
+		{
+			"group": "ClothOuter",
+			"item": "WhiteDress",
+			"layer": "Chest",
+			"priority": 26,
+			"opacity": 1
+		},
+		{
+			"group": "ClothOuter",
+			"item": "WhiteDress",
+			"layer": "Beads",
+			"priority": 26,
+			"opacity": 1
+		},
+		{
+			"group": "ClothOuter",
+			"item": "WhiteDress",
+			"layer": "FloralAcc",
+			"priority": 26,
+			"opacity": 1
+		},
+		{
+			"group": "Mask",
+			"item": "RubberMask",
+			"layer": "Wig",
+			"priority": 32,
+			"opacity": 1
+		},
+		{
+			"group": "Jewelry",
+			"item": "JewelrySet",
+			"layer": "EarHoopLeft",
+			"priority": 33,
+			"opacity": 1
+		},
+		{
+			"group": "Jewelry",
+			"item": "JewelrySet",
+			"layer": "EarHoopRight",
+			"priority": 33,
+			"opacity": 1
+		},
+		{
+			"group": "长袖子_Luzi",
+			"item": "白色礼服丝巾",
+			"layer": "后xd",
+			"priority": 35,
+			"opacity": 1
+		},
+		{
+			"group": "长袖子_Luzi",
+			"item": "白色礼服丝巾",
+			"layer": "后xg",
+			"priority": 35,
+			"opacity": 1
+		},
+		{
+			"group": "BodyMarkings",
+			"item": "FaceCrests",
+			"layer": "COpenHeart",
+			"priority": 45,
+			"opacity": 1
+		},
+		{
+			"group": "Glasses",
+			"item": "FaceCrests",
+			"layer": "OCarved",
+			"priority": 45,
+			"opacity": 1
+		},
+		{
+			"group": "Glasses",
+			"item": "FaceCrests",
+			"layer": "OCarvedGlow",
+			"priority": 45,
+			"opacity": 1
+		},
+		{
+			"group": "Glasses",
+			"item": "FaceCrests",
+			"layer": "MOpenheart",
+			"priority": 45,
+			"opacity": 1
+		},
+		{
+			"group": "Glasses",
+			"item": "FaceCrests",
+			"layer": "MOpenheartGlow",
+			"priority": 45,
+			"opacity": 1
+		},
+		{
+			"group": "Glasses",
+			"item": "FaceCrests",
+			"layer": "CHeart",
+			"priority": 45,
+			"opacity": 1
+		},
+		{
+			"group": "Glasses",
+			"item": "FaceCrests",
+			"layer": "CHeartGlow",
+			"priority": 45,
+			"opacity": 1
+		},
+		{
+			"group": "Glasses",
+			"item": "FaceCrests",
+			"layer": "SShell",
+			"priority": 45,
+			"opacity": 1
+		},
+		{
+			"group": "Glasses",
+			"item": "FaceCrests",
+			"layer": "SShellGlow",
+			"priority": 45,
+			"opacity": 1
+		},
+		{
+			"group": "HairAccessory3",
+			"item": "HairFlower1",
+			"layer": "Long",
+			"priority": 56,
+			"opacity": 1
+		},
+		{
+			"group": "Emoticon",
+			"item": "Emoticon",
+			"layer": null,
+			"priority": 100,
+			"opacity": 1
+		}
+	],
+	"items": [
+		{
+			"group": "BodyStyle",
+			"groupLabel": "Body Style",
+			"name": "EchoV2",
+			"label": "Echo V2",
+			"visibleByBC": true,
+			"assetVisible": false,
+			"crafted": false,
+			"color": [],
+			"property": {},
+			"groupPriority": 0,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 0,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": false,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "BodyUpper",
+			"groupLabel": "Upper Body",
+			"name": "Small",
+			"label": "Small",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#9F8C84"
+			],
+			"property": {
+				"OverridePriority": 6,
+				"TypeRecord": {
+					"typed": 0
+				}
+			},
+			"groupPriority": 7,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 7,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "BodyLower",
+			"groupLabel": "Lower Body",
+			"name": "Small",
+			"label": "Small",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {
+				"OverridePriority": 3
+			},
+			"groupPriority": 9,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 9,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Pussy",
+			"groupLabel": "Genitalia",
+			"name": "Pussy1",
+			"label": "Pussy 1",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#EB929B"
+			],
+			"property": {
+				"OverridePriority": 3,
+				"Expression": null
+			},
+			"groupPriority": 12,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 12,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Pronouns",
+			"groupLabel": "Pronouns",
+			"name": "SheHer",
+			"label": "She/Her",
+			"visibleByBC": true,
+			"assetVisible": false,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {},
+			"groupPriority": 0,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 0,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": false,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "Blush",
+			"groupLabel": "Blush",
+			"name": "Blush",
+			"label": "Blush",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {
+				"Expression": null
+			},
+			"groupPriority": 8,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 8,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Fluids",
+			"groupLabel": "Fluids",
+			"name": "Fluids",
+			"label": "Fluids",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {
+				"Expression": null
+			},
+			"groupPriority": 12,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 12,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Emoticon",
+			"groupLabel": "Emoticon",
+			"name": "Emoticon",
+			"label": "Emoticon",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {
+				"Expression": null
+			},
+			"groupPriority": 100,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 100,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Hat",
+			"groupLabel": "Hat",
+			"name": "Crown3",
+			"label": "Crown Style 3",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#94A5F0",
+				"#C7CEDA"
+			],
+			"property": {
+				"OverridePriority": 10,
+				"Opacity": [
+					1,
+					1,
+					0.42,
+					0.54
+				],
+				"TranslationX": 0,
+				"TranslationY": 161,
+				"ScaleX": 1.1,
+				"Rotation": 180
+			},
+			"groupPriority": 55,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Crown",
+					"priority": 55,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Jewels",
+					"priority": 55,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "CrownShort",
+					"priority": 55,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				},
+				{
+					"name": "JewelsShort",
+					"priority": 55,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "Mask",
+			"groupLabel": "Mask",
+			"name": "RubberMask",
+			"label": "Rubber Mask",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#A49488",
+				"#E9A7A7",
+				"#A28E8C",
+				"#D6ABA8",
+				"#915A54",
+				"#6B77C3",
+				"#E97272",
+				"#CCC8B9",
+				"#CCC8B9",
+				"#AAAA80"
+			],
+			"property": {
+				"OverridePriority": {
+					"Main": 0,
+					"Eyelids": 0,
+					"Eyes": 0,
+					"Eyebrows": 0,
+					"Iris": 0,
+					"Lips": 0,
+					"LipsOptA": 12,
+					"Wig": 32,
+					"WigComp": 5
+				},
+				"Block": [],
+				"Effect": [],
+				"Hide": [
+					"HairFront",
+					"HairBack",
+					"HairAccessory1",
+					"HairAccessory2"
+				],
+				"HideItem": [],
+				"AllowActivity": [],
+				"Attribute": [],
+				"TypeRecord": {
+					"g": 9,
+					"e": 0,
+					"y": 0,
+					"l": 0
+				}
+			},
+			"groupPriority": 53,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Main",
+					"priority": 25,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Cheeks",
+					"priority": 25,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Eyelids",
+					"priority": 25,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Eyes",
+					"priority": 25,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e0": {},
+							"e1": {},
+							"e2": {},
+							"e3": {},
+							"e4": {},
+							"e5": {},
+							"e6": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "Eyebrows",
+					"priority": 25,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"y0": {},
+							"y1": {},
+							"y2": {},
+							"y3": {},
+							"y4": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"y"
+							]
+						},
+						"AllTypes": {
+							"y": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "Iris",
+					"priority": 25,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e0": {},
+							"e2": {},
+							"e3": {},
+							"e4": {},
+							"e5": {},
+							"e6": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "Lips",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"l0": {},
+							"l1": {},
+							"l2": {},
+							"l3": {},
+							"l4": {},
+							"l5": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"l"
+							]
+						},
+						"AllTypes": {
+							"l": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "LipsOptA",
+					"priority": 25,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"l2": {},
+							"l3": {},
+							"l4": {},
+							"l5": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"l"
+							]
+						},
+						"AllTypes": {
+							"l": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "Wig",
+					"priority": 52,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"g1": {},
+							"g2": {},
+							"g3": {},
+							"g4": {},
+							"g5": {},
+							"g6": {},
+							"g7": {},
+							"g8": {},
+							"g9": {},
+							"g10": {},
+							"g11": {},
+							"g12": {},
+							"g13": {},
+							"g14": {},
+							"g15": {},
+							"g16": {},
+							"g17": {},
+							"g18": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"g"
+							]
+						},
+						"AllTypes": {
+							"g": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "WigComp",
+					"priority": 6,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"g3": {},
+							"g6": {},
+							"g8": {},
+							"g9": {},
+							"g10": {},
+							"g11": {},
+							"g12": {},
+							"g13": {},
+							"g15": {},
+							"g16": {},
+							"g17": {},
+							"g18": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"g"
+							]
+						},
+						"AllTypes": {
+							"g": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "WigAcc",
+					"priority": 53,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"g14": {},
+							"g15": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"g"
+							]
+						},
+						"AllTypes": {
+							"g": {}
+						}
+					},
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "HandAccessoryLeft",
+			"groupLabel": "Hand Accessory (Left)",
+			"name": "Rings",
+			"label": "Rings and Nails",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#EDAAEA",
+				"#222222",
+				"Default",
+				"Default",
+				"#A48537",
+				"Default",
+				"#707070",
+				"#00D307",
+				"#222222",
+				"#A72E2E",
+				"#222222",
+				"#CC3333"
+			],
+			"property": {
+				"Block": [],
+				"Effect": [],
+				"Hide": [],
+				"HideItem": [],
+				"AllowActivity": [],
+				"Attribute": [],
+				"TypeRecord": {
+					"t": 0,
+					"i": 0,
+					"m": 0,
+					"r": 0,
+					"p": 0,
+					"f": 1
+				}
+			},
+			"groupPriority": 28,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "ThumbSteel",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"t1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"t"
+							]
+						},
+						"AllTypes": {
+							"t": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "IndexSteel",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"i1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"i"
+							]
+						},
+						"AllTypes": {
+							"i": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MiddleSteel",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m"
+							]
+						},
+						"AllTypes": {
+							"m": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "RingSteel",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "Wedding",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "PinkieSteel",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"p1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"p"
+							]
+						},
+						"AllTypes": {
+							"p": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "HonorBase",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"p2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"p"
+							]
+						},
+						"AllTypes": {
+							"p": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "HonorJewels",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"p2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"p"
+							]
+						},
+						"AllTypes": {
+							"p": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "FingernailsOutline",
+					"priority": 29,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "FingernailsColor",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ClawsOutline",
+					"priority": 29,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ClawsColor",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "HandAccessoryRight",
+			"groupLabel": "Hand Accessory (Right)",
+			"name": "Rings",
+			"label": "Rings and Nails",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#EDAAEA",
+				"#222222",
+				"Default",
+				"#E06969",
+				"#A48537",
+				"Default",
+				"#707070",
+				"#00D307",
+				"#222222",
+				"#A72E2E",
+				"#222222",
+				"#CC3333",
+				"#737373",
+				"#C2C2C2"
+			],
+			"property": {
+				"OverridePriority": {
+					"RingSteel": 41,
+					"FingernailsOutline": 42,
+					"FingernailsColor": 41
+				},
+				"Block": [],
+				"Effect": [],
+				"Hide": [],
+				"HideItem": [],
+				"AllowActivity": [],
+				"Attribute": [],
+				"TypeRecord": {
+					"t": 0,
+					"i": 0,
+					"m": 0,
+					"r": 1,
+					"g": 0,
+					"p": 0,
+					"f": 1
+				}
+			},
+			"groupPriority": 28,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "ThumbSteel",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"t1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"t"
+							]
+						},
+						"AllTypes": {
+							"t": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "IndexSteel",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"i1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"i"
+							]
+						},
+						"AllTypes": {
+							"i": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MiddleSteel",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m"
+							]
+						},
+						"AllTypes": {
+							"m": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "RingSteel",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "Wedding",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "PinkieSteel",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"p1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"p"
+							]
+						},
+						"AllTypes": {
+							"p": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "HonorBase",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"p2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"p"
+							]
+						},
+						"AllTypes": {
+							"p": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "HonorJewels",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"p2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"p"
+							]
+						},
+						"AllTypes": {
+							"p": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "FingernailsOutline",
+					"priority": 29,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "FingernailsColor",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ClawsOutline",
+					"priority": 29,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ClawsColor",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "WeddingCrown",
+					"priority": 29,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r1": {},
+							"r2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "WeddingGem",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r1": {},
+							"r2": {},
+							"g1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r",
+								"g"
+							]
+						},
+						"AllTypes": {
+							"r": {},
+							"g": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "WeddingShine",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r1": {},
+							"r2": {},
+							"g1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r",
+								"g"
+							]
+						},
+						"AllTypes": {
+							"r": {},
+							"g": {}
+						}
+					},
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "额外身高_Luzi",
+			"groupLabel": "🍔Height Adjustment",
+			"name": "身高减10cm",
+			"label": "-10cm",
+			"visibleByBC": true,
+			"assetVisible": false,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {},
+			"groupPriority": 10,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 10,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": false,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "SuitLower",
+			"groupLabel": "Suit (Lower)",
+			"name": "RippedPantyhose",
+			"label": "Customizable Pantyhose",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#FFFFFF",
+				"#FFFFFF"
+			],
+			"property": {
+				"OverridePriority": 6,
+				"TypeRecord": {
+					"typed": 3
+				}
+			},
+			"groupPriority": 14,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "BaseUpper",
+					"priority": 14,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed3": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "AUpper",
+					"priority": 14,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "BUpper",
+					"priority": 14,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CUpper",
+					"priority": 14,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "BaseLower",
+					"priority": 14,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed3": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ALower",
+					"priority": 14,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "BLower",
+					"priority": 14,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CLower",
+					"priority": 14,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "EyeShadow",
+			"groupLabel": "Eye Shadow",
+			"name": "LargeBlurred",
+			"label": "Large (Blurred)",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#F9C5C5"
+			],
+			"property": {},
+			"groupPriority": 8,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 8,
+					"opacity": 0.8,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Suit",
+			"groupLabel": "Suit (Upper)",
+			"name": "SleevelessSlimLatexLeotard",
+			"label": "Slim Latex Leotard (Sleeveless)",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#E6DEDE"
+			],
+			"property": {
+				"OverridePriority": {
+					"Latex": 5,
+					"Shine": 20
+				},
+				"Opacity": [
+					0.08,
+					0.75,
+					0.74
+				]
+			},
+			"groupPriority": 14,
+			"hides": [
+				"ItemNipples",
+				"ItemVulvaPiercings",
+				"ItemVulva"
+			],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Latex",
+					"priority": 21,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Shine",
+					"priority": 21,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "BreastShade",
+					"priority": 21,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Height",
+			"groupLabel": "Height",
+			"name": "H0900",
+			"label": "155 cm",
+			"visibleByBC": true,
+			"assetVisible": false,
+			"crafted": false,
+			"color": [],
+			"property": {
+				"OverridePriority": 99
+			},
+			"groupPriority": 0,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 0,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": false,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "ArmsLeft",
+			"groupLabel": "Arm (Left)",
+			"name": "",
+			"label": "Arm (Left)",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {
+				"OverridePriority": 4
+			},
+			"groupPriority": 7,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 7,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "ArmsRight",
+			"groupLabel": "Arm (Right)",
+			"name": "",
+			"label": "Arm (Right)",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {
+				"OverridePriority": 4
+			},
+			"groupPriority": 7,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 7,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "HandsLeft",
+			"groupLabel": "Hand (Left)",
+			"name": "",
+			"label": "Hand (Left)",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {
+				"OverridePriority": 18
+			},
+			"groupPriority": 27,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 27,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "HandsRight",
+			"groupLabel": "Hand (Right)",
+			"name": "",
+			"label": "Hand (Right)",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {
+				"OverridePriority": 40
+			},
+			"groupPriority": 27,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 27,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "HairFront",
+			"groupLabel": "Front Hair",
+			"name": "HairFront15",
+			"label": "Style 15",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#E0D4BE"
+			],
+			"property": {},
+			"groupPriority": 52,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 52,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "HairBack",
+			"groupLabel": "Back Hair",
+			"name": "HairBack49",
+			"label": "Style 49",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#BDB5A6"
+			],
+			"property": {},
+			"groupPriority": 5,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 5,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "Eyebrows",
+			"groupLabel": "Eyebrows",
+			"name": "Eyebrows2",
+			"label": "Eyebrows 2",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default",
+				"Default"
+			],
+			"property": {
+				"OverridePriority": {
+					"Main": 7
+				},
+				"Block": [],
+				"Effect": [],
+				"Hide": [],
+				"HideItem": [],
+				"AllowActivity": [],
+				"Attribute": [],
+				"TypeRecord": {
+					"s": 0,
+					"p": 0,
+					"r": 0
+				},
+				"Expression": null
+			},
+			"groupPriority": 9,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Main",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s"
+							]
+						},
+						"AllTypes": {
+							"s": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "Eyebrows3",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s"
+							]
+						},
+						"AllTypes": {
+							"s": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "Eyebrows4",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s"
+							]
+						},
+						"AllTypes": {
+							"s": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "Eyebrows5",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s3": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s"
+							]
+						},
+						"AllTypes": {
+							"s": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "Eyebrows6",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s4": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s"
+							]
+						},
+						"AllTypes": {
+							"s": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EyebrowBarRight",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r1": {},
+							"r2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EyebrowBar2Right",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EyebrowBarLeft",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"p1": {},
+							"p2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"p"
+							]
+						},
+						"AllTypes": {
+							"p": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EyebrowBar2Left",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"p2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"p"
+							]
+						},
+						"AllTypes": {
+							"p": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EyebrowRingRight",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r3": {},
+							"r4": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EyebrowRing2Right",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r4": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EyebrowRingLeft",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"p3": {},
+							"p4": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"p"
+							]
+						},
+						"AllTypes": {
+							"p": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EyebrowRing2Left",
+					"priority": 9,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"p4": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"p"
+							]
+						},
+						"AllTypes": {
+							"p": {}
+						}
+					},
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "Eyes",
+			"groupLabel": "Left eye",
+			"name": "Eyes1",
+			"label": "Style 1",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {
+				"Expression": null
+			},
+			"groupPriority": 9,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 9,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Eyes2",
+			"groupLabel": "Right eye",
+			"name": "Eyes1",
+			"label": "Style 1",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {
+				"Expression": null
+			},
+			"groupPriority": 9,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 9,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Mouth",
+			"groupLabel": "Mouth",
+			"name": "Full",
+			"label": "Full Lips",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#742D2D",
+				"Default"
+			],
+			"property": {
+				"Block": [],
+				"Effect": [],
+				"Hide": [],
+				"HideItem": [],
+				"AllowActivity": [],
+				"Attribute": [],
+				"TypeRecord": {
+					"l": 0,
+					"t": 0
+				},
+				"Expression": null
+			},
+			"groupPriority": 10,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Lips",
+					"priority": 10,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Inner",
+					"priority": 10,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "RingMiddle",
+					"priority": 10,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"l1": {},
+							"l5": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"l"
+							]
+						},
+						"AllTypes": {
+							"l": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "RingLeft",
+					"priority": 10,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"l2": {},
+							"l4": {},
+							"l5": {},
+							"l7": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"l"
+							]
+						},
+						"AllTypes": {
+							"l": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "RingRight",
+					"priority": 10,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"l3": {},
+							"l4": {},
+							"l5": {},
+							"l7": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"l"
+							]
+						},
+						"AllTypes": {
+							"l": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "Labret",
+					"priority": 10,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"l6": {},
+							"l7": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"l"
+							]
+						},
+						"AllTypes": {
+							"l": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "TongueStud1",
+					"priority": 10,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"t1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"t"
+							]
+						},
+						"AllTypes": {
+							"t": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "TongueStud2",
+					"priority": 10,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"t2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"t"
+							]
+						},
+						"AllTypes": {
+							"t": {}
+						}
+					},
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "Nipples",
+			"groupLabel": "Nipple Style",
+			"name": "Nipples1",
+			"label": "Small",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#F88C8C"
+			],
+			"property": {
+				"OverridePriority": 6
+			},
+			"groupPriority": 11,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 11,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "Head",
+			"groupLabel": "Body Ears",
+			"name": "Default",
+			"label": "Regular",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default"
+			],
+			"property": {},
+			"groupPriority": 7,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 7,
+					"opacity": 1,
+					"min": 1,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "FaceMarkings",
+			"groupLabel": "Face Markings",
+			"name": "FacePaint",
+			"label": "Face Paint",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#9C8A84"
+			],
+			"property": {
+				"OverridePriority": 6
+			},
+			"groupPriority": 8,
+			"hides": [
+				"Head"
+			],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 7,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Corset",
+			"groupLabel": "Corset",
+			"name": "Corset3",
+			"label": "Half Cup Corset",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#A1AAF2"
+			],
+			"property": {
+				"OverridePriority": 10,
+				"Opacity": 0.8117647058823529
+			},
+			"groupPriority": 22,
+			"hides": [
+				"ItemNipples",
+				"ItemNipplesPiercings"
+			],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 22,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Bra",
+			"groupLabel": "Bra",
+			"name": "LatexBunnySuit",
+			"label": "Latex Bunny Girl Bodysuit",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#A8ABB7"
+			],
+			"property": {
+				"OverridePriority": {
+					"Bottom": 7,
+					"BottomShine": 10,
+					"Navel": 0,
+					"Breasts": 7,
+					"BreastsShine": 15
+				},
+				"Opacity": 0.9686274509803922,
+				"LayerScaleX": {
+					"Bottom": 0.9
+				}
+			},
+			"groupPriority": 21,
+			"hides": [
+				"ItemNipples",
+				"ItemVulvaPiercings",
+				"ItemVulva"
+			],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Bottom",
+					"priority": 21,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "BottomShine",
+					"priority": 21,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Navel",
+					"priority": 21,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Breasts",
+					"priority": 21,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "BreastsShine",
+					"priority": 21,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "ClothAccessory",
+			"groupLabel": "Clothing Accessory",
+			"name": "ForeheadJewelry",
+			"label": "Gemmed Tiara",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#8A5D5D",
+				"#2860AA",
+				"#64B0DC",
+				"#91BCD6"
+			],
+			"property": {
+				"OverridePriority": 10,
+				"LayerScaleX": {
+					"MainGem": 0.8
+				},
+				"LayerScaleY": {
+					"Metal": 0.9,
+					"SmallGem": 0.9,
+					"MainGem": 0.7000000000000001,
+					"Pearl": 0.8
+				},
+				"TranslationY": 6
+			},
+			"groupPriority": 32,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Metal",
+					"priority": 53,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "SmallGem",
+					"priority": 53,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "MainGem",
+					"priority": 53,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Pearl",
+					"priority": 53,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Shoes",
+			"groupLabel": "Shoes",
+			"name": "SandalsRS",
+			"label": "Rhinestone Sandals",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#F4F4F4",
+				"#7B86AC"
+			],
+			"property": {
+				"OverridePriority": {
+					"Soles": 2,
+					"Top": 6
+				}
+			},
+			"groupPriority": 23,
+			"hides": [],
+			"hidesItems": [
+				"SocksSocks0",
+				"SocksSocks1",
+				"SocksSocks2",
+				"SocksSocks3",
+				"SocksSocks4",
+				"SocksSocks5",
+				"SocksSocks6",
+				"SocksSocksFur"
+			],
+			"layers": [
+				{
+					"name": "Soles",
+					"priority": 6,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				},
+				{
+					"name": "Top",
+					"priority": 22,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "ClothLower",
+			"groupLabel": "Lower Clothing",
+			"name": "ElegantSkirt",
+			"label": "Elegant Skirt",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#9FA0A5",
+				"#A1A4E6"
+			],
+			"property": {
+				"OverridePriority": {
+					"SkirtV2": 8,
+					"DesignV2": 8
+				},
+				"Opacity": [
+					1,
+					0.96,
+					0.5803921568627451,
+					0.5803921568627451
+				],
+				"LayerScaleX": {
+					"SkirtV2": 0.9,
+					"DesignV2": 0.9
+				},
+				"TypeRecord": {
+					"typed": 1
+				}
+			},
+			"groupPriority": 26,
+			"hides": [],
+			"hidesItems": [
+				"ItemDevicesStrapOnSmooth",
+				"ItemDevicesStrapOnStuds",
+				"PantiesPoofyDiaper",
+				"PantiesBulkyDiaper",
+				"ItemPelvisPoofyDiaper",
+				"ItemPelvisBulkyDiaper",
+				"ItemPelvisLatexDiaper",
+				"PantiesLatexDiaper"
+			],
+			"layers": [
+				{
+					"name": "Skirt",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SkirtV2",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "Design",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "DesignV2",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"typed1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"typed"
+							]
+						},
+						"AllTypes": {
+							"typed": {}
+						}
+					},
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Cloth",
+			"groupLabel": "Upper Clothing",
+			"name": "SummerDress",
+			"label": "Summer Dress",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#949494",
+				"Default",
+				"Default",
+				"#848994",
+				"#E99898"
+			],
+			"property": {
+				"OverridePriority": {
+					"Base": 8,
+					"Layer4": 8,
+					"Layer2": 8,
+					"Layer3": 8,
+					"Layer1": 8
+				},
+				"Opacity": [
+					0,
+					0,
+					0,
+					0.8509803921568627,
+					0.37
+				]
+			},
+			"groupPriority": 30,
+			"hides": [
+				"ItemNipples",
+				"ItemNipplesPiercings"
+			],
+			"hidesItems": [
+				"ClothLowerSkirt2",
+				"ClothLowerSkirt3",
+				"ClothLowerTennisSkirt1",
+				"PantiesPoofyDiaper",
+				"PantiesBulkyDiaper",
+				"ItemPelvisPoofyDiaper",
+				"ItemPelvisBulkyDiaper",
+				"ClothLowerTutu"
+			],
+			"layers": [
+				{
+					"name": "Base",
+					"priority": 30,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Layer4",
+					"priority": 30,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Layer2",
+					"priority": 30,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Layer3",
+					"priority": 30,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Layer1",
+					"priority": 30,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Jewelry",
+			"groupLabel": "Jewelry",
+			"name": "JewelrySet",
+			"label": "Piercing Set",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#FFFFFF",
+				"#FFFFFF",
+				"#FFFFFF"
+			],
+			"property": {
+				"Block": [],
+				"Effect": [],
+				"Hide": [],
+				"HideItem": [],
+				"AllowActivity": [],
+				"Attribute": [],
+				"TypeRecord": {
+					"e": 3,
+					"a": 3,
+					"n": 0,
+					"f": 0
+				}
+			},
+			"groupPriority": 33,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "SeptumRing1",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"n1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"n"
+							]
+						},
+						"AllTypes": {
+							"n": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarHoopLeft",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e3": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "EarHoopRight",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"a3": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"a"
+							]
+						},
+						"AllTypes": {
+							"a": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "EarRingLeft",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e2": {},
+							"e8": {},
+							"e9": {},
+							"e11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarRingRight",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"a2": {},
+							"a8": {},
+							"a9": {},
+							"a11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"a"
+							]
+						},
+						"AllTypes": {
+							"a": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarRing2Left",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e8": {},
+							"e9": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarRing2Right",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"a8": {},
+							"a9": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"a"
+							]
+						},
+						"AllTypes": {
+							"a": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarRing3Left",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e9": {},
+							"e10": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarRing3Right",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"a9": {},
+							"a10": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"a"
+							]
+						},
+						"AllTypes": {
+							"a": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarStudLeft",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e1": {},
+							"e6": {},
+							"e7": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarStudRight",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"a1": {},
+							"a6": {},
+							"a7": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"a"
+							]
+						},
+						"AllTypes": {
+							"a": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarStud2Left",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e6": {},
+							"e7": {},
+							"e11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarStud2Right",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"a6": {},
+							"a7": {},
+							"a11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"a"
+							]
+						},
+						"AllTypes": {
+							"a": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarStud3Left",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e7": {},
+							"e11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarStud3Right",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"a7": {},
+							"a11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"a"
+							]
+						},
+						"AllTypes": {
+							"a": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarBigstudLeft",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e5": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarBigstudRight",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"a5": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"a"
+							]
+						},
+						"AllTypes": {
+							"a": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarIndustLeft",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"e4": {},
+							"e11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"e"
+							]
+						},
+						"AllTypes": {
+							"e": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "EarIndustRight",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"a4": {},
+							"a11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"a"
+							]
+						},
+						"AllTypes": {
+							"a": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "NoseStudLeft",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"n3": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"n"
+							]
+						},
+						"AllTypes": {
+							"n": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "NoseStudRight",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"n2": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"n"
+							]
+						},
+						"AllTypes": {
+							"n": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "NoseRingLeft",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"n5": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"n"
+							]
+						},
+						"AllTypes": {
+							"n": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "NoseRingRight",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"n4": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"n"
+							]
+						},
+						"AllTypes": {
+							"n": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "FaceDermalLeft",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f1": {},
+							"f3": {},
+							"f9": {},
+							"f10": {},
+							"f11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "FaceDermalRight",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f1": {},
+							"f2": {},
+							"f9": {},
+							"f10": {},
+							"f11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "FaceCheeks",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f7": {},
+							"f8": {},
+							"f10": {},
+							"f11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "FaceBridge",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f4": {},
+							"f8": {},
+							"f9": {},
+							"f11": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "FaceMonroeRight",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f5": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "FaceMonroeLeft",
+					"priority": 33,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"f6": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"f"
+							]
+						},
+						"AllTypes": {
+							"f": {}
+						}
+					},
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "HairAccessory3",
+			"groupLabel": "Hair Accessory",
+			"name": "HairFlower1",
+			"label": "Flower",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#8799F9"
+			],
+			"property": {
+				"Opacity": 0.69,
+				"LayerScaleX": {
+					"Short": 1.3
+				},
+				"LayerScaleY": {
+					"Short": 1.3
+				},
+				"TranslationX": 3,
+				"ScaleX": 1.06,
+				"ScaleY": 1,
+				"LayerOverrides": [
+					{
+						"DrawingLeft": {
+							"": 87
+						},
+						"DrawingTop": {
+							"": 18
+						}
+					},
+					{
+						"DrawingLeft": {
+							"": 87
+						},
+						"DrawingTop": {
+							"": 18
+						}
+					}
+				]
+			},
+			"groupPriority": 56,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Long",
+					"priority": 56,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Short",
+					"priority": 56,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "Necklace",
+			"groupLabel": "Necklace",
+			"name": "RosePendant",
+			"label": "Rose Pendant",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#CB9393",
+				"#FF0061"
+			],
+			"property": {
+				"OverridePriority": {
+					"Metal": 10,
+					"Petals": 11
+				},
+				"Opacity": [
+					0.66,
+					0.3803921568627451
+				]
+			},
+			"groupPriority": 31,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Metal",
+					"priority": 31,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Petals",
+					"priority": 31,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Gloves",
+			"groupLabel": "Gloves",
+			"name": "HaremGlove",
+			"label": "Harem Gloves",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#FFFFFF",
+				"#9EA5F8"
+			],
+			"property": {
+				"OverridePriority": {
+					"Fabric": 7,
+					"Bands": 7
+				},
+				"Opacity": [
+					0.82,
+					1
+				]
+			},
+			"groupPriority": 28,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Fabric",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Bands",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Glasses",
+			"groupLabel": "Glasses",
+			"name": "FaceCrests",
+			"label": "Face Crests",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#EBEDF6",
+				"#AFC5F3",
+				"#45A8FF",
+				"#56AEFB"
+			],
+			"property": {
+				"OverridePriority": 45,
+				"Opacity": [
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.25098039215686274,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.16470588235294117,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.32941176470588235,
+					0.1450980392156863,
+					0.1450980392156863,
+					0.1450980392156863,
+					0.1450980392156863,
+					0.1450980392156863,
+					0.1450980392156863,
+					0.1450980392156863,
+					0.1450980392156863,
+					0.1450980392156863,
+					0.1450980392156863,
+					0.1450980392156863,
+					0.1450980392156863
+				],
+				"LayerTranslationY": {
+					"OCarved": 67,
+					"OCarvedGlow": 67,
+					"OBoomerang": 64
+				},
+				"LayerScaleX": {
+					"OCarved": 1.4000000000000001,
+					"OCarvedGlow": 0.9,
+					"OBoomerang": 1.2,
+					"CHeart": 0.7000000000000001,
+					"CHeartGlow": 1.2
+				},
+				"LayerScaleY": {
+					"OCarved": 3,
+					"OCarvedGlow": 2,
+					"CHeart": 0.8,
+					"CHeartGlow": 1.2
+				},
+				"TranslationY": 87,
+				"Block": [],
+				"Effect": [],
+				"Hide": [],
+				"HideItem": [],
+				"AllowActivity": [],
+				"Attribute": [],
+				"TypeRecord": {
+					"o": 1,
+					"m": 2,
+					"c": 7,
+					"s": 3,
+					"g": 1,
+					"h": 0,
+					"l": 0
+				}
+			},
+			"groupPriority": 27,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "OCarved",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "OCarvedGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o1": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "OCarvedHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCarvedGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o1": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OFins",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o2": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OFinsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o2": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OFinsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o2": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OFinsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o2": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OBoomerang",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o3": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OBoomerangGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o3": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OBoomerangHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o3": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OBoomerangGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o3": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OHeadpiece",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o4": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OHeadpieceGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o4": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OHeadpieceHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o4": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OHeadpieceGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o4": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCircuits",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o5": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCircuitsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o5": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCircuitsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o5": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCircuitsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o5": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ODots",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o6": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ODotsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o6": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ODotsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o6": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ODotsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o6": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MPincers",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MPincersGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m1": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MPincersHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MPincersGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m1": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MOpenheart",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m2": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "MOpenheartGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m2": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "MOpenheartHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m2": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MOpenheartGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m2": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MJaws",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m3": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MJawsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m3": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MJawsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m3": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MJawsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m3": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MCrown",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m4": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MCrownGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m4": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MCrownHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m4": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MCrownGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m4": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MFangs",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m5": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MFangsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m5": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MFangsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m5": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MFangsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m5": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MAquatic",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m6": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MAquaticGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m6": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MAquaticHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m6": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MAquaticGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m6": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CChevron",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CChevronGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c1": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CChevronHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CChevronGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c1": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CArrow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c2": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CArrowGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c2": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CArrowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c2": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CArrowGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c2": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDots",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c3": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDotsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c3": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDotsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c3": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDotsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c3": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDiamond",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c4": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDiamondGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c4": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDiamondHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c4": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDiamondGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c4": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COval",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c5": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COvalGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c5": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COvalHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c5": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COvalGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c5": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COpenHeart",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c6": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COpenHeartGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c6": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COpenHeartHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c6": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COpenHeartGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c6": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CHeart",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c7": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "CHeartGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c7": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "CHeartHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c7": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CHeartGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c7": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWaves",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWavesGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s1": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWavesHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWavesGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s1": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWings",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s2": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWingsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s2": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWingsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s2": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWingsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s2": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SShell",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s3": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "SShellGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s3": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "SShellHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s3": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SShellGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s3": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "Bracelet",
+			"groupLabel": "Bracelet",
+			"name": "Wristband",
+			"label": "Wristbands",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#85A7FE",
+				"#85A7FE"
+			],
+			"property": {
+				"OverridePriority": {
+					"RBand": 26,
+					"LBand": 26
+				},
+				"Opacity": 0.58,
+				"Block": [],
+				"Effect": [],
+				"Hide": [],
+				"HideItem": [],
+				"AllowActivity": [],
+				"Attribute": [],
+				"TypeRecord": {
+					"r": 0,
+					"l": 0,
+					"p": 0
+				}
+			},
+			"groupPriority": 46,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "RBand",
+					"priority": 46,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "LBand",
+					"priority": 46,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"l0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"l"
+							]
+						},
+						"AllTypes": {
+							"l": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "RBand2",
+					"priority": 5,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"r0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"r"
+							]
+						},
+						"AllTypes": {
+							"r": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "LBand2",
+					"priority": 5,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"l0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"l"
+							]
+						},
+						"AllTypes": {
+							"l": {}
+						}
+					},
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "ClothOuter",
+			"groupLabel": "Outerwear",
+			"name": "WhiteDress",
+			"label": "White Dress",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"Default",
+				"Default",
+				"Default",
+				"#A1A9AD",
+				"Default",
+				"Default",
+				"#A0BEDB",
+				"Default",
+				"#4E6F7A"
+			],
+			"property": {
+				"OverridePriority": {
+					"Pattern": 12,
+					"Hip": 12,
+					"Waist": 12
+				},
+				"Opacity": [
+					0,
+					0,
+					0,
+					1,
+					0,
+					0.22,
+					0.4196078431372549,
+					0,
+					0
+				],
+				"LayerScaleX": {
+					"Hip": 0.9
+				},
+				"Block": [],
+				"Effect": [],
+				"Hide": [
+					"Nipples"
+				],
+				"HideItem": [],
+				"AllowActivity": [],
+				"Attribute": [],
+				"TypeRecord": {
+					"hn": 0
+				}
+			},
+			"groupPriority": 30,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "ChestStrap",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "ShoulderStrap",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Main",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Pattern",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Chest",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Hip",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Waist",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Beads",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "FloralAcc",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Decals",
+			"groupLabel": "Decal",
+			"name": "DenOfSin",
+			"label": "Den of Sin",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#9EB7FF"
+			],
+			"property": {
+				"OverridePriority": 8,
+				"Opacity": 0,
+				"TranslationX": 14,
+				"TranslationY": 71,
+				"ScaleX": 0.5,
+				"ScaleY": 0.5,
+				"Rotation": -10
+			},
+			"groupPriority": 32,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": null,
+					"priority": 32,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "长袖子_Luzi",
+			"groupLabel": "🍔Long Sleeves",
+			"name": "白色礼服丝巾",
+			"label": "White Dress Scarf",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#C3D8F6"
+			],
+			"property": {
+				"OverridePriority": {
+					"后d": 4,
+					"前d": 8,
+					"前g": 7
+				}
+			},
+			"groupPriority": 10,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "后d",
+					"priority": 6,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "后g",
+					"priority": 6,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "后xd",
+					"priority": 35,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "后xg",
+					"priority": 35,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "前d",
+					"priority": 35,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "前g",
+					"priority": 35,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "ArmMaskShort",
+					"priority": 35,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "Socks",
+			"groupLabel": "Socks",
+			"name": "NetSocks",
+			"label": "Net Socks",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#FFFFFF",
+				"#FFFFFF",
+				"#FFFFFF",
+				"#FFFFFF",
+				"#FFFFFF",
+				"#FFFFFF",
+				"#FFFFFF"
+			],
+			"property": {
+				"OverridePriority": 7,
+				"Opacity": [
+					1,
+					1,
+					0,
+					0,
+					0,
+					0,
+					0
+				]
+			},
+			"groupPriority": 20,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "UpperSocks",
+					"priority": 12,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "LowerSocks",
+					"priority": 12,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "UpperNet",
+					"priority": 12,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "LowerNet",
+					"priority": 12,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "UpperPattern",
+					"priority": 12,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "LowerPattern",
+					"priority": 12,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Waistline",
+					"priority": 12,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "Garters",
+			"groupLabel": "Garters",
+			"name": "BowBelt",
+			"label": "Bow Belt",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#FFFFFF",
+				"#EFF7FF"
+			],
+			"property": {
+				"OverridePriority": {
+					"Belt": 11,
+					"Bow": 12
+				},
+				"Opacity": [
+					0.41,
+					0.78
+				]
+			},
+			"groupPriority": 22,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Belt",
+					"priority": 26,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				},
+				{
+					"name": "Bow",
+					"priority": 28,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": true
+				}
+			]
+		},
+		{
+			"group": "HairAccessory1",
+			"groupLabel": "Hair Accessory (All)",
+			"name": "ForeheadJewelry",
+			"label": "Gemmed Tiara",
+			"visibleByBC": false,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#A98181",
+				"#6183D2",
+				"#8DA3E0",
+				"#7A8AAE"
+			],
+			"property": {
+				"OverridePriority": 7,
+				"LayerTranslationY": {
+					"MainGem": -1
+				},
+				"TranslationY": 7
+			},
+			"groupPriority": 54,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "Metal",
+					"priority": 53,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				},
+				{
+					"name": "SmallGem",
+					"priority": 53,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				},
+				{
+					"name": "MainGem",
+					"priority": 53,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				},
+				{
+					"name": "Pearl",
+					"priority": 53,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": null,
+					"drawn": false
+				}
+			]
+		},
+		{
+			"group": "BodyMarkings",
+			"groupLabel": "Body Markings",
+			"name": "FaceCrests",
+			"label": "Face Crests",
+			"visibleByBC": true,
+			"assetVisible": true,
+			"crafted": false,
+			"color": [
+				"#00A0FD",
+				"#00A0FD",
+				"#00A0FD",
+				"#00A0FD"
+			],
+			"property": {
+				"OverridePriority": 45,
+				"Opacity": 0.46,
+				"TranslationY": 52,
+				"ScaleX": 1.1,
+				"ScaleY": 1.05,
+				"Block": [],
+				"Effect": [],
+				"Hide": [],
+				"HideItem": [],
+				"AllowActivity": [],
+				"Attribute": [],
+				"TypeRecord": {
+					"o": 0,
+					"m": 0,
+					"c": 6,
+					"s": 0,
+					"g": 0,
+					"h": 0,
+					"l": 0
+				}
+			},
+			"groupPriority": 8,
+			"hides": [],
+			"hidesItems": [],
+			"layers": [
+				{
+					"name": "OCarved",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCarvedGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o1": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCarvedHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCarvedGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o1": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OFins",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o2": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OFinsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o2": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OFinsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o2": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OFinsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o2": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OBoomerang",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o3": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OBoomerangGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o3": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OBoomerangHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o3": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OBoomerangGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o3": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OHeadpiece",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o4": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OHeadpieceGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o4": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OHeadpieceHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o4": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OHeadpieceGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o4": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCircuits",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o5": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCircuitsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o5": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCircuitsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o5": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "OCircuitsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o5": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ODots",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o6": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ODotsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o6": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ODotsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o6": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "ODotsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"o6": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"o",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"o": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MPincers",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MPincersGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m1": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MPincersHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MPincersGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m1": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MOpenheart",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m2": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MOpenheartGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m2": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MOpenheartHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m2": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MOpenheartGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m2": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MJaws",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m3": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MJawsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m3": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MJawsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m3": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MJawsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m3": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MCrown",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m4": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MCrownGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m4": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MCrownHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m4": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MCrownGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m4": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MFangs",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m5": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MFangsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m5": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MFangsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m5": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MFangsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m5": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MAquatic",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m6": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MAquaticGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m6": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MAquaticHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m6": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "MAquaticGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"m6": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"m",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"m": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CChevron",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CChevronGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c1": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CChevronHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CChevronGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c1": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CArrow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c2": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CArrowGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c2": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CArrowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c2": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CArrowGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c2": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDots",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c3": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDotsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c3": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDotsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c3": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDotsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c3": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDiamond",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c4": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDiamondGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c4": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDiamondHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c4": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CDiamondGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c4": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COval",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c5": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COvalGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c5": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COvalHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c5": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COvalGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c5": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COpenHeart",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c6": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": true
+				},
+				{
+					"name": "COpenHeartGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c6": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COpenHeartHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c6": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "COpenHeartGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c6": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CHeart",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c7": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CHeartGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c7": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CHeartHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c7": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "CHeartGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"c7": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"c",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"c": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWaves",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWavesGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s1": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWavesHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWavesGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s1": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWings",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s2": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWingsGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s2": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWingsHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s2": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SWingsGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s2": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SShell",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s3": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SShellGlow",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s3": {},
+							"g1": {},
+							"h0": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SShellHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s3": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				},
+				{
+					"name": "SShellGlowHolo",
+					"priority": 45,
+					"opacity": 1,
+					"min": 0,
+					"max": 1,
+					"hasImage": true,
+					"allowTypes": {
+						"TypeToID": {
+							"s3": {},
+							"g1": {},
+							"h1": {}
+						},
+						"IDToTypeKey": {
+							"0": [
+								"s",
+								"g",
+								"h"
+							]
+						},
+						"AllTypes": {
+							"s": {},
+							"g": {},
+							"h": {}
+						}
+					},
+					"drawn": false
+				}
+			]
+		}
+	]
+}

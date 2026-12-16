@@ -582,38 +582,39 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
     return framing;
 }
 
-/** What Take Photo offers on each part: the name of the activity and its labels, and the places it can be clicked. */
+/** What Take Photo offers on each part: the name of the activity and its labels, and the places it can be clicked. Every
+ *  emote says the same thing the same way, "snaps a photo of Sin's tummy", only the part differs. */
 export const ZONE_ACTIVITIES: { zone: Exclude<PhotoZone, "body">; name: string; groups: string[]; label: string; selfLabel: string; action: string; selfAction: string }[] = [
     {
         zone: "face", name: "TakePortrait", groups: ["ItemNose", "ItemMouth", "ItemHead"], label: "Take Portrait", selfLabel: "Take Portrait Selfie",
-        action: "SourceCharacter snaps a portrait of TargetCharacter.", selfAction: "SourceCharacter takes a selfie of PronounPossessive face.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's face.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own face.",
     },
     {
         zone: "neck", name: "TakeNeckPhoto", groups: ["ItemNeck"], label: "Take Neck Photo", selfLabel: "Take Neck Selfie",
-        action: "SourceCharacter snaps a photo of TargetCharacter's neck.", selfAction: "SourceCharacter takes a selfie of PronounPossessive neck.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's neck.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own neck.",
     },
     {
         zone: "torso", name: "TakeChestPhoto", groups: ["ItemBreast", "ItemTorso", "ItemTorso2", "ItemNipples", "ItemNipplesPiercings"], label: "Take Chest Photo", selfLabel: "Take Chest Selfie",
-        action: "SourceCharacter snaps a photo of TargetCharacter's chest.", selfAction: "SourceCharacter takes a selfie of PronounPossessive chest.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's chest.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own chest.",
     },
     {
         zone: "tummy", name: "TakeTummyPic", groups: ["ItemPelvis"], label: "Take Tummy Pic", selfLabel: "Take Tummy Pic",
-        action: "SourceCharacter snaps a tummy pic of TargetCharacter.", selfAction: "SourceCharacter takes a picture of PronounPossessive own tummy.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's tummy.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own tummy.",
     },
     {
         zone: "butt", name: "TakeButtPic", groups: ["ItemButt"], label: "Take Booty Pic", selfLabel: "Take Booty Pic",
-        action: "SourceCharacter snaps a booty pic of TargetCharacter.", selfAction: "SourceCharacter takes a picture of PronounPossessive own butt.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's butt.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own butt.",
     },
     {
         zone: "thighs", name: "TakeThighPhoto", groups: ["ItemLegs"], label: "Take Thigh Photo", selfLabel: "Take Thigh Selfie",
-        action: "SourceCharacter snaps a photo of TargetCharacter's thighs.", selfAction: "SourceCharacter takes a picture of PronounPossessive own thighs.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's thighs.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own thighs.",
     },
     {
         zone: "feet", name: "TakeFootPic", groups: ["ItemFeet", "ItemBoots"], label: "Take Foot Pic", selfLabel: "Take Foot Pic",
-        action: "SourceCharacter snaps a pic of TargetCharacter's feet.", selfAction: "SourceCharacter takes a picture of PronounPossessive own feet.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's feet.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own feet.",
     },
     {
         zone: "hands", name: "TakeHandPic", groups: ["ItemHands"], label: "Take Hand Pic", selfLabel: "Take Hand Pic",
-        action: "SourceCharacter snaps a pic of TargetCharacter's hand.", selfAction: "SourceCharacter takes a picture of PronounPossessive own hand.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's hand.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own hand.",
     },
 ];

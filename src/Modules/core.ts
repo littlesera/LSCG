@@ -12,6 +12,7 @@ import { lt } from "semver";
 import { BaseMigrator } from "./Migrators/BaseMigrator";
 import { StateMigrator } from "./Migrators/StateMigrator";
 import { MagicModule } from "./magic";
+import type { PhotoArtModule } from "./photo-art";
 import { StateModule } from "./states";
 import { GrabType, LeashingModule } from "./leashing";
 import { OpacityMigrator } from "./Migrators/OpacityMigrator";
@@ -478,6 +479,12 @@ export class CoreModule extends BaseModule {
                 break;
             case "get-spell":
                 getModule<MagicModule>("MagicModule")?.HandleItemSpellRequest(senderNumber, msg);
+                break;
+            case "photo-access":
+                getModule<PhotoArtModule>("PhotoArtModule")?.IncomingAccessRequest(senderNumber);
+                break;
+            case "photo-access-response":
+                getModule<PhotoArtModule>("PhotoArtModule")?.IncomingAccessAnswer(senderNumber, msg);
                 break;
             case "get-spell-response":
                 getModule<MagicModule>("MagicModule")?.IncomingGetItemSpellResponse(senderNumber, msg);

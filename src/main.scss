@@ -816,10 +816,11 @@
 	}
 
 	// From the menu's edge to the button that opened it: a square on a point, with only its outer two sides drawn, over the menu's own border.
+	// Only the outer half is kept (clip-path), so it never covers the menu's scrollbar; its base sits on the menu's border.
 	.lscg-photo-popover-arrow {
 		position: absolute;
 		z-index: 3;
-		right: calc(var(--lscg-photo-rail) + var(--lscg-photo-popover-gap) - var(--lscg-photo-arrow) / 2);
+		right: calc(var(--lscg-photo-rail) + var(--lscg-photo-popover-gap) - var(--lscg-photo-arrow) / 2 + max(1px, var(--lscg-border-width)));
 		width: var(--lscg-photo-arrow);
 		height: var(--lscg-photo-arrow);
 		margin-top: calc(var(--lscg-photo-arrow) / -2);
@@ -828,6 +829,8 @@
 		border-top: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
 		border-right: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
 		pointer-events: none;
+		// The top-right triangle (both drawn sides) becomes the right half once rotated.
+		clip-path: polygon(0 0, 100% 0, 100% 100%);
 		transform: rotate(45deg);
 	}
 
@@ -1357,8 +1360,10 @@
 			min-width: 10em;
 		}
 
+		// Its own line under the strip and caption, wrapping within the tray: at its full width it ran out past the edge.
 		.lscg-photo-row {
-			flex: none;
+			flex: 1 1 100%;
+			min-width: 0;
 			flex-wrap: wrap;
 		}
 	}
@@ -1386,9 +1391,20 @@
 		}
 	}
 
+	// A photo with many renderings scrolls sideways rather than widening the tray.
 	.lscg-photo-strip {
 		display: flex;
+		min-width: 0;
+		max-width: 100%;
+		overflow: auto hidden;
 		gap: var(--lscg-photo-gap);
+		// A scroller clips what overhangs it: room for the selected thumb's outline (its width plus its 1px offset).
+		padding: calc(2 * max(1px, var(--lscg-border-width)) + 1px);
+		box-sizing: border-box;
+
+		> .lscg-photo-thumb {
+			flex: none;
+		}
 	}
 }
 

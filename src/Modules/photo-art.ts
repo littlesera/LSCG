@@ -2,10 +2,11 @@ import { BaseModule } from "base";
 import { getModule } from "modules";
 import { Subscreen } from "Settings/setting_definitions";
 import { canLeaveForSettings, openLscgScreen, settingsLockReason } from "changelog/navigate";
-import { PhotoArtSettingsModel, PhotoBackend } from "Settings/Models/photoArt";
+import { PhotoAllowance, PhotoArtSettingsModel, PhotoBackend } from "Settings/Models/photoArt";
+import { answeredPhotoAccess, askPhotoAccess, forgetPhotoAccess, knownPhotoAccess } from "PhotoArt/access";
 import { GuiPhotoArt } from "Settings/photoArt";
-import { getCharacter, hasRemotePermission, LSCG_SendLocal, SendChat, settingsSave } from "../utils";
-import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, forModeration, isRestrained, PromptValues, promptValues, youthWord, frameSelfie } from "PhotoArt/describe";
+import { getCharacter, GetDelimitedList, hasRemotePermission, LSCG_SendLocal, REMOTE_LEVEL_LABELS, type RemoteAccessLevel, SendChat, sendLSCGCommand, settingsSave } from "../utils";
+import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, forModeration, isRestrained, PromptValues, promptValues, youthWord, frameSelfie, DescribeOptions } from "PhotoArt/describe";
 import { BACKENDS, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
 import { backendConfig, backendDisabled, contentLimit, migrateShare, onSettingsChange, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
 import { backendList } from "PhotoArt/backendList";
@@ -13,6 +14,7 @@ import { fetchHistory, historyAvailable, removalAvailable, removeUpload, ShareLa
 import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, MakeOption, PhotoAbout, PhotoEntry, photoPanel, PhotoSharer } from "PhotoArt/panel";
 import type { ItemUseModule } from "./item-use";
 import { ONE_CHARACTER, styleHold } from "PhotoArt/quality";
+import { NOTES_LABEL, referenceFirst } from "PhotoArt/shot";
 import { PartPose, PhotoZone, poseLabel, ZONE_NOUN } from "PhotoArt/framing";
 import { indexedDbStore } from "PhotoArt/store";
 import { Distance, DISTANCES, Duo, duoCaptions, duoDetails, duoPrompt, getDown } from "PhotoArt/duo";
@@ -23,6 +25,7 @@ export const DEFAULT_PHOTO_PROMPT = "Redraw the supplied reference as one finish
     + "{{view}}\n"
     // What the reference decides, for the shot: one without the face doesn't ask for the face kept.
     + "{{fidelity}}\n"
+    + `${referenceFirst()}\n`
     + "{{body}}\n"
     + "{{posing}}\n"
     + "{{selfie}}\n"
@@ -31,7 +34,7 @@ export const DEFAULT_PHOTO_PROMPT = "Redraw the supplied reference as one finish
     + "{{guards}}\n"
     + `${styleHold("{{style}}")}\n`
     + "Exactly one standalone image: no collage, no panels, no extra characters, no new text (keep what is printed on the clothing).\n"
-    + "Pronouns: {{pronouns}}\nCharacter: {{description}}\nPosition: {{pose}}\nSetting: {{background}}\n"
+    + `Pronouns: {{pronouns}}\n${NOTES_LABEL}: {{description}}\nPosition: {{pose}}\nSetting: {{background}}\n`
     + "Demeanour, shown in expression and body language: {{attitude}}";
 
 /** Adds what's in the photo to a prompt the player wrote, since they can't know that in advance. Anything the prompt
@@ -46,14 +49,14 @@ function withDetails(template: string, tagged?: boolean): string {
         return [template, ...missing.map(n => `{{${n}}}`)].join(", ");
     }
     const lines = [
-        wearing ? "" : "Character: {{description}}",
+        wearing ? "" : `${NOTES_LABEL}: {{description}}`,
         has("pose") ? "" : "Position: {{pose}}",
         has("attitude") ? "" : "Demeanour: {{attitude}}",
         has("background") ? "" : "Setting: {{background}}",
         has("pronouns") ? "" : "Pronouns: {{pronouns}}",
     ].filter(l => !!l);
     const body = `${has("body") ? "" : "\n\n{{body}}"}${has("selfie") ? "" : "\n\n{{selfie}}"}${has("frame") ? "" : "\n\n{{frame}}"}${has("view") ? "" : "\n\n{{view}}"}`;
-    return `${template}${body}${lines.length ? `\n\nFrom this photo:\n${lines.join("\n")}` : ""}`;
+    return `${template}${body}${lines.length ? `\n\nFrom this photo:\n${referenceFirst()}\n${lines.join("\n")}` : ""}`;
 }
 
 /** What went to a backend, to read afterwards in the flyout: the prompt, what was kept out, and each one's own tags if two. */
@@ -66,6 +69,12 @@ function sentText(label: string, prompt: string, avoid: string, characters?: { p
         ...(characters || []).map((c, i) => section(`Character ${i + 1}`, `${c.prompt}\nAvoid: ${c.avoid || "(none)"}`)),
     ].join("\n\n");
 }
+
+/** How someone is named on a photo and in a list of people: "Nickname [Name]", or just the name when they have no other. */
+const fullName = (C: Character) => {
+    const nick = CharacterNickname(C);
+    return nick === C.Name ? nick : `${nick} [${C.Name}]`;
+};
 
 const barredReason = (what: string) => `Photolab doesn't send photos with age-play or school themes (${what}).`;
 
@@ -92,17 +101,88 @@ export interface PhotoJob {
     duo?: Duo;
 }
 
+/** A choice of who may send photos of you. "Friends" is stored as "Whitelist" with `friends` set (see PhotoArtPublicSettingsModel). */
+export type PhotoLevel = PhotoAllowance | "Friends";
+
+/** Who may send photos of you, from the most open to the most closed, as the settings list them: the remote access levels. */
+export const PHOTO_LEVELS: readonly PhotoLevel[] = ["Public", "PublicExceptBlacklist", "Friends", "Dominants", "Whitelist", "Lovers", "Owner", "Nobody"];
+export const PHOTO_LEVEL_LABELS: Record<PhotoLevel, string> = {
+    ...(Object.fromEntries(PHOTO_LEVELS.filter(level => level !== "Nobody").map(level => [level, REMOTE_LEVEL_LABELS[level as RemoteAccessLevel]])) as Record<Exclude<PhotoLevel, "Nobody">, string>),
+    Nobody: "Nobody but allowed members",
+};
+
+/** The choice as the settings show it. */
+export const photoLevelChosen = (s: { allowance?: unknown; friends?: unknown }): PhotoLevel =>
+    s.friends === true && photoLevelOf(s.allowance) === "Whitelist" ? "Friends" : photoLevelOf(s.allowance);
+
+/** Stores a choice so that older versions, which read only `allowance`, never let in more than it says. */
+export function choosePhotoLevel(s: { allowance?: PhotoAllowance; friends?: boolean }, level: PhotoLevel): void {
+    s.allowance = level === "Friends" ? "Whitelist" : level;
+    s.friends = level === "Friends" ? true : undefined;
+}
+
+/** The level someone picked, or "Nobody" for one that's missing or that this version doesn't know. "Friends" isn't one stored:
+ *  sent that way by some other client, it's unknown, and nobody. */
+export const photoLevelOf = (level: unknown): PhotoAllowance =>
+    level !== "Friends" && PHOTO_LEVELS.includes(level as PhotoLevel) ? level as PhotoAllowance : "Nobody";
+
+/** Member numbers from a list someone typed, or that came from their client: numbers only, whatever else is in it. */
+export const memberIdsOf = (list: unknown): number[] =>
+    typeof list === "string" ? GetDelimitedList(list).map(id => Math.trunc(+id)).filter(id => Number.isFinite(id) && id > 0) : [];
+
+interface PhotoRules { allowance?: unknown; friends?: unknown; allowMembers?: unknown; blockMembers?: unknown }
+
+/** Whether `member` may send photos of `wearer`, by `rules`, theirs: their blocked list keeps them out, the wearer's owner
+ *  included; their allowed list lets them in; and otherwise they need BC's item permission and to be within the level picked.
+ *  "ask" where only a friend list could say, which only the wearer's own game has. */
+function photoDecision(wearer: Character, rules: PhotoRules | undefined, member: number, itemPermission: boolean): boolean | "ask" {
+    if (memberIdsOf(rules?.blockMembers).includes(member)) return false;
+    if (memberIdsOf(rules?.allowMembers).includes(member)) return true;
+    if (!itemPermission) return false;
+    const level = photoLevelOf(rules?.allowance);
+    if (level !== "Nobody" && hasRemotePermission(wearer, level, member)) return true;
+    return rules?.friends === true && level === "Whitelist" ? "ask" : false;
+}
+
+/** What of theirs an answer about photos of them holds for: when any of it changes, it's asked again. */
+const rulesKey = (rules: PhotoRules | undefined) => JSON.stringify([rules?.allowance, rules?.friends, rules?.allowMembers, rules?.blockMembers]);
+
+/** A local development build (`npm run watch` / `npm run dev`, served from localhost) may photograph and render anyone, to test
+ *  with test characters: no one's photo permission is checked, and no one's game is asked. The define is false in every build
+ *  CI makes, so this is dead code in a release; the localStorage opt-in of Utilities/dev.ts deliberately doesn't count.
+ *  Items and rooms that bar photos still apply. */
+const skipsPhotoPermissions = () => typeof LSCG_DEV !== "undefined" && !!LSCG_DEV;
+
 /** Whether a photo of `target` may leave the game: yourself always; others only if they've allowed it. Without LSCG,
- *  or on a version without the setting, the answer is no. */
+ *  or on a version without the setting, the answer is no. Where only their friend list could say, it's what their game
+ *  answered when asked (see settlePhotoAccess), and no until it has. */
 export function canSendPhotoOf(target: Character): boolean {
-    if (target.IsPlayer()) return true;
-    // TODO(remove before release): a local development build (`npm run watch`) may render anyone, to test with test characters.
-    // The define is false in a release build, so this is dead code there; the localStorage opt-in of Utilities/dev.ts is not used.
-    if (typeof LSCG_DEV !== "undefined" && LSCG_DEV) return true;
-    const other = target as OtherCharacter;
-    if (!ServerChatRoomGetAllowItem(Player, other)) return false;
-    const level = other.LSCG?.PhotoArtModule?.allowance ?? "Nobody";
-    return level !== "Nobody" && hasRemotePermission(other, level, Player.MemberNumber!);
+    if (target.IsPlayer() || skipsPhotoPermissions()) return true;
+    const theirs = (target as OtherCharacter).LSCG?.PhotoArtModule;
+    const decision = photoDecision(target, theirs, Player.MemberNumber!, ServerChatRoomGetAllowItem(Player, target));
+    return decision === "ask" ? knownPhotoAccess(target.MemberNumber!, rulesKey(theirs)) ?? false : decision;
+}
+
+/** Whether `target`'s game is yet to say if you may send photos of them. */
+export function photoAccessPending(target: Character): boolean {
+    if (target.IsPlayer() || skipsPhotoPermissions()) return false;
+    const theirs = (target as OtherCharacter).LSCG?.PhotoArtModule;
+    return photoDecision(target, theirs, Player.MemberNumber!, ServerChatRoomGetAllowItem(Player, target)) === "ask"
+        && knownPhotoAccess(target.MemberNumber!, rulesKey(theirs)) === undefined;
+}
+
+/** Whether you may send photos of `target`, asking their game first where only it can say. */
+export function settlePhotoAccess(target: Character): Promise<boolean> {
+    if (!photoAccessPending(target)) return Promise.resolve(canSendPhotoOf(target));
+    return askPhotoAccess(target, rulesKey((target as OtherCharacter).LSCG?.PhotoArtModule));
+}
+
+/** Your own game's answer, when someone asks whether they may send photos of you: by your own settings, friend list included. */
+export function photoAccessFor(sender: Character): boolean {
+    const own = Player.LSCG?.PhotoArtModule as PhotoRules | undefined;
+    const id = sender.MemberNumber ?? -1;
+    const decision = photoDecision(Player, own, id, ServerChatRoomGetAllowItem(sender, Player));
+    return decision === "ask" ? Player.FriendList?.includes(id) ?? false : decision;
 }
 
 export class PhotoArtModule extends BaseModule {
@@ -135,6 +215,7 @@ export class PhotoArtModule extends BaseModule {
             fillChat: true,
             addDetails: true,
             craftText: false,
+            skipAdjusted: true,
             keepPhotos: true,
             alsoSend: [],
             keepLocal: false,
@@ -169,18 +250,43 @@ export class PhotoArtModule extends BaseModule {
         this._running.forEach(running => running.abort());
     }
 
+    /** When each member last asked whether they may send photos of you: one answer a second each, however often they ask. */
+    private readonly _askedAt = new Map<number, number>();
+
+    /** Someone's game asks whether they may send photos of you: yours answers, by your settings, and says nothing else. */
+    IncomingAccessRequest(senderNumber: number): void {
+        const sender = getCharacter(senderNumber);
+        if (!sender || sender.IsPlayer()) return;
+        const now = Date.now();
+        if (now - (this._askedAt.get(senderNumber) ?? -Infinity) < 1000) return;
+        this._askedAt.set(senderNumber, now);
+        sendLSCGCommand(sender, "photo-access-response", [{ name: "allowed", value: photoAccessFor(sender) }]);
+    }
+
+    /** Their game's answer to yours. */
+    IncomingAccessAnswer(senderNumber: number, msg: LSCGMessageModel): void {
+        answeredPhotoAccess(senderNumber, msg.command?.args?.find(arg => arg.name === "allowed")?.value);
+    }
+
     unload(): void {
+        forgetPhotoAccess();
+        this._askedAt.clear();
         photoPanel.sharer = null;
         photoPanel.openSettings = null;
         photoPanel.close();
         this.safeword();
     }
 
+    /** How the photographed are described, by this player's settings. */
+    private get describeOptions(): DescribeOptions {
+        return { craft: this.settings.craftText, skipAdjusted: this.settings.skipAdjusted ?? true };
+    }
+
     createJob(C: Character, photoDataUrl: string, characterDataUrl?: string, zone: PhotoZone = "body"): PhotoJob {
-        const values = promptValues(C, this.settings.craftText, zone);
+        const values = promptValues(C, this.describeOptions, zone);
         const dominance = -Infinity;
         return {
-            repose: pose => promptValues(C, this.settings.craftText, zone, dominance, pose),
+            repose: pose => promptValues(C, this.describeOptions, zone, dominance, pose),
             memberNumber: C.MemberNumber!,
             ...contentCheck(C),
             values,
@@ -196,9 +302,9 @@ export class PhotoArtModule extends BaseModule {
         const mine = contentCheck(Player);
         const theirs = contentCheck(other);
         const higher = theirs.level > mine.level ? theirs : mine;
-        const theirValues = promptValues(other, this.settings.craftText);
+        const theirValues = promptValues(other, this.describeOptions);
         // With someone bound beside them, the one taking it isn't meek about it: at the least, even-tempered.
-        const taker = getDown(promptValues(Player, this.settings.craftText, "body", isRestrained(other) ? 0 : undefined), theirValues, distance);
+        const taker = getDown(promptValues(Player, this.describeOptions, "body", isRestrained(other) ? 0 : undefined), theirValues, distance);
         return {
             memberNumber: other.MemberNumber!,
             level: higher.level,
@@ -217,6 +323,7 @@ export class PhotoArtModule extends BaseModule {
                 LSCG_SendLocal("The picture came out empty. Take it again.");
                 return;
             }
+            void settlePhotoAccess(other);
             const entry = photoPanel.add(photo, `Selfie with ${CharacterNickname(other)}`, undefined, this.duoAbout(other, `Selfie with ${CharacterNickname(other)}`));
             if (this.Enabled) this.offer(entry, this.createDuoJob(other, photoDataUrl, distance));
         } catch (error) {
@@ -289,6 +396,8 @@ export class PhotoArtModule extends BaseModule {
                 return;
             }
             const title = C.IsPlayer() ? `Your ${ZONE_NOUN[zone]}` : `${ZONE_NOUN[zone][0].toUpperCase()}${ZONE_NOUN[zone].slice(1)} of ${CharacterNickname(C)}`;
+            // Ask now, where it's theirs to say: the answer is likely in by the time it's sent or shared.
+            if (!C.IsPlayer()) void settlePhotoAccess(C);
             const entry = photoPanel.add(photo, title, undefined, this.about(C, zone, title));
             if (this.Enabled) this.offer(entry, this.createJob(C, photoDataUrl, characterDataUrl, zone));
         } catch (error) {
@@ -308,6 +417,10 @@ export class PhotoArtModule extends BaseModule {
         for (const id of who) {
             const target = id === Player.MemberNumber ? Player : getCharacter(id);
             if (!target) return "They've left the room, so their photo can't be sent.";
+            if (photoAccessPending(target)) {
+                void settlePhotoAccess(target);
+                return `Checking with ${CharacterNickname(target)}'s game whether photos of them may be sent. Try again in a moment.`;
+            }
             if (!canSendPhotoOf(target)) return `${CharacterNickname(target)} doesn't allow photos of them to be sent outside the game.`;
         }
         return null;
@@ -320,7 +433,7 @@ export class PhotoArtModule extends BaseModule {
     /** What a photo of one person is, kept with it for uploading. */
     private about(C: Character, zone: PhotoZone, title: string): PhotoAbout {
         const { level, why, barred } = contentCheck(C);
-        return { check: { level, why, barred, who: [C.MemberNumber!] }, labels: this.labelsOf(title, [CharacterNickname(C)], ZONE_NOUN[zone]) };
+        return { check: { level, why, barred, who: [C.MemberNumber!] }, labels: this.labelsOf(title, [fullName(C)], ZONE_NOUN[zone]) };
     }
 
     /** The same for a selfie with someone: the stricter of the two decides. */
@@ -330,7 +443,7 @@ export class PhotoArtModule extends BaseModule {
         const higher = theirs.level > mine.level ? theirs : mine;
         return {
             check: { level: higher.level, why: higher.why, barred: mine.barred ?? theirs.barred, who: [other.MemberNumber!] },
-            labels: this.labelsOf(title, [CharacterNickname(Player), CharacterNickname(other)], "selfie"),
+            labels: this.labelsOf(title, [fullName(Player), fullName(other)], "selfie"),
         };
     }
 
@@ -353,10 +466,8 @@ export class PhotoArtModule extends BaseModule {
         remove: link => removeUpload(link, shareConfig()),
         hasHistory: () => historyAvailable(shareConfig()),
         history: () => fetchHistory(shareConfig()),
-        people: () => ChatRoomCharacter.filter(c => !c.IsPlayer()).map(c => {
-            const nick = CharacterNickname(c);
-            return { id: c.MemberNumber!, name: nick === c.Name ? nick : `${nick} [${c.Name}]`, title: `Member number ${c.MemberNumber}` };
-        }),
+        people: () => ChatRoomCharacter.filter(c => !c.IsPlayer()).map(c =>
+            ({ id: c.MemberNumber!, name: fullName(c), title: `Member number ${c.MemberNumber}` })),
         toRoom: link => SendChat(link),
         toPerson: (id, link) => {
             // Older versions of the game have no function for it, and then it isn't shown to you as sent.
@@ -446,6 +557,13 @@ export class PhotoArtModule extends BaseModule {
     }
 
     private offer(entry: PhotoEntry, job: PhotoJob): void {
+        // Where only their game can say, it's asked, and this waits for it (or a few seconds, which is no) before going on.
+        const target = getCharacter(job.memberNumber);
+        if (target && photoAccessPending(target)) {
+            photoPanel.update(entry, { note: `Checking with ${CharacterNickname(target)}'s game whether photos of them may be sent…` });
+            void settlePhotoAccess(target).then(() => this.offer(entry, job));
+            return;
+        }
         const blocked = this.blockedReason(job);
         if (blocked) return photoPanel.update(entry, { note: blocked });
 
@@ -554,7 +672,7 @@ export class PhotoArtModule extends BaseModule {
      *  paying for a picture. Takes no photo, so it needs no camera. */
     PreviewPrompt(zone: PhotoZone = "body", backend: PhotoBackend = this.settings.backend): string {
         frameSelfie(zone);
-        const values = promptValues(Player, this.settings.craftText, zone);
+        const values = promptValues(Player, this.describeOptions, zone);
         const check = contentCheck(Player);
         const job: PhotoJob = { memberNumber: Player.MemberNumber!, ...check, values, photo: new Blob() };
         const section = (title: string, text: string) => `=== ${title} ===\n${text || "(empty)"}`;
