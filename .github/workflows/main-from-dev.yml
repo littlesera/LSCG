@@ -1,6 +1,8 @@
 # Changes reach `main` only by way of `dev`, so they get tested there first. This check fails on any PR into
-# `main` that isn't this repo's own `dev` branch (a fork's branch named "dev" doesn't count). Make it a required
-# status check in the ruleset for `main` so such PRs can't be merged; retarget them to `dev` instead.
+# `main` that isn't this repo's own `dev` branch or one of its `hotfix/*` branches (a fork's branches don't count).
+# Hotfixes are urgent fixes, such as security fixes, that branch from `main` and merge straight back without
+# waiting for whatever is in `dev`. Make this a required status check in the ruleset for `main` so other PRs
+# can't be merged; retarget them to `dev` instead.
 name: Main from dev
 
 on:
@@ -12,14 +14,20 @@ jobs:
   from-dev:
     runs-on: ubuntu-latest
     steps:
-      - name: Only dev may merge into main
+      - name: Only dev or a hotfix branch may merge into main
         env:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          if [ "$HEAD_REPO" = "${{ github.repository }}" ] && [ "$HEAD_REF" = "dev" ]; then
-            echo "PR from dev: OK."
-          else
-            echo "::error::PRs into main must come from this repo's dev branch (this one is $HEAD_REPO:$HEAD_REF). Please retarget it to dev."
+          if [ "$HEAD_REPO" != "${{ github.repository }}" ]; then
+            echo "::error::PRs into main must come from this repo's dev or hotfix/* branches (this one is from $HEAD_REPO). Please retarget it to dev."
             exit 1
           fi
+          case "$HEAD_REF" in
+            dev) echo "PR from dev: OK." ;;
+            hotfix/?*) echo "PR from hotfix branch $HEAD_REF: OK." ;;
+            *)
+              echo "::error::PRs into main must come from this repo's dev or hotfix/* branches (this one is $HEAD_REF). Please retarget it to dev."
+              exit 1
+              ;;
+          esac
