@@ -6,7 +6,7 @@ import { sanitizeOptions } from "api/options";
 import { cleanDelay } from "stepDelay";
 import { builtInStates } from "api/builtInStates";
 import { ModuleCategory, Subscreen } from "Settings/setting_definitions";
-import { settingsSave, parseMsgWords, OnAction, OnActivity, SendAction, getRandomInt, hookFunction, removeAllHooksByModule, isAllowedMember, isPhraseInString, GetTargetCharacter, GetDelimitedList, GetActivityEntryFromContent, escapeRegExp, IsActivityAllowed, LSCG_SendLocal, getCharacter, sendLSCGCommandBeep, htmlToElement, getCharacterByNicknameOrMemberNumber, getActivities, isCloth, replace_template, hookBCXVoice, parseFromBase64, IsBlockedSender, getPlayerVolume } from "../utils";
+import { settingsSave, parseMsgWords, OnAction, OnActivity, SendAction, getRandomInt, hookFunction, removeAllHooksByModule, isAllowedMember, isPhraseInString, GetTargetCharacter, GetDelimitedList, GetActivityEntryFromContent, escapeRegExp, IsActivityAllowed, LSCG_SendLocal, getCharacter, sendLSCGCommandBeep, htmlToElement, getCharacterByNicknameOrMemberNumber, getActivities, isCloth, replace_template, hookBCXVoice, parseFromBase64, escapeHtml, IsBlockedSender, getPlayerVolume } from "../utils";
 import { GuiHypno } from "Settings/hypno";
 import { getModule } from "modules";
 import { ActivityEntryModel } from "Settings/Models/activities";
@@ -208,7 +208,7 @@ export class HypnoModule extends BaseModule {
                         days > 1 ? fmt.format(-days, "days") :
                         hours > 1 ? fmt.format(-hours, "hours") :
                         fmt.format(-Math.floor(minutes), "minutes");
-                    LSCG_SendLocal(`${inf.memberName} [<i>${inf.memberId}</i>] -- <br>&emsp;<b>Influence:</b> ${inf.influence}, <b>Last Update:</b> ${diffStr}`, false);
+                    LSCG_SendLocal(`${escapeHtml(inf.memberName)} [<i>${escapeHtml(inf.memberId)}</i>] -- <br>&emsp;<b>Influence:</b> ${escapeHtml(inf.influence)}, <b>Last Update:</b> ${escapeHtml(diffStr)}`, false);
                 });
             },
         }, {
@@ -220,7 +220,7 @@ export class HypnoModule extends BaseModule {
 					return;
 				}
                 this.settings.suggestions.forEach(s => {
-                    LSCG_SendLocal(`<b>${s.name}</b> -- <br>&emsp;Installed By: <i>${s.installedByName} [${s.installedBy}]</i>, trigger: <i>${s.trigger}</i>`, false);
+                    LSCG_SendLocal(`<b>${escapeHtml(s.name)}</b> -- <br>&emsp;Installed By: <i>${escapeHtml(s.installedByName)} [${escapeHtml(s.installedBy)}]</i>, trigger: <i>${escapeHtml(s.trigger)}</i>`, false);
                 });
             },
         }, {
@@ -458,11 +458,24 @@ export class HypnoModule extends BaseModule {
             this.allowedSpeaker(getCharacter(sender) ?? undefined);
     }
 
+    /** Whether `sender` may see this suggestion: exclusive ones only show to whoever installed them, an owner or a lover. */
+    _senderCanSeeSuggestion(suggestion: HypnoSuggestion, sender: number): boolean {
+        return suggestion.installedBy == sender || !suggestion.exclusive || this._senderCanAlwaysModifySuggestions(sender);
+    }
+
+    /** Whether `sender` may change or remove this suggestion: they must see it, and with "Limit suggestion removal" on, be
+     *  whoever installed it or the owner. */
+    _senderCanChangeSuggestion(suggestion: HypnoSuggestion, sender: number): boolean {
+        if (!this._senderCanSeeSuggestion(suggestion, sender))
+            return false;
+        return !(this.settings.limitSuggestionMod ?? true) || suggestion.installedBy == sender || Player.IsOwnedByMemberNumber(sender);
+    }
+
     SuggestionsRequestHandler(sender: number, msg: LSCGMessageModel){
         if (this.CanModifySuggestions(sender)) {
                 sendLSCGCommandBeep(sender, "get-suggestions-response", [{
                     name: "suggestions",
-                    value: this.settings.suggestions?.filter(s => s.installedBy == sender || !s.exclusive || this._senderCanAlwaysModifySuggestions(sender)) ?? [],
+                    value: this.settings.suggestions?.filter(s => this._senderCanSeeSuggestion(s, sender)) ?? [],
                 }, {
                     name: "total",
                     value: this.settings.suggestions?.length ?? 0,
@@ -475,34 +488,46 @@ export class HypnoModule extends BaseModule {
         if (this.CanModifySuggestions(sender)) {
                     if (!this.settings.suggestions)
                         this.settings.suggestions = [];
-                    const incomingSuggestions = (msg.command?.args.find(a => a.name == "suggestions")?.value as HypnoSuggestion[]).filter(s => !!s.trigger) ?? [];
-                    const removedSuggestions = msg.command?.args.find(a => a.name == "removed")?.value as HypnoSuggestion[];
-                    if (!incomingSuggestions)
-                        return;
+                    // Everything here comes from another player: take only well-formed fields, never trust who it says installed
+                    // a suggestion, and only touch the suggestions the sender is allowed to.
+                    const incomingArg = msg.command?.args.find(a => a.name == "suggestions")?.value;
+                    const removedArg = msg.command?.args.find(a => a.name == "removed")?.value;
+                    const incomingSuggestions = (Array.isArray(incomingArg) ? incomingArg as Partial<Record<keyof HypnoSuggestion, unknown>>[] : [])
+                        .filter((s): s is HypnoSuggestion => !!s && typeof s === "object" && typeof s.id === "string" && !!s.id &&
+                            typeof s.name === "string" && typeof s.trigger === "string" && !!s.trigger);
+                    const removedSuggestions = Array.isArray(removedArg) ? removedArg as ({ id?: unknown } | null)[] : [];
                     incomingSuggestions.forEach(incoming => {
-                        // Extension instructions arrive with options nobody here has checked: keep only what their declaration allows.
-                        if (Array.isArray(incoming.instructions))
-                            incoming.instructions.forEach(instruction => {
-                                sanitizeExtensionInstruction(instruction);
-                                // A delay is a number of ms within the limits, or not there at all.
-                                const delay = cleanDelay(instruction?.delay);
-                                if (instruction && typeof instruction === "object") {
-                                    if (delay === undefined) delete instruction.delay;
-                                    else instruction.delay = delay;
-                                }
-                            });
+                        const instructions = (Array.isArray(incoming.instructions) ? incoming.instructions : [])
+                            .filter(instruction => !!instruction && typeof instruction === "object");
+                        instructions.forEach(instruction => {
+                            // Extension instructions arrive with options nobody here has checked: keep only what their declaration allows.
+                            sanitizeExtensionInstruction(instruction);
+                            // A delay is a number of ms within the limits, or not there at all.
+                            const delay = cleanDelay(instruction.delay);
+                            if (delay === undefined) delete instruction.delay;
+                            else instruction.delay = delay;
+                        });
+                        const fields = { name: incoming.name, trigger: incoming.trigger, exclusive: incoming.exclusive === true, instructions };
                         const existing = this.settings.suggestions.find(s => s.id == incoming.id);
                         if (!existing) {
-                            this.settings.suggestions.push(incoming);
+                            // A new suggestion is the sender's, whatever it claims.
+                            this.settings.suggestions.push(Object.assign(new HypnoSuggestion(incoming.name), fields, {
+                                id: incoming.id,
+                                installedBy: sender,
+                                installedByName: senderChar?.Name ?? "",
+                            }));
                             if (!(this.settings.influence as HypnoInfluence[]))
                                 this.settings.influence = <HypnoInfluence[]>[];
                             this.IncreaseSpeakerInfluence(sender, 4);
                         }
-                        else Object.assign(existing, incoming);
+                        // An existing one keeps its id and installer.
+                        else if (this._senderCanChangeSuggestion(existing, sender))
+                            Object.assign(existing, fields);
                     });
-                    (removedSuggestions ?? []).forEach(removed => {
-                        const ix = this.settings.suggestions.findIndex(s => s.id == removed.id);
-                        if (ix > -1) this.settings.suggestions.splice(ix, 1);
+                    removedSuggestions.forEach(removed => {
+                        const ix = this.settings.suggestions.findIndex(s => s.id == removed?.id);
+                        if (ix > -1 && this._senderCanChangeSuggestion(this.settings.suggestions[ix], sender))
+                            this.settings.suggestions.splice(ix, 1);
                     });
                     if (!AudioShouldSilenceSound(true))
                         AudioPlaySoundEffect("BellSmall");
@@ -1115,20 +1140,22 @@ export class HypnoModule extends BaseModule {
 	//Show a button on screen to accept or reject money from sender
 	PromptResistSuggestion(suggestion: HypnoSuggestion, sender: Character, msg: string) {
 		const senderId = sender.MemberNumber ?? -1;
-        const senderName = CharacterNickname(sender);
+        const senderName = escapeHtml(CharacterNickname(sender));
+        const nameColor = /^#[0-9a-f]{3,8}$/i.test(sender.LabelColor ?? "") ? sender.LabelColor : "inherit";
+        // No suggestion data in the ids: it comes from another player, and these go into attributes.
         const timeKey = new Date().getTime();
 		const resistDiv = `
-            <div id="suggestion-resist" class="ChatMessage ChatMessageChat" data-time="${ChatRoomCurrentTime()}" data-sender="${sender.MemberNumber}">
-                <span class="ChatMessageName" style="color:${sender.LabelColor};">${senderName}'s words compel you...</span>
+            <div id="suggestion-resist" class="ChatMessage ChatMessageChat" data-time="${ChatRoomCurrentTime()}" data-sender="${senderId}">
+                <span class="ChatMessageName" style="color:${nameColor};">${senderName}'s words compel you...</span>
                 <div style="display:flex;flex-direction:row;">
-                    <button id="suggestion-submit-${senderId}-${suggestion.id}-${timeKey}" class="ChatMessageName" style="cursor:pointer;color:#572844;background-color: lightgreen;margin-left: 5px;font-size: inherit;"> Submit </button>
-                    <button id="suggestion-resist-${senderId}-${suggestion.id}-${timeKey}" class="ChatMessageName" style="cursor:pointer;color:#572844;background-color: red;margin-left: 5px;font-size: inherit;"> Resist </button>
+                    <button id="suggestion-submit-${senderId}-${timeKey}" class="ChatMessageName" style="cursor:pointer;color:#572844;background-color: lightgreen;margin-left: 5px;font-size: inherit;"> Submit </button>
+                    <button id="suggestion-resist-${senderId}-${timeKey}" class="ChatMessageName" style="cursor:pointer;color:#572844;background-color: red;margin-left: 5px;font-size: inherit;"> Resist </button>
                 </div>
             </div>`;
 		const div = htmlToElement(resistDiv);
 		ChatRoomAppendChat(div as HTMLElement);
-		const accbtn = document.getElementById(`suggestion-submit-${senderId}-${suggestion.id}-${timeKey}`);		
-		const decbtn = document.getElementById(`suggestion-resist-${senderId}-${suggestion.id}-${timeKey}`);
+		const accbtn = document.getElementById(`suggestion-submit-${senderId}-${timeKey}`);		
+		const decbtn = document.getElementById(`suggestion-resist-${senderId}-${timeKey}`);
 		accbtn?.addEventListener("click", (_ => this.ClickSuggestionButton(suggestion, sender, msg, false, [accbtn!, decbtn!])));
         decbtn?.addEventListener("click", (_ => this.ClickSuggestionButton(suggestion, sender, msg, true, [accbtn!, decbtn!])));
 	}

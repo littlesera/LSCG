@@ -137,6 +137,36 @@ describe("/lscg commands", () => {
 		expect(sent.local().at(-1)).toContain("Active Conditions on Alice:</b><ul><li>hypnotized</li></ul>");
 	});
 
+	describe("escapes text other players control", () => {
+		// Markup in text another player controls must reach the chat as text, never as HTML (it could run script).
+		const payload = `<img src=x onerror="alert(1)">`;
+		const escapedPayload = `&lt;img src=x onerror="alert(1)"&gt;`;
+
+		it("conditions: a synced state type and the target's name", () => {
+			addToRoom(makeCharacter({ MemberNumber: 2, Nickname: `Ali${payload}`, LSCG: { StateModule: { states: [{ type: payload, active: true }] } } }));
+			run("conditions 2");
+			expect(local()).not.toContain("<img");
+			expect(local()).toContain(`<li>${escapedPayload}</li>`);
+		});
+
+		it("parse-code: item names in a pasted code", () => {
+			vi.stubGlobal("prompt", () => g.LZString.compressToBase64(JSON.stringify([{ Group: payload, Name: payload }])));
+			run("parse-code");
+			expect(local()).not.toContain("<img");
+			expect(local()).toContain(`<li>${escapedPayload} - ${escapedPayload}</li>`);
+		});
+
+		it("show-triggers: triggers others can set remotely", () => {
+			hypno.settings.enabled = true;
+			hypno.settings.trigger = payload;
+			collar.settings.enabled = true;
+			Object.assign(collar.settings, { tightTrigger: payload, looseTrigger: payload });
+			run("show-triggers");
+			expect(local()).not.toContain("<img");
+			expect(local()).toContain(`<b>Hypnosis:</b> ${escapedPayload}`);
+		});
+	});
+
 	describe("parse-code", () => {
 		it("lists the items in a code", () => {
 			vi.stubGlobal("prompt", () => g.LZString.compressToBase64(JSON.stringify([{ Group: "Cloth", Name: "Dress" }])));

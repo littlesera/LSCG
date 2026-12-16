@@ -1,7 +1,7 @@
 import { BaseModule } from "base";
 import { getModule, modules } from "modules";
 import { ModuleCategory } from "Settings/setting_definitions";
-import { ExportSettings, getCharacterByNicknameOrMemberNumber, GetDelimitedList, hasRemotePermission, ImportSettings, LSCG_SendLocal, parseFromBase64, removeAllHooksByModule, SendAction, settingsSave, toItemBundle } from "../utils";
+import { escapeHtml, ExportSettings, getCharacterByNicknameOrMemberNumber, GetDelimitedList, hasRemotePermission, ImportSettings, LSCG_SendLocal, parseFromBase64, removeAllHooksByModule, SendAction, settingsSave, toItemBundle } from "../utils";
 import { HypnoModule } from "./hypno";
 import { ItemUseModule } from "./item-use";
 import { CollarModule } from "./collar";
@@ -53,8 +53,8 @@ export class CommandModule extends BaseModule {
 				const tightenTrigger = GetDelimitedList(this.collar.settings.tightTrigger);
 				const loosenTrigger = GetDelimitedList(this.collar.settings.looseTrigger);
 
-				const hypnoStr = !this.hypno.Enabled ? "<i>Hypnosis not enabled.</i>" : (this.states.settings.immersive ? "<i>Hypnosis triggers hidden while immersive...</i>" : `<b>Hypnosis:</b> ${hypnoTriggers}<br><b>Awakeners:</b> ${awakenerTriggers}`);
-				const collarStr = !this.collar.settings.enabled ? "<i>Breathplay Collar not enabled.</i>" : (this.collar.settings.immersive ? "<i>Collar triggers hidden while immersive...</i>" : `<b>Collar Tighten:</b> ${tightenTrigger}<br><b>Collar Loosen:</b> ${loosenTrigger}`);
+				const hypnoStr = !this.hypno.Enabled ? "<i>Hypnosis not enabled.</i>" : (this.states.settings.immersive ? "<i>Hypnosis triggers hidden while immersive...</i>" : `<b>Hypnosis:</b> ${escapeHtml(hypnoTriggers)}<br><b>Awakeners:</b> ${escapeHtml(awakenerTriggers)}`);
+				const collarStr = !this.collar.settings.enabled ? "<i>Breathplay Collar not enabled.</i>" : (this.collar.settings.immersive ? "<i>Collar triggers hidden while immersive...</i>" : `<b>Collar Tighten:</b> ${escapeHtml(tightenTrigger)}<br><b>Collar Loosen:</b> ${escapeHtml(loosenTrigger)}`);
 
 				LSCG_SendLocal(`Your current triggers are: <br>${hypnoStr}<br>${collarStr}`, false);
 			},
@@ -124,8 +124,8 @@ export class CommandModule extends BaseModule {
 					this.states.States.filter(s => s.Active).map(s => s.Type) :
 					target.LSCG.StateModule.states.filter(s => s.active).map(s => s.type);
 				
-				const stateList = states.map(s => `<li>${s}</li>`).join("");
-				LSCG_SendLocal(`<div><b>Active Conditions on ${targetName}:</b><ul>${stateList}</ul></div>`, false);
+				const stateList = states.map(s => `<li>${escapeHtml(s)}</li>`).join("");
+				LSCG_SendLocal(`<div><b>Active Conditions on ${escapeHtml(targetName)}:</b><ul>${stateList}</ul></div>`, false);
 			},
 		}, {
 			Tag: "get-outfit-code",
@@ -144,7 +144,7 @@ export class CommandModule extends BaseModule {
 				const items = target.Appearance.map(item => toItemBundle(item, target));
 				const str = LZString.compressToBase64(JSON.stringify(items));
 				navigator.clipboard.writeText(str);
-				LSCG_SendLocal(`<b>Encoded Item Bundle Code for ${targetName} copied to clipboard.`, false);
+				LSCG_SendLocal(`<b>Encoded Item Bundle Code for ${escapeHtml(targetName)} copied to clipboard.</b>`, false);
 			},
 		}, {
 			Tag: "parse-code",
@@ -165,7 +165,7 @@ export class CommandModule extends BaseModule {
 						LSCG_SendLocal("Invalid code.");
 					}
 
-					const itemList = items.map(item => `<li>${item.Group} - ${item.Name}</li>`).join("");
+					const itemList = items.map(item => `<li>${escapeHtml(item.Group)} - ${escapeHtml(item.Name)}</li>`).join("");
 					LSCG_SendLocal(`<div><b>Encoded Items:</b><ul>${itemList}</ul></div>`, false);
 			},
 		}, {

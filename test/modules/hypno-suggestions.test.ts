@@ -138,6 +138,22 @@ describe("HypnoModule suggestions", () => {
 			expect(sent.local()[3]).toContain("weeks ago");
 		});
 
+		it("show-suggestions and show-influence show others' text as text, not HTML", () => {
+			// Markup in text another player controls must reach the chat as text, never as HTML (it could run script).
+			const payload = `<img src=x onerror="alert(1)">`;
+			const escapedPayload = `&lt;img src=x onerror="alert(1)"&gt;`;
+			const s = suggestion(payload);
+			s.installedByName = payload;
+			s.trigger = payload;
+			hypno.settings.suggestions = [s];
+			hypno.settings.influence = [{ memberId: 2, memberName: payload, influence: 1, lastInfluenced: Date.now() }] as never;
+			run("show-suggestions");
+			run("show-influence");
+			expect(local()).not.toContain("<img");
+			expect(local()).toContain(`<b>${escapedPayload}</b>`);
+			expect(local()).toContain(`trigger: <i>${escapedPayload}</i>`);
+		});
+
 		it("show-suggestions lists installed suggestions", () => {
 			hypno.settings.suggestions = [suggestion("Sit")];
 			run("show-suggestions");
@@ -273,6 +289,72 @@ describe("HypnoModule suggestions", () => {
 			expect(hypno.settings.suggestions.map(s => s.name)).toEqual(["Kept2", "Added"]);
 			expect(influenceOf(99)).toBe(8);
 			expect(local()).toContain("Boss whispers into your ear");
+		});
+
+		it("a pushed suggestion's text fields are shown as text, not HTML", () => {
+			const owner = addToRoom(makeCharacter({ MemberNumber: 99, Nickname: "Boss" }));
+			const payload = `<img src=q onerror=alert(document.domain)>`;
+			hypno.SuggestionsPushHandler(owner.MemberNumber, { command: { name: "set-suggestions", args: [{ name: "suggestions", value: [
+				{ id: "poc", trigger: payload, name: payload, installedByName: payload, installedBy: payload },
+			] }] } } as never);
+			hypno.commands.find(c => c.Tag === "show-suggestions")!.Action!("", "", []);
+			hypno.commands.find(c => c.Tag === "remove-suggestion")!.Action!(payload, "", []);
+			expect(local()).not.toContain("<img");
+			expect(local()).toContain("&lt;img src=q onerror=alert(document.domain)&gt;");
+		});
+
+		describe("what a push may change", () => {
+			// Alice (2) has hypnotized the player and may program suggestions, but is not the owner (99).
+			const push = (sender: number, suggestions: unknown, removed: unknown = []) => hypno.SuggestionsPushHandler(sender, { command: { name: "set-suggestions", args: [
+				{ name: "suggestions", value: suggestions }, { name: "removed", value: removed },
+			] } } as never);
+			const stored = () => hypno.settings.suggestions.map(s => ({ id: s.id, name: s.name, trigger: s.trigger, installedBy: s.installedBy }));
+			let ownersSecret: HypnoSuggestion;
+			let ownersOpen: HypnoSuggestion;
+
+			beforeEach(() => {
+				addToRoom(makeCharacter({ MemberNumber: 99, Nickname: "Boss" }));
+				hypno.settings.allowSuggestions = true;
+				hypno.settings.overrideMemberIds = "2";
+				hypno.StartTriggerWord(true, 2);
+				ownersSecret = Object.assign(suggestion("Secret", [], 99), { id: "secret", exclusive: true });
+				ownersOpen = Object.assign(suggestion("Open", [], 99), { id: "open" });
+				hypno.settings.suggestions = [ownersSecret, ownersOpen];
+			});
+
+			it("a new suggestion is recorded as the sender's, whoever it claims installed it", () => {
+				push(2, [{ id: "new", name: "Mine", trigger: "go", installedBy: 99, installedByName: "Boss", instructions: [] }]);
+				expect(hypno.settings.suggestions.find(s => s.id === "new")).toMatchObject({ installedBy: 2, installedByName: alice.Name });
+			});
+
+			it("hidden exclusive suggestions can't be overwritten or removed by id", () => {
+				push(2, [{ id: "secret", name: "Hijacked", trigger: "mine now" }], [{ id: "secret" }]);
+				expect(stored()).toContainEqual({ id: "secret", name: "Secret", trigger: "secret", installedBy: 99 });
+			});
+
+			it("with 'Limit suggestion removal' on, only the installer or the owner may change or remove one", () => {
+				hypno.settings.limitSuggestionMod = true;
+				push(2, [{ id: "open", name: "Changed", trigger: "x" }], [{ id: "open" }]);
+				expect(stored()).toContainEqual({ id: "open", name: "Open", trigger: "open", installedBy: 99 });
+				push(99, [{ id: "open", name: "Changed", trigger: "x" }]);
+				expect(stored()).toContainEqual({ id: "open", name: "Changed", trigger: "x", installedBy: 99 });
+				push(99, [], [{ id: "open" }]);
+				expect(stored().map(s => s.id)).not.toContain("open");
+			});
+
+			it("with it off, anyone who may program suggestions may change visible ones, but never who installed them", () => {
+				hypno.settings.limitSuggestionMod = false;
+				push(2, [{ id: "open", name: "Changed", trigger: "x", installedBy: 2, installedByName: "Alice" }]);
+				expect(stored()).toContainEqual({ id: "open", name: "Changed", trigger: "x", installedBy: 99 });
+				push(2, [], [{ id: "open" }]);
+				expect(stored().map(s => s.id)).toEqual(["secret"]);
+			});
+
+			it("ignores malformed entries", () => {
+				expect(() => push(2, "nope", "nope")).not.toThrow();
+				expect(() => push(2, [null, 5, { id: 7, name: "x", trigger: "x" }, { id: "a", name: {}, trigger: "x" }, { id: "b", name: "x", trigger: "" }], [null, 5])).not.toThrow();
+				expect(stored().map(s => s.id)).toEqual(["secret", "open"]);
+			});
 		});
 
 		it("push from a stranger is ignored", () => {
