@@ -716,12 +716,17 @@ export function sendLSCGCommandBeep(target: number, commandName: LSCGCommandName
 	});
 }
 
-export function escapeHtml(html: string){
-	const text = document.createTextNode(html);
+/**
+ * Escapes text for use as HTML element content (not attribute values: quotes are left alone). Anything that can come
+ * from another player (names, craft names, synced settings, pasted codes) must pass through this before it goes into
+ * HTML: LSCG_SendLocal with escapeText false, or any other HTML string.
+ */
+export function escapeHtml(value: unknown): string {
+	const text = document.createTextNode(String(value ?? ""));
 	const p = document.createElement("p");
 	p.appendChild(text);
 	return p.innerHTML;
-  }
+}
 
 export function LSCG_SendLocal(msg: string, escapeText: boolean = true, timeout?: number | undefined) {
 	const bgColor = (Player.ChatSettings!.ColorTheme!.indexOf("Light") > -1) ? "#D7F6E9" : "#23523E";

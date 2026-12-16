@@ -222,7 +222,8 @@ export class RemoteSuggestions extends RemoteHypnoBase {
 	}
 
 	IsSuggestionOwner(suggestion: HypnoSuggestion): boolean {
-		return this.settings.limitSuggestionMod || suggestion.installedBy == Player.MemberNumber || this.Character.IsOwnedByPlayer();
+		// Must match HypnoModule._senderCanChangeSuggestion on the receiving side, which is what actually decides.
+		return !(this.settings.limitSuggestionMod ?? true) || suggestion.installedBy == Player.MemberNumber || this.Character.IsOwnedByPlayer();
 	}
 
 	get ActualInstructions(): string[] {

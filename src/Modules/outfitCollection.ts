@@ -7,7 +7,7 @@ import { BaseModule } from "base";
 import { Outfits } from "modules";
 import { OpenApplyOutfitDialog } from "Settings/applyOutfitDialog";
 import { ModuleCategory } from "Settings/setting_definitions";
-import { ICONS, LSCG_SendLocal, WearOutfit, hookFunction, isOutfitEditorCharacter, removeAllHooksByModule, settingsSave } from "utils";
+import { escapeHtml, ICONS, LSCG_SendLocal, WearOutfit, hookFunction, isOutfitEditorCharacter, removeAllHooksByModule, settingsSave } from "utils";
 import { OutfitOption } from "Settings/Models/magic";
 import { StripLevel } from "Settings/Models/cursed-item";
 
@@ -102,7 +102,7 @@ export class OutfitCollectionModule extends BaseModule {
 				if (!this.Enabled)
 					return;
 
-				const keys = Outfits().GetOutfitKeys().map(key => `<li>${key}</li>`).join("");
+				const keys = Outfits().GetOutfitKeys().map(key => `<li>${escapeHtml(key)}</li>`).join("");
                 LSCG_SendLocal(`Your current outfit keys are: <ul style="margin: 0;list-style-type: circle;">${keys}</ul>`, false);
 			},
 		}, {

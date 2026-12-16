@@ -1,4 +1,4 @@
-import { ApplyItem, CanRemoveItem, CanReplaceItem, canChangeCosplay, CanUnlock, getBCXActiveCurseSlots, getRandomEntry, getRandomInt, isBind, isCloth, isCosplay, isUnderwear, LSCG_SendLocal, matchesStripLevel, parseFromBase64, RemoveItem, SendAction } from "utils";
+import { ApplyItem, CanRemoveItem, escapeHtml, CanReplaceItem, canChangeCosplay, CanUnlock, getBCXActiveCurseSlots, getRandomEntry, getRandomInt, isBind, isCloth, isCosplay, isUnderwear, LSCG_SendLocal, matchesStripLevel, parseFromBase64, RemoveItem, SendAction } from "utils";
 import { getModule } from "modules";
 import { BaseState } from "./BaseState";
 import { StateModule } from "Modules/states";
@@ -297,7 +297,7 @@ export class CursedItemState extends BaseState {
                     const itemToRemove = this.sortStrippableAndSelect(itemsToStrip);
                     const itemName = itemToRemove?.Craft?.Name ?? itemToRemove?.Asset.Description;
                     RemoveItem(itemToRemove, cursedItem.Crafter);
-                    LSCG_SendLocal(`<span style="font-size:1.1rem">${getRandomEntry(this.stripSelfEmotes)(cursedItem.ItemName, itemName)}</span>`, false);
+                    LSCG_SendLocal(`<span style="font-size:1.1rem">${escapeHtml(getRandomEntry(this.stripSelfEmotes)(cursedItem.ItemName, itemName))}</span>`, false);
                 }
                 refreshNeeded = true;
             }
@@ -328,7 +328,7 @@ export class CursedItemState extends BaseState {
                             SendAction(getRandomEntry(this.instantEmotes)(cursedItem.ItemName));
                         }
                         else {
-                            LSCG_SendLocal(`<span style="font-size:1.1rem">${getRandomEntry(this.instantSelfEmotes)(cursedItem.ItemName)}</span>`, false);
+                            LSCG_SendLocal(`<span style="font-size:1.1rem">${escapeHtml(getRandomEntry(this.instantSelfEmotes)(cursedItem.ItemName))}</span>`, false);
                         }
                         itemsToApply.forEach(item => {
                             ApplyItem(item, cursedItem.Crafter, true, true);
@@ -351,7 +351,7 @@ export class CursedItemState extends BaseState {
                     } else if (publicEmote) {
                         SendAction(getRandomEntry(this.growEmotes)(cursedItem.ItemName, itemName));
                     } else {
-                        LSCG_SendLocal(`<span style="font-size:1.1rem">${getRandomEntry(this.growSelfEmotes)(cursedItem.ItemName, itemName)}</span>`, false);
+                        LSCG_SendLocal(`<span style="font-size:1.1rem">${escapeHtml(getRandomEntry(this.growSelfEmotes)(cursedItem.ItemName, itemName))}</span>`, false);
                     }
                     // //   4) If only one item to wear and cursed item is not inexhaustable, clear the active outfit with an emote. (also remove/destroy key item??)
                     // if (itemsToApply.length <= 1 && !this.Inexhaustable(cursedItem))

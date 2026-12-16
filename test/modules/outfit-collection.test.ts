@@ -205,6 +205,14 @@ describe("OutfitCollectionModule 'remove-outfit' command", () => {
 		expect(sent.local()).toEqual([expect.stringContaining("Outfit myoutfit removed.")]);
 	});
 
+	it("list-outfits shows outfit keys as text, not HTML", () => {
+		outfitModule.data.SetOutfitCode(`<img src=x onerror="alert(1)">`, outfitModule.data.EncodeBundle([]), [], false);
+		const command = outfitModule.commands.find(c => c.Tag === "list-outfits")!;
+		command.Action!.call(command, "", "list-outfits", []);
+		expect(sent.local().join("\n")).not.toContain("<img");
+		expect(sent.local().join("\n")).toContain("&lt;img");
+	});
+
 	it("reports 'not found' for an outfit key that doesn't exist, without touching the collection", () => {
 		outfitModule.data.SetOutfitCode("MyOutfit", outfitModule.data.EncodeBundle([]), [], false);
 		removeOutfit("doesnotexist");
