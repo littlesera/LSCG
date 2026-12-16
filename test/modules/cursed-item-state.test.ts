@@ -237,6 +237,34 @@ describe("CursedItemState", () => {
 			expect(sent.local().at(-1)).toMatch(/[Yy]our Cursed Collar/);
 		});
 
+		it("a quiet curse shows craft names, its own and the outfit's, as text, not HTML", () => {
+			// Markup in text another player controls must reach the chat as text, never as HTML (it could run script).
+			const payload = `<img src=x onerror="alert(1)">`;
+			const escapedPayload = `&lt;img src=x onerror="alert(1)"&gt;`;
+			wear(player(), makeItem(g.AssetGet("Female3DCG", "ItemNeck", "Collar"), { Craft: { Name: payload, MemberNumber: 2 } }));
+			wearAsset("Hat", "MaidHat", { Craft: { Name: payload } });
+			const c = curse({
+				ItemName: payload, SuppressEmote: true, Strip: StripLevel.CLOTHES,
+				OutfitCode: code([{ Group: "Cloth", Name: "MaidOutfit", Craft: { Name: payload } } as never]),
+			});
+			start(c);
+			tick(c); // strips the hat
+			tick(c); // adds the outfit
+
+			player().Appearance = [];
+			wear(player(), makeItem(g.AssetGet("Female3DCG", "ItemNeck", "Collar"), { Craft: { Name: payload, MemberNumber: 2 } }));
+			const instant = curse({ ItemName: payload, SuppressEmote: true, Speed: "instant" });
+			start(instant);
+			tick(instant); // covers everything at once
+
+			const local = sent.local().join("\n");
+			expect(local).toMatch(/removes|sizzles|vaporizing/);
+			expect(local).toMatch(/spreads|grows|expands/);
+			expect(local).toMatch(/flash|rapidly|instantly/);
+			expect(local).not.toContain("<img");
+			expect(local).toContain(escapedPayload);
+		});
+
 		it("strips clothes not in the outfit, one per tick, or all at once with InstaStrip", () => {
 			wearKey();
 			wearAsset("Hat", "MaidHat");

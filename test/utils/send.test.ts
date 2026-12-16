@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	escapeHtml,
 	LSCG_SendLocal,
 	LSCG_SendLocalPrompt,
 	SendAction,
@@ -106,6 +107,12 @@ describe("outgoing packet shapes", () => {
 		it("escapes HTML by default", () => {
 			LSCG_SendLocal("<b>hi</b>");
 			expect(sent.local()[0]).toContain("&lt;b&gt;hi&lt;/b&gt;");
+		});
+
+		it("escapeHtml makes markup plain text, and takes any value", () => {
+			expect(escapeHtml(`<img src=x onerror="alert(1)">&`)).toBe(`&lt;img src=x onerror="alert(1)"&gt;&amp;`);
+			expect(escapeHtml(42)).toBe("42");
+			expect(escapeHtml(undefined)).toBe("");
 		});
 
 		it("does not escape when escapeText is false", () => {
