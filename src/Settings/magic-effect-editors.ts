@@ -116,7 +116,7 @@ const graspEditor: EffectEditor<GraspConfig> = (ctx, config, update) => GRASPS.m
     },
     inline: grasp.location === "neck" ? [InlineCheckbox(ctx, {
         label: "Tightens over time",
-        description: "The hand squeezes harder every minute until the target passes out, then takes hold again once they recover.",
+        description: "After a minute the hand closes fully and chokes the target out.",
         hidden: () => !config().Locations.includes("neck"),
         get: () => !!config().Tightens,
         set: v => update({ Tightens: v }),

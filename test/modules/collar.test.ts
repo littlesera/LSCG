@@ -43,6 +43,11 @@ describe("CollarModule", () => {
 		makeAsset(neckGroup, { Name: "PlainCollar" });
 		collar.settings.enabled = true;
 		collar.settings.breathplayEnabled = true;
+		collar.handChokeModifier = 0;
+		collar.chainChokeModifier = 0;
+		collar.isPluggedUp = false;
+		collar.plugSuppressed = false;
+		collar.ResetBreath();
 	});
 
 	function emote(raw: string): string {
@@ -275,10 +280,10 @@ describe("CollarModule", () => {
 			expect(sent.actions()[0]).toContain("eyes start to roll back");
 
 			vi.advanceTimersByTime(30_000); // Passout1 (totalTime * .5)
-			expect(sent.actions().at(-1)).toContain("chokes and spasms");
+			expect(sent.local().at(-1)).toContain("chokes and spasms"); // only the wearer sees the stages
 
 			vi.advanceTimersByTime(18_000); // Passout2 (totalTime * .3)
-			expect(sent.actions().at(-1)).toContain("convulses weakly");
+			expect(sent.local().at(-1)).toContain("convulses weakly");
 
 			vi.advanceTimersByTime(12_000); // Passout3 (totalTime * .2): collapse, choke resets, knockout triggers
 			expect(sent.actions().at(-1)).toContain("collapses unconscious");

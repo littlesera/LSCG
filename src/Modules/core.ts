@@ -3,7 +3,7 @@ import { getModule, modules } from "modules";
 import { BaseSettingsModel, GlobalSettingsModel } from "Settings/Models/base";
 import { IPublicSettingsModel, PublicSettingsModel, SettingsModel } from "Settings/Models/settings";
 import { ModuleCategory } from "Settings/setting_definitions";
-import { removeAllHooksByModule, hookFunction, getCharacter, drawSvg, SVG_ICONS, sendLSCGMessage, settingsSave, LSCG_CHANGES, LSCG_SendLocal, mouseTooltip, IsBlockedSender, isAllowedMember } from "../utils";
+import { removeAllHooksByModule, hookFunction, getCharacter, drawSvg, SVG_ICONS, sendLSCGMessage, settingsSave, LSCG_SendLocal, mouseTooltip, IsBlockedSender, isAllowedMember } from "../utils";
 import { HypnoModule } from "./hypno";
 import { CollarModule } from "./collar";
 
@@ -24,6 +24,7 @@ import { advertisedEffectIds } from "./Magic/spellEffects";
 import type { InjectorModule } from "./injector";
 import { publishedExtensionData } from "api/publish";
 import { dispatchExtensionCommand } from "api/network";
+import { initGuideState } from "changelog/updateState";
 import { DEFAULT_REMOTE_LEVEL, canRemoteCollar, canRemoteHypno, canRemoteMagic, remoteCollarChanges, remoteHypnoChanges, remoteMagicChanges } from "./remoteAccess";
 
 /** State extension keys holding compressed outfit snapshots (cursed outfits, redress slots, polymorph/redress originals). */
@@ -75,6 +76,9 @@ export class CoreModule extends BaseModule {
         }
         // Likewise the data extensions share with the room.
         settings.ExtensionData = publishedExtensionData();
+        // Likewise how much air is left.
+        if (settings.CollarModule)
+            settings.CollarModule.breath = getModule<CollarModule>("CollarModule")?.PublicBreath();
         // Likewise the extension drug bars: derived from the registry and current levels, never stored.
         if (settings.InjectorModule) {
             const injector = getModule<InjectorModule>("InjectorModule");
@@ -285,14 +289,15 @@ export class CoreModule extends BaseModule {
         const previousVersion = Player.LSCG?.Version;
         let saveRequired = false;
         if (!previousVersion || previousVersion != LSCG_VERSION) {
-            this.ShowChangelog();
             if (!Player.LSCG) {
                 Player.LSCG = <SettingsModel>{};
                 this.registerDefaultSettings();
             }
+            console.info(`LSCG updated: ${previousVersion ?? "new install"} -> ${LSCG_VERSION}`);
             Player.LSCG.Version = LSCG_VERSION;
             saveRequired = true;
         }
+        saveRequired = initGuideState(previousVersion) || saveRequired;
         saveRequired = this.CheckForMigrations(previousVersion) || saveRequired;
         if (saveRequired) settingsSave();
     }
@@ -374,6 +379,8 @@ export class CoreModule extends BaseModule {
         // Their drug levels were current as of now: bars animate from here until the next sync.
         if (Sender.LSCG.InjectorModule)
             Sender.LSCG.InjectorModule.receivedAt = Date.now();
+        if (Sender.LSCG.CollarModule)
+            Sender.LSCG.CollarModule.breathReceivedAt = Date.now();
         CharacterRefresh(Sender, false);
         // An open spell menu shows what each spell can do to its target; keep that current.
         if (CurrentCharacter === Sender)
@@ -386,7 +393,7 @@ export class CoreModule extends BaseModule {
     // Commands that act on the Player. A hand-built packet can claim any of them, so each is held to the
     // same item permissions as the real interaction would have been.
     static readonly InteractionCommands: LSCGCommandName[] = [
-        "grab", "collar-tighten", "collar-loosen", "collar-stats", "photo", "spell", "pair", "spell-teach",
+        "grab", "collar-tighten", "collar-loosen", "collar-stats", "mask-tighten", "mask-loosen", "photo", "spell", "pair", "spell-teach",
         "swap-ask", "set-suggestions", "splat",
     ];
 
@@ -446,8 +453,15 @@ export class CoreModule extends BaseModule {
             case "collar-stats":
                 if (Sender) getModule<CollarModule>("CollarModule")?.StatsButtonPress(Sender);
                 break;
+            case "mask-tighten":
+            case "mask-loosen":
+                if (Sender) getModule<CollarModule>("CollarModule")?.AdjustMask(Sender, msg.command.name == "mask-tighten");
+                break;
             case "photo":
                 if (Sender) DrawFlashScreen("#FFFFFF", 500, 1500);
+                // A photo the room wasn't told of: this is the only word they get.
+                if (Sender && msg.command.args.find(a => a.name === "silent")?.value === true)
+                    LSCG_SendLocal(`${CharacterNickname(Sender)} quietly took a photo of you.`);
                 break;
             case "spell":
             case "pair":
@@ -498,22 +512,6 @@ export class CoreModule extends BaseModule {
         if (!msg.command || !CoreModule.BroadcastCommands.includes(msg.command.name))
             return;
         this.CommandListeners.filter(com => com.command == msg.command!.name).forEach(command => command.func(senderNumber, msg));
-    }
-
-    ShowChangelog(): void {
-        const message = `New LSCG version: ${LSCG_VERSION}
-See below for the latest changes:
-${LSCG_CHANGES}`;
-        ServerAccountBeep({
-            MemberNumber: Player.MemberNumber || -1,
-            MemberName: "LSCG",
-            ChatRoomName: "LSCG Update",
-            Private: true,
-            Message: message,
-            ChatRoomSpace: "",
-            BeepType: "",
-        });
-        console.info(`LSCG Updated:${LSCG_CHANGES}`);
     }
 
     CommandListeners: CommandListener[] = [];

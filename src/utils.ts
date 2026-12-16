@@ -374,7 +374,11 @@ export function downloadText(text: string, filename?: string | undefined): strin
 		filename = `Export-${Player.MemberNumber}-${Date.now()}.lscg`;
 	}
 
-	const blob = new Blob([text], { type: "text/plain" });
+	downloadBlob(new Blob([text], { type: "text/plain" }), filename);
+	return filename;
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
 	const url = window.URL.createObjectURL(blob);
 	const link = document.createElement("a");
 	link.href = url;
@@ -385,7 +389,6 @@ export function downloadText(text: string, filename?: string | undefined): strin
 	document.body.removeChild(link);
 
 	window.URL.revokeObjectURL(url);
-	return filename;
 }
 
 export function parseFromBase64<T>(data: string): T | undefined {
@@ -455,6 +458,7 @@ export function handleImportString(val: string): boolean {
 			}
 			Player.LSCG = parsed; //Object.assign(Player.LSCG, parsed);
 			Player.LSCG.Version = oldSettings.Version;
+			Player.LSCG.Guide = oldSettings.Guide;
 			Player.LSCG.ActivityModule.stats = Object.assign({}, oldSettings.ActivityModule.stats);
 			Player.LSCG.CollarModule.stats = Object.assign({}, oldSettings.CollarModule.stats);
 			Player.LSCG.HypnoModule.stats = Object.assign({}, oldSettings.HypnoModule.stats);
@@ -822,7 +826,9 @@ export function GetDelimitedList(source: string, delimiter: string = ","): strin
 	const phraseRegex = new RegExp(`(?:^|${delimiter})\\s*(?:"([^"]*)"|([^${delimiter}]*))`, "g");
 	let match: RegExpExecArray | null;
 	const result: string[] = [];
-	while(!!source && (match = phraseRegex.exec(source)) !== null) {
+	// A leading delimiter gives an empty match at index 0, which never advances lastIndex and loops forever.
+	const list = source?.replace(new RegExp(`^(?:\\s*${delimiter})+`), "");
+	while(!!list && (match = phraseRegex.exec(list)) !== null) {
 		const [, quoted, unquoted] = match;
 		const value = (quoted !== undefined ? trim(quoted.trim(), "\"") : unquoted.trim());
 		if (value)

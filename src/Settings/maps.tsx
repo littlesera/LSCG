@@ -6,7 +6,7 @@ import { ICONS } from "utils";
 import { MapSettingsModel } from "./Models/base";
 import { GuiSubscreen, HelpInfo } from "./settingBase";
 import { DomSettingsHost } from "./domSettingsHost";
-import { CheckboxRow, KitContext, Panel, SelectRow } from "Dom/kit";
+import { CheckboxRow, Chip, KitContext, Panel, SelectRow } from "Dom/kit";
 import { OpacityModule } from "Modules/opacity";
 import { LeashingModule } from "Modules/leashing";
 import { ChaoticItemModule } from "Modules/chaotic-item";
@@ -39,9 +39,16 @@ export class GuiMaps extends GuiSubscreen {
 	private build(): Node {
 		const s = this.settings;
 		const ctx = new KitContext();
+		// A tag at the end of the row, as on Photolab's.
+		const experimental = () => {
+			const chip = Chip("Experimental", { tooltip: "Still being tried out: it may change, or not work well everywhere." });
+			chip.classList.add("lscg-kit-chip-end");
+			return chip;
+		};
 		return Panel([
 			CheckboxRow(ctx, {
-				label: "Enhance map lighting", description: "If checked, map lighting will become more dynamic based on light sources [EXPERIMENTAL].",
+				label: "Enhance map lighting", description: "If checked, map lighting will become more dynamic based on light sources.",
+				inline: [experimental()],
 				get: () => s.enhancedLighting ?? true, set: v => s.enhancedLighting = v,
 			}),
 			CheckboxRow(ctx, {
@@ -67,7 +74,8 @@ export class GuiMaps extends GuiSubscreen {
 				get: () => s.hideDarkLights ?? false, set: v => s.hideDarkLights = v,
 			}),
 			CheckboxRow(ctx, {
-				label: "Faster map drawing [EXPERIMENTAL]", description: "If checked, the map's images are drawn through a shortcut that skips some of the game's per-image work. Helps most when zoomed out. Turn off if the map looks wrong.",
+				label: "Faster map drawing", description: "If checked, the map's images are drawn through a shortcut that skips some of the game's per-image work. Helps most when zoomed out. Turn off if the map looks wrong.",
+				inline: [experimental()],
 				get: () => s.perfDrawImageFastPath ?? false, set: v => s.perfDrawImageFastPath = v,
 			}),
 			SelectRow(ctx, {

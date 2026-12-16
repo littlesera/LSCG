@@ -136,6 +136,18 @@ describe("GetDelimitedList", () => {
 	it("drops empty entries", () => {
 		expect(GetDelimitedList("foo,,bar")).toEqual(["foo", "bar"]);
 	});
+
+	// A leading delimiter used to loop forever, freezing the tab on the next chat message.
+	it.each([
+		[",", []],
+		[",,", []],
+		[",foo", ["foo"]],
+		[", foo, bar", ["foo", "bar"]],
+		[" , ,foo", ["foo"]],
+		[',"bar,baz"', ["bar,baz"]],
+	])("terminates on a leading delimiter: %j", (source, expected) => {
+		expect(GetDelimitedList(source)).toEqual(expected);
+	});
 });
 
 describe("parseFromBase64 / parseFromUTF16 round trips", () => {

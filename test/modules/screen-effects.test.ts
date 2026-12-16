@@ -7,7 +7,7 @@ import { HypnoModule } from "Modules/hypno";
 import { InjectorModule } from "Modules/injector";
 import { LeashingModule } from "Modules/leashing";
 import { StateModule } from "Modules/states";
-import { clearScreenEffects, drawSpiralOverlay, setSpiralEffect, setWaveEffect, spiralAlpha, spiralTarget, HYPNO_SPIRAL_COLOR } from "Dom/screenEffects";
+import { clearDrugScreenEffects, clearScreenEffects, drawSpiralOverlay, setSpiralEffect, setWaveEffect, spiralAlpha, spiralTarget, HYPNO_SPIRAL_COLOR } from "Dom/screenEffects";
 import { boot, resetWorld } from "../harness/world";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,6 +57,20 @@ describe("screen effects", () => {
 			expect(document.getElementById("lscg-wave-filter")).toBeNull();
 			setWaveEffect(Number.NaN);
 			expect(document.getElementById("lscg-wave-filter")).toBeNull();
+		});
+
+		it("takes the strongest of its sources, and one stopping leaves the other's", () => {
+			setWaveEffect(1, "breath");
+			const high = Number(displacement()?.getAttribute("scale"));
+			setWaveEffect(0.25, "drugs");
+			expect(Number(displacement()?.getAttribute("scale"))).toBe(high);
+			setWaveEffect(0, "breath");
+			expect(Number(displacement()?.getAttribute("scale"))).toBeLessThan(high);
+			setWaveEffect(0.5, "breath");
+			clearDrugScreenEffects();
+			expect(displacement()).not.toBeNull();
+			clearScreenEffects();
+			expect(displacement()).toBeNull();
 		});
 
 		it("does nothing without a canvas", () => {

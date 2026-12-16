@@ -108,6 +108,15 @@ export function buildInjectorTabs(ctx: KitContext, s: InjectorSettingsModel, mis
                     set: v => injector?.SetDecayOverride(drug.id, v),
                     disabled: () => !injector,
                 })),
+                SectionLabel("How long sedative sleep lasts", "A random time in this range. Sleep also ends once the sedative wears off (4 doses at 3 minutes each last 12), so for longer sleeps slow the wear-off above too."),
+                NumberRow(ctx, {
+                    label: "At least (minutes)", min: 1, max: MAX_DECAY_MINUTES,
+                    get: () => s.sleepMinMinutes ?? 10, set: v => s.sleepMinMinutes = v,
+                }),
+                NumberRow(ctx, {
+                    label: "At most (minutes)", min: 1, max: MAX_DECAY_MINUTES,
+                    get: () => s.sleepMaxMinutes ?? 30, set: v => s.sleepMaxMinutes = v,
+                }),
             ],
         },
         {
@@ -121,7 +130,7 @@ export function buildInjectorTabs(ctx: KitContext, s: InjectorSettingsModel, mis
             ],
         },
         {
-            label: "Gases & chloroform",
+            label: "Gases & soaked items",
             render: () => [
                 SectionLabel("Gases", "Respirators can deliver a continuous supply of drugged gas."),
                 CheckboxRow(ctx, {

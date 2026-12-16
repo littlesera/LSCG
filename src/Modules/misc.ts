@@ -65,6 +65,7 @@ export class MiscModule extends BaseModule {
             handChokeEnabled: false,
             gagChokeEnabled: false,
             chokeChainEnabled: false,
+            maskChokeEnabled: false,
             netgunIsChaotic: false,
             netgunKeywords: ["net gun", "netgun"],
             stats: { successfulNettingsCount: 0, totalNettingsCount: 0 },

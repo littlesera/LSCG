@@ -40,7 +40,7 @@ const HOOK_TARGETS = [
 	"CharacterAppearanceSortLayers", "ActivityOrgasmStart", "ChatRoomDrawArousalOverlay",
 	"ChatRoomClick", "CraftingModeSet", "CraftingResize", "AnimationRequestDraw",
 	"CommonDrawResolveLayerExpression", "CommonCallFunctionByName", "PoseSetActive", "PoseAvailable",
-	"PoseCanChangeUnaidedStatus", "ActivityAllowedForGroup", "CommonSetScreen", "ActivityBuildChatTag",
+	"PoseCanChangeUnaidedStatus", "ChatRoomMapViewMove", "ActivityAllowedForGroup", "CommonSetScreen", "ActivityBuildChatTag",
 	"SpeechTransformProcess", "CharacterSetFacialExpression", "CharacterAppearanceGetCurrentValue",
 	"DrawCharacter", "CharacterGetCurrent", "CharacterRefresh", "ChatRoomGenerateChatRoomChatMessage",
 	"InventoryGroupIsBlockedForCharacter", "ChatRoomCanAttemptStand", "ChatRoomCanAttemptKneel",
@@ -288,7 +288,7 @@ export function installBcLite(): BcLite {
 	g.ActivityOrgasmRuined = false;
 	g.SkillSetModifier = vi.fn();
 	g.ActivityAllowed = vi.fn(() => true);
-	g.ToastManager = { Show: vi.fn() };
+	g.ToastManager = { Show: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn() };
 	g.ChatRoomCharacter = g.ChatRoomCharacter ?? [];
 
 	// ---- Activities ---------------------------------------------------------

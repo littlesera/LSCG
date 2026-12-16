@@ -38,8 +38,8 @@ describe("SleepState", () => {
 		return replace_template(raw, null);
 	}
 
-	it("declares Walk as \"whenImmersive\" and everything else it touches as \"true\"", () => {
-		expect(states.SleepState.Restrictions.Walk).toBe("whenImmersive");
+	it("holds a sleeper in place, immersive or not", () => {
+		expect(states.SleepState.Restrictions.Walk).toBe("true");
 		expect(states.SleepState.Restrictions.Move).toBe("true");
 		expect(states.SleepState.Restrictions.Wardrobe).toBe("true");
 		expect(states.SleepState.Restrictions.Hearing).toBe("true");

@@ -208,6 +208,11 @@ export class GuiOutfits extends GuiSubscreen {
         };
     }
 
+    /** The editor is open in place of the list. */
+    get awayFromTour(): boolean {
+        return !!this.SelectedOutfit;
+    }
+
     OrderedKeys(): string[] {
         return this.outfitModule.data.GetOutfitNames().sort((a,b) => a.toLocaleLowerCase().localeCompare(b.toLocaleLowerCase()));
     }

@@ -68,7 +68,12 @@ export interface MapSettingsModel extends BaseSettingsModel {
     perfLightQuality: "full" | "half";
 }
 
-export interface MiscSettingsModel extends BaseSettingsModel {
+export interface MiscPublicSettingsModel extends BaseSettingsModel {
+    /** Others may close this player's gas mask or breathing hose. */
+    maskChokeEnabled: boolean;
+}
+
+export interface MiscSettingsModel extends MiscPublicSettingsModel {
     chloroformEnabled: boolean;
     chloroformedAt: number;
     chloroformPotencyTime: number;

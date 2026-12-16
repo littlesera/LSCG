@@ -1,7 +1,11 @@
 import { getModule } from "modules";
 import { GuiSubscreen } from "./settingBase";
 import { GUI } from "./settingUtils";
-import { ExportSettings, ImportSettings, LSCG_CHANGES } from "utils";
+import { ExportSettings, ImportSettings } from "utils";
+import { unreadReleases } from "changelog/updateState";
+import { WHATS_NEW_SCREEN } from "changelog/navigate";
+import { offerTour, startTour } from "Tour/tour";
+import { featureButton, MENU_AREAS } from "./menuAreas";
 import { GuiReset } from "./reset";
 import { CoreModule } from "Modules/core";
 import { StateModule } from "Modules/states";
@@ -56,6 +60,7 @@ export class MainMenu extends GuiSubscreen {
 		}
 
 		super.Load();
+		offerTour();
 	}
 
 	Run() {
@@ -76,7 +81,7 @@ export class MainMenu extends GuiSubscreen {
 				// Skip disabled screens for the time being
 				if (screen.name == "MainMenu" || screen.hidden) continue;
 
-				DrawButton(150 + 480 * PX, 190 + 120 * PY, 450, 90, "", isDisabled ? "#ddd" : "White", "", isDisabled ? "Setting is deactivated" : "", isDisabled);
+				DrawButton(...featureButton(i), "", isDisabled ? "#ddd" : "White", "", isDisabled ? "Setting is deactivated" : "", isDisabled);
 				DrawImageResize(screen.icon, 150 + 480 * PX + 10, 190 + 120 * PY + 10, 70, 70);
 				MainCanvas.textAlign = "left";
 				DrawTextFit(screen.name, 250 + 480 * PX, 235 + 120 * PY, 340, "Black");
@@ -102,11 +107,15 @@ export class MainMenu extends GuiSubscreen {
 		//DrawImageResize("Icons/Preference.png", 1510, 630, 60, 60);
         DrawTextFit("Import", 1750, 660, 190, "Black");
 
-		DrawButton(1500, 720, 400, 80, "", "White", "", "Open LSCG Latest Release on Github.", false);
-		DrawImageResize("Icons/Changelog.png", 1510, 730, 60, 60);
-        DrawTextFit("Latest Changes", 1580, 760, 320, "Black");
+		DrawButton(...MENU_AREAS.whatsNew, "", "White", "", "What recent LSCG updates added", false);
+		DrawTextFit(WHATS_NEW_SCREEN, 1510, 760, 170, "Black");
+		if (unreadReleases().length > 0)
+			DrawCircle(1680, 730, 14, 3, "White", "#e0245e");
+		const noTour = this.immersiveBlock || this.restrainedBlock;
+		DrawButton(...MENU_AREAS.tour, "", noTour ? "#ddd" : "White", "", "A guided tour of these settings", noTour);
+		DrawTextFit("Tour", 1750, 760, 130, "Black");
 
-		DrawButton(1500, 820, 400, 80, "", "White", "", this.help.label, false);
+		DrawButton(...MENU_AREAS.help, "", "White", "", this.help.label, false);
 		DrawImageResize("Icons/Introduction.png", 1510, 830, 60, 60);
         DrawTextFit("Open Help", 1580, 860, 320, "Black");
 
@@ -119,12 +128,9 @@ export class MainMenu extends GuiSubscreen {
 		if (!this.immersiveBlock && !this.restrainedBlock) {
 			let i = 0;
 			for (const screen of this.subscreens) {
-				const PX = Math.floor(i / 6);
-				const PY = i % 6;
-
 				if (screen.name == "MainMenu" || screen.hidden) continue;
 
-				if (MouseIn(150 + 480 * PX, 190 + 120 * PY, 450, 90) && screen.enabled) {
+				if (MouseIn(...featureButton(i)) && screen.enabled) {
 					this.setSubscreen(screen);
 					return;
 				}
@@ -150,10 +156,13 @@ export class MainMenu extends GuiSubscreen {
 			}
 		}
 
-		if (MouseIn(1500, 720, 400, 80))
-            window.open(LSCG_CHANGES, "_blank");
+		if (MouseIn(...MENU_AREAS.whatsNew))
+			this.setSubscreen(WHATS_NEW_SCREEN);
 
-		if (MouseIn(1500, 820, 400, 80))
+		if (MouseIn(...MENU_AREAS.tour))
+			startTour("welcome");
+
+		if (MouseIn(...MENU_AREAS.help))
             window.open("https://github.com/littlesera/LSCG/wiki", "_blank");
 	}
 

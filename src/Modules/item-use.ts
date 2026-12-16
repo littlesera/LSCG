@@ -4,8 +4,13 @@ import { ModuleCategory } from "Settings/setting_definitions";
 import { escapeHtml, getCharacter, getDominance, GetItemNameAndDescriptionConcat, GetMetadata, getRandomInt, GetTargetCharacter, hookFunction, IsIncapacitated, isPhraseInString, LSCG_SendLocal, OnAction, OnActivity, removeAllHooksByModule, SendAction, sendLSCGCommand, sendLSCGMessage } from "../utils";
 import { ActivityBundle, ActivityModule, ActivityTarget } from "./activities";
 import { CollarModule } from "./collar";
+import { BREATH_MAX, breathImpairment, estimateBreath } from "./breath";
 import { InjectorModule } from "./injector";
 import { CommandListener } from "./core";
+import type { PhotoArtModule } from "./photo-art";
+import { distanceTo } from "PhotoArt/duo";
+import { customRoomURL, frameSelfie, heldCamera } from "PhotoArt/describe";
+import { PhotoZone, ZONE_ACTIVITIES } from "PhotoArt/framing";
 import { ICONS } from "../utils";
 
 export const ScreenItems: string[] = [
@@ -1474,6 +1479,7 @@ export class ItemUseModule extends BaseModule {
                 <ActivityTarget>{
                     Name: "ItemArms",
 					TargetLabel: "Take Photo",
+					TargetSelfLabel: "Take Selfie",
                     SelfAllowed: true,
                     TargetAction: "SourceCharacter snaps a photo of TargetCharacter.",
                     TargetSelfAction: "SourceCharacter takes a selfie.",
@@ -1481,22 +1487,133 @@ export class ItemUseModule extends BaseModule {
             ],
             CustomAction: {
                 Func: (target) => {
-                    this.TakePhoto(target);
+                    this.TakePhoto(target, "body", this.quiet);
+                    return !this.quiet; // quiet: nothing is sent to the room
                 },
             },
             CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
         });
+
+		// A photo of one part of someone: the picture still shows the whole of them, and the prompt says what to frame.
+		for (const zone of ZONE_ACTIVITIES) {
+			this.activities.AddActivity({
+				Activity: <Activity>{
+					Name: zone.name as ActivityName,
+					MaxProgress: 50,
+					MaxProgressSelf: 50,
+					Prerequisite: ["UseHands", "Needs-CameraItem"],
+				},
+				Targets: zone.groups.map(group => <ActivityTarget>{
+					Name: group,
+					TargetLabel: zone.label,
+					TargetSelfLabel: zone.selfLabel,
+					SelfAllowed: true,
+					TargetAction: zone.action,
+					TargetSelfAction: zone.selfAction,
+				}),
+				CustomAction: {
+					Func: (target) => {
+						this.TakePhoto(target, zone.zone, this.quiet);
+						return !this.quiet;
+					},
+				},
+				CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
+			});
+		}
+
+		this.activities.AddActivity({
+			Activity: <Activity>{
+				Name: "SelfieWith" as ActivityName,
+				MaxProgress: 50,
+				Prerequisite: ["UseHands", "Needs-CameraItem"],
+			},
+			Targets: [
+				<ActivityTarget>{
+					Name: "ItemArms",
+					TargetLabel: "Take Selfie With",
+					SelfAllowed: false,
+					TargetAction: "SourceCharacter takes a selfie with TargetCharacter.",
+				},
+			],
+			CustomAction: {
+				Func: (target) => {
+					this.TakeSelfieWith(target, this.quiet);
+					return !this.quiet;
+				},
+			},
+			CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
+		});
 	}
 
-	TakePhoto(C: Character | null) {
+	/** Whether the player's phone is set to take photos quietly: nothing is said in the room, and only the one photographed is told. */
+	private get quiet(): boolean {
+		return !!getModule<PhotoArtModule>("PhotoArtModule")?.settings.quiet;
+	}
+
+	/** `silent`: nothing is said in the room, and only they are told, privately. */
+	TakeSelfieWith(C: Character | null, silent = false) {
+		if (!C || C.IsPlayer()) return;
+		const distance = distanceTo(C);
+		frameSelfie();
+		const photo = this.RenderSelfie(C);
+		this.notifyPhoto(C, silent);
+		getModule<PhotoArtModule>("PhotoArtModule")?.OnSelfieWith(C, photo, distance);
+	}
+
+	/** Flashes their screen, and when the room wasn't told, says in private that it happened. */
+	private notifyPhoto(C: Character, silent: boolean): void {
+		if (silent && C.IsPlayer()) return; // a quiet selfie has no one to tell
+		sendLSCGCommand(C, "photo", silent ? [{ name: "silent", value: true }] : []);
+		if (silent) LSCG_SendLocal(`You quietly took a photo of ${CharacterNickname(C)}. Only they were told.`);
+	}
+
+	TakePhoto(C: Character | null, zone: PhotoZone = "body", silent = false) {
 		if (!C) {
 			return;
 		}
 
+		frameSelfie(zone);
+		this.notifyPhoto(C, silent);
+		this.finishPhoto(C, zone);
+	}
+
+	/** Draws the pictures and hands them over: a flyout with the options to send it out, if those are on. */
+	private finishPhoto(C: Character, zone: PhotoZone): void {
+		const PhotoImg = this.RenderPhoto(C);
+		getModule<PhotoArtModule>("PhotoArtModule")?.OnPhoto(C, PhotoImg, this.RenderPhoto(C, false), zone);
+	}
+
+	/** `C` in front of the room's blurred background, or alone on white, as a PNG data URL. Draws over MainCanvas, which
+	 *  BC redraws next frame. */
+	RenderPhoto(C: Character, backdrop = true): string {
+		return this.capture(500, [C], backdrop, () => DrawCharacter(C, 0, 0, 1));
+	}
+
+	/** You on the left and `other` on the right, both in full: how far apart they are is left to the prompt. */
+	RenderSelfie(other: Character): string {
+		return this.capture(1000, [Player, other], true, () => {
+			DrawCharacter(Player, 0, 0, 1);
+			DrawCharacter(other, 500, 0, 1);
+		});
+	}
+
+	private capture(width: number, characters: Character[], backdrop: boolean, draw: () => void): string {
+		// Your own camera is redrawn out of your hand, which it's only missing from while the picture is built.
+		const redrawn = characters.filter(c => c.Appearance.some(item => heldCamera(c, item)));
+		redrawn.forEach(c => {
+			const appearance = c.Appearance;
+			c.Appearance = appearance.filter(item => !heldCamera(c, item));
+			try {
+				CharacterLoadCanvas(c);
+			} finally {
+				c.Appearance = appearance;
+			}
+		});
+
 		CommonPhotoMode = true;
 
-		const temp = C.FocusGroup;
-		C.FocusGroup = null;
+		const focused = characters.map(c => c.FocusGroup);
+		characters.forEach(c => c.FocusGroup = null);
 
 		const tempIcons = ChatRoomHideIconState;
 		ChatRoomHideIconState = 3;
@@ -1505,44 +1622,38 @@ export class ItemUseModule extends BaseModule {
 		let backgroundURL = "";
 		const bgName = ChatRoomData?.Background ?? "";
 		const itemBackground = DrawGetCustomBackground(Player);
+		const roomImage = customRoomURL();
 		if (itemBackground) {
 			backgroundURL = `Backgrounds/${itemBackground}.jpg`;
+		} else if (roomImage) {
+			backgroundURL = roomImage;
 		} else if (bgName) {
 			backgroundURL = `Backgrounds/${bgName}.jpg`;
 		}
 
 		DrawRect(0, 0, 1000, 1000, "White");
-		DrawRoomBackground(backgroundURL, bgRect, {
+		if (backdrop) DrawRoomBackground(backgroundURL, bgRect, {
 			blur: 4,
 			darken: .8,
 			inverted: false,
 		});
 		//ChatRoomCharacterViewDrawBackground(ChatRoomData?.Background ?? "", 0, 1, 1, false);
-		DrawCharacter(C, 0, 0, 1);
+		draw();
 
 		// Capture screen as image URL
-		const ImgData = /** @type {HTMLCanvasElement} */ (<any>document?.getElementById("MainCanvas"))?.getContext("2d").getImageData(0, 0, 500, 1000);
+		const ImgData = /** @type {HTMLCanvasElement} */ (<any>document?.getElementById("MainCanvas"))?.getContext("2d").getImageData(0, 0, width, 1000);
 		const PhotoCanvas = document.createElement("canvas");
-		PhotoCanvas.width = 500;
+		PhotoCanvas.width = width;
 		PhotoCanvas.height = 1000;
 		PhotoCanvas?.getContext("2d")?.putImageData(ImgData, 0, 0);
 		const PhotoImg = PhotoCanvas.toDataURL("image/png");
 
-		// Open the image in a new window
-		const newWindow = window.open("about:blank", "_blank");
-		if (newWindow) {
-			newWindow.document.write("<img src='" + PhotoImg + "' alt='from canvas'/>");
-			newWindow.document.title = CharacterNickname(C);
-			newWindow.document.close();
-		} else {
-			console.warn("Popups blocked: Cannot open photo in new tab.");
-		}
-
 		CommonPhotoMode = false;
-		C.FocusGroup = temp;
+		characters.forEach((c, i) => c.FocusGroup = focused[i]);
 		ChatRoomHideIconState = tempIcons;
+		redrawn.forEach(c => CharacterLoadCanvas(c));
 
-		sendLSCGCommand(C, "photo");
+		return PhotoImg;
 	}
 
     unload(): void {
@@ -1568,8 +1679,12 @@ export class ItemUseModule extends BaseModule {
 		const edgingMod = C.IsEdged() ? (Math.floor((C.ArousalSettings?.Progress ?? 0) / 25) * -1) : 0;
 		// -5 if we're incapacitated, automatic failure if we're also defending
 		const incapacitatedMod = IsIncapacitated(C.IsPlayer() ? C as PlayerCharacter : C as OtherCharacter) ? (isAggressor ? 5 : 100) * -1 : 0;
-		// -2 for each level of choking
-		const breathMod = (C.IsPlayer() ? getModule<CollarModule>("CollarModule").totalChokeLevel : (C as OtherCharacter).LSCG?.CollarModule?.chokeLevel ?? 0) * -2;
+		// -2 for each level of choking, or of being short of breath
+		const collar = C.IsPlayer() ? getModule<CollarModule>("CollarModule") : null;
+		const theirs = collar ? undefined : (C as OtherCharacter).LSCG?.CollarModule;
+		const choke = collar ? collar.totalChokeLevel : theirs?.breath?.choke ?? theirs?.chokeLevel ?? 0;
+		const air = collar ? collar.breath : estimateBreath(theirs?.breath, theirs?.breathReceivedAt);
+		const breathMod = breathImpairment(choke, air ?? BREATH_MAX) * -2;
 		// +/- 5 for buff state
 		const buffMod = (!buffState || !buffState.active) ? 0 : ((buffState.extensions["negative"] ?? false) ? -5 : 5);
 		// +5 magic barrier

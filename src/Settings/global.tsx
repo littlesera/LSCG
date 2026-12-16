@@ -1,4 +1,5 @@
 import { getModule } from "modules";
+import { ActivityModule } from "Modules/activities";
 import { BoopsModule } from "Modules/boops";
 import { LipstickModule } from "Modules/lipstick";
 import { MiscModule } from "Modules/misc";
@@ -68,6 +69,18 @@ export class GuiGlobal extends GuiSubscreen {
 				],
 			},
 			{
+				label: "Waking up",
+				render: () => [
+					SectionLabel("What wakes you from sleep", "Activities can also be set to wake you, zone by zone, in the Activities settings."),
+					row("Cold water", "A held drink splashed in your face wakes you.",
+						() => L.ActivityModule?.wakeOnSplash ?? true, v => L.ActivityModule.wakeOnSplash = v),
+					row("True love's kiss", "A kiss from one of your lovers on your lips or gag wakes you, as does their gagged kiss.",
+						() => L.ActivityModule?.wakeOnLoversKiss ?? false, v => L.ActivityModule.wakeOnLoversKiss = v),
+					row("Shocks", "An electric shock, from a shock item or a handheld, wakes you.",
+						() => L.ActivityModule?.wakeOnShock ?? true, v => L.ActivityModule.wakeOnShock = v),
+				],
+			},
+			{
 				label: "Items",
 				render: () => [
 					row("Share public craftings", "If enabled, other LSCG users in the room will be able to use your crafted items on other people.",
@@ -123,6 +136,7 @@ export class GuiGlobal extends GuiSubscreen {
 	Load(): void {
 		// Load up module settings to ensure defaults..
 		void getModule<MiscModule>("MiscModule")?.settings;
+		void getModule<ActivityModule>("ActivityModule")?.settings;
 		void getModule<LipstickModule>("LipstickModule")?.settings;
 		void getModule<LeashingModule>("LeashingModule")?.settings;
 		void getModule<BoopsModule>("BoopsModule")?.settings;

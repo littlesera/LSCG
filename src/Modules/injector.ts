@@ -6,7 +6,7 @@ import { Consent, getModule } from "modules";
 import { GuiInjector } from "Settings/injector";
 import { InjectorSettingsModel } from "Settings/Models/injector";
 import { ModuleCategory, Subscreen } from "Settings/setting_definitions";
-import { IsBlockedSender, OnActivity, SendAction, getRandomInt, removeAllHooksByModule, isPhraseInString, settingsSave, hookFunction, getCharacter, AUDIO, getPlayerVolume, OnAction, hookBCXCurse, GetTargetCharacter, GetActivityName, GetMetadata, GetActivityEntryFromContent, IsActivityAllowed, GetItemName, LSCG_SendLocal, replace_template } from "../utils";
+import { IsBlockedSender, OnActivity, SendAction, getRandomInt, removeAllHooksByModule, isPhraseInString, settingsSave, hookFunction, getCharacter, AUDIO, getPlayerVolume, OnAction, hookBCXCurse, GetTargetCharacter, GetActivityName, GetMetadata, GetActivityEntryFromContent, IsActivityAllowed, GetItemName, LSCG_SendLocal, replace_template, mouseTooltip } from "../utils";
 import { ActivityModule, ActivityPatch } from "./activities";
 import { HypnoModule } from "./hypno";
 import { MiscModule } from "./misc";
@@ -18,9 +18,11 @@ import type { LSCGDrugContext, LSCGDrugDoseContext, LSCGDrugMethod, LSCGOptions 
 import { editableOptions, sanitizeOptions } from "api/options";
 import { DEFAULT_DRUG_COLOR, MAX_EXTENSION_BARS, extensionDrugs, isExtensionDrugId, type ExtensionDrug } from "api/drugs";
 import { builtInStates } from "api/builtInStates";
-import { clearScreenEffects, drawSpiralOverlay, setSpiralEffect, setWaveEffect } from "Dom/screenEffects";
+import { clearDrugScreenEffects, clearScreenEffects, drawSpiralOverlay, setSpiralEffect, setWaveEffect } from "Dom/screenEffects";
 import { BUILT_IN_DRUGS, builtInDrug, isBuiltInDrugId, type BuiltInDrugId } from "./drugs/builtin";
 import type { ExtensionDrugBar } from "Settings/Models/injector";
+import { drawMeterBar } from "Dom/meterBar";
+import type { CollarModule } from "./collar";
 import {
     CHECK_INTERVALS,
     EFFECT_DURATIONS,
@@ -54,6 +56,8 @@ export interface DrugLevel {
     max: number;
     /** Bar colour; built-in drugs pick theirs by type. */
     color?: string;
+    /** Name for the tooltip; built-in drugs pick theirs by type. */
+    label?: string;
 }
 
 const locationObj = {
@@ -128,6 +132,8 @@ export class InjectorModule extends BaseModule {
             continuousDeliveryTimeout: CONTINUOUS_DELIVERY.DEFAULT_TIMEOUT,
 
             enableDrugVisuals: true,
+            sleepMinMinutes: 10,
+            sleepMaxMinutes: 30,
             enableSuggestibleWave: true,
             enableDrugEmotes: true,
             drugEmotesLocal: false,
@@ -235,11 +241,16 @@ export class InjectorModule extends BaseModule {
         this.InitStates();
 
         OnActivity(10, ModuleCategory.Injector, (data, sender, msg, megadata) => {
-            if (!this.Enabled)
+            if (!Player.LSCG?.GlobalModule?.enabled)
                 return;
             const meta = GetMetadata(data);
             const activityName = meta?.ActivityName;
             const target = meta?.TargetMemberNumber;
+            if (!this.Enabled) {
+                if (target == Player.MemberNumber)
+                    this.WakeFromActivity(data, sender);
+                return;
+            }
             if (target == Player.MemberNumber && activityName == "Inject" && !!sender) {
                 const location = <AssetGroupItemName>meta?.GroupName;
                 this.ProcessInjection(sender, location);
@@ -256,13 +267,7 @@ export class InjectorModule extends BaseModule {
                     this.ProcessDruggedDrink(sender, isFullPour);
                 }
             } else if (target == Player.MemberNumber) {
-                const activityEntry = GetActivityEntryFromContent(data.Content);
-                if (!activityEntry || !sender || !IsActivityAllowed(activityEntry, sender))
-                    return;
-                if (activityEntry?.awakener && !sender?.IsPlayer()) {
-                    if (this.asleep) this.Wake();
-                    if (this.brainwashed) this.SnapBack();
-                }
+                this.WakeFromActivity(data, sender);
             }
         });
 
@@ -320,12 +325,12 @@ export class InjectorModule extends BaseModule {
             if (!charSettings)
                 return next(args);
 
-            {
-                const bars = this.EstimatedBars(Char);
-                if (bars.length > 0)
-                    this.DrawBars(Char, CharX, CharY, Zoom, bars);
-            }
-            return next(args);
+            const bars = this.EstimatedBars(Char);
+            const tooltip = bars.length > 0 ? this.DrawBars(Char, CharX, CharY, Zoom, bars) : undefined;
+            const ret = next(args);
+            if (tooltip)
+                mouseTooltip(tooltip);
+            return ret;
         }, ModuleCategory.Injector);
 
         // Add to bcx bc patch fix
@@ -576,7 +581,7 @@ export class InjectorModule extends BaseModule {
         hookFunction("TimerProcess", 1, (args, next) => {
             const now = CommonTime();
             if (!this.Enabled)
-                clearScreenEffects();
+                clearDrugScreenEffects();
             if (!ActivityAllowed() || !this.Enabled)
                 return next(args);
 
@@ -740,7 +745,7 @@ export class InjectorModule extends BaseModule {
         for (const bar of this.ExtensionBarsFor(C, published.drugLevels)) {
             const level = InjectorModule.EstimateLevel(bar.level, bar.decayPerSec, at);
             if (level > 0)
-                bars.push({ type: bar.id, level, max: bar.max, color: bar.color });
+                bars.push({ type: bar.id, level, max: bar.max, color: bar.color, label: bar.label });
         }
         return bars;
     }
@@ -1233,7 +1238,7 @@ export class InjectorModule extends BaseModule {
         if (!success) {
             switch (type) {
                 case "sedative":
-                    this.Sleep(true, (getRandomInt(20) + 10) * 60 * 1000); // Sleep for 10-30 minutes
+                    this.Sleep(true, this.SedativeSleepMinutes() * 60 * 1000);
                     break;
                 case "mindcontrol":
                     CharacterSetFacialExpression(Player, "Eyes", null);
@@ -1241,6 +1246,22 @@ export class InjectorModule extends BaseModule {
                     break;
             }
         }
+    }
+
+    /** Someone else using one of the awakener activities on the player ends sleep or a trance. */
+    private WakeFromActivity(data: { Content: string }, sender: Character | null) {
+        const activityEntry = GetActivityEntryFromContent(data.Content);
+        if (!activityEntry?.awakener || !sender || sender.IsPlayer() || !IsActivityAllowed(activityEntry, sender))
+            return;
+        if (this.asleep) this.Wake();
+        if (this.brainwashed) this.SnapBack();
+    }
+
+    /** How long this sedative sleep is to last: somewhere in the player's range. */
+    SedativeSleepMinutes(): number {
+        const min = Math.max(1, Math.round(this.settings.sleepMinMinutes || 10));
+        const max = Math.max(min, Math.round(this.settings.sleepMaxMinutes || 30));
+        return min + getRandomInt(max - min + 1);
     }
 
     Sleep(doEmote: boolean = true, duration?: number) {
@@ -1447,7 +1468,7 @@ export class InjectorModule extends BaseModule {
     /** This player's extension drug bars as published to the room: only drugs with a level, from drugs we have. */
     PublicExtensionBars(): ExtensionDrugBar[] {
         return InjectorModule.FullestBars(extensionDrugs.all()
-            .map(d => ({ id: d.id, level: this.GetExtensionLevel(d.id), max: d.max, color: d.color, decayPerSec: d.decayPerMinute / 60 }))
+            .map(d => ({ id: d.id, label: d.label, level: this.GetExtensionLevel(d.id), max: d.max, color: d.color, decayPerSec: d.decayPerMinute / 60 }))
             .filter(b => b.level > 0));
     }
 
@@ -1472,7 +1493,7 @@ export class InjectorModule extends BaseModule {
             return [];
         return InjectorModule.FullestBars(published
             .filter(b => !!b && typeof b.id === "string" && Number.isFinite(b.level) && b.level > 0 && Number.isFinite(b.max) && b.max > 0)
-            .map(b => ({ id: b.id, level: b.level, max: b.max, decayPerSec: typeof b.decayPerSec === "number" && Number.isFinite(b.decayPerSec) && b.decayPerSec > 0 ? b.decayPerSec : undefined, color: typeof b.color === "string" && /^[#\w(),.%\s-]{1,40}$/.test(b.color) ? b.color : DEFAULT_DRUG_COLOR })));
+            .map(b => ({ id: b.id, label: typeof b.label === "string" ? b.label.slice(0, 40) : undefined, level: b.level, max: b.max, decayPerSec: typeof b.decayPerSec === "number" && Number.isFinite(b.decayPerSec) && b.decayPerSec > 0 ? b.decayPerSec : undefined, color: typeof b.color === "string" && /^[#\w(),.%\s-]{1,40}$/.test(b.color) ? b.color : DEFAULT_DRUG_COLOR })));
     }
 
     /**
@@ -1482,7 +1503,9 @@ export class InjectorModule extends BaseModule {
      * @param Y
      * @param Zoom
      */
-    DrawBars(C: Character, X: number, Y: number, Zoom: number, bars: DrugLevel[]) {
+    /** Returns the tooltip for the bar under the mouse, to draw once everything else is. */
+    DrawBars(C: Character, X: number, Y: number, Zoom: number, bars: DrugLevel[]): string | undefined {
+        let tooltip: string | undefined;
         const perRow = DRUG_BAR_DIMENSIONS.BARS_PER_ROW;
         bars?.slice(0, perRow * DRUG_BAR_DIMENSIONS.MAX_ROWS).forEach((bar, ix, arr) => {
             // Past a full row, wrap to a new one above the first rather than running out past the character.
@@ -1490,13 +1513,11 @@ export class InjectorModule extends BaseModule {
             const col = ix % perRow;
             const barX = X + (DRUG_BAR_DIMENSIONS.X_OFFSET * Zoom) + (DRUG_BAR_DIMENSIONS.BAR_SPACING * col * Zoom);
             const barY = Y + (DRUG_BAR_DIMENSIONS.Y_OFFSET * Zoom) - (DRUG_BAR_DIMENSIONS.ROW_SPACING * row * Zoom);
-            const barZoom = Zoom * DRUG_BAR_DIMENSIONS.BAR_ZOOM;
-            const barProgress = Math.max(0, Math.min(100, bar.level / bar.max)) * 100;
             const color = builtInDrug(bar.type)?.color ?? bar.color ?? "#5C5CFF";
-            DrawRect(barX, barY, (DRUG_BAR_DIMENSIONS.BAR_WIDTH * barZoom), (Math.round(DRUG_BAR_DIMENSIONS.BAR_HEIGHT * barZoom)), "Black");
-            DrawRect(barX, barY + (Math.round((100 - barProgress) * DRUG_EFFECT_MULTIPLIERS.HORNY_AROUSAL_FACTOR * barZoom)), (DRUG_BAR_DIMENSIONS.BAR_WIDTH * barZoom), (Math.round(barProgress * DRUG_EFFECT_MULTIPLIERS.HORNY_AROUSAL_FACTOR * barZoom)), color);
-            DrawEmptyRect(barX, barY, (DRUG_BAR_DIMENSIONS.BAR_WIDTH * barZoom), (Math.round(DRUG_BAR_DIMENSIONS.BAR_HEIGHT * barZoom)), color);
+            if (drawMeterBar(barX, barY, Zoom, bar.level / bar.max, color))
+                tooltip = `${builtInDrug(bar.type)?.label ?? bar.label ?? "Drug"}: ${Math.round(Math.min(1, bar.level / bar.max) * 100)}%`;
         });
+        return tooltip;
     }
 
     ProcessGradualLevels() {
@@ -1576,7 +1597,8 @@ export class InjectorModule extends BaseModule {
             magic.HandleQuaff(sender, true);
     }
 
-    ConsumeSip(fullPour: boolean) {
+    /** Counts a sip from the held glass, or drains it at once. `emote` is off where the activity already says what happened. */
+    ConsumeSip(fullPour: boolean, emote: boolean = true) {
         const glass = InventoryGet(Player, "ItemHandheld");
         if (glass?.Asset.Name != "GlassFilled")
             return;
@@ -1587,7 +1609,8 @@ export class InjectorModule extends BaseModule {
             else glass.Property.SipCount++;
         }
         if (fullPour || glass.Property!.SipLimit! > 0 && glass.Property!.SipCount! >= glass.Property!.SipLimit!) {
-            SendAction("%NAME%'s uses up the last drop of %POSSESSIVE% drink.");
+            if (emote)
+                SendAction("%NAME%'s uses up the last drop of %POSSESSIVE% drink.");
             const craft = glass.Craft;
             InventoryRemove(Player, "ItemHandheld", false);
             InventoryWear(Player, "GlassEmpty", "ItemHandheld", glass.Color, glass.Difficulty, Player.MemberNumber, craft, false);
@@ -1912,6 +1935,9 @@ export class InjectorModule extends BaseModule {
     ];
 
     BreathInDrugEvent() {
+        // Nothing gets through a mask closed all the way
+        if ((getModule<CollarModule>("CollarModule")?.settings.maskChokeLevel ?? 0) >= 4)
+            return;
         if (this.IsContinuousDeliveryActive) {
             const mask = this.WornRespirator;
             if (!mask)

@@ -16,7 +16,7 @@ export class SleepState extends BaseState {
 
     constructor(state: StateModule) {
         super(state);
-        this.Restrictions.Walk = "whenImmersive";
+        this.Restrictions.Walk = "true";
         this.Restrictions.Move = "true";
         this.Restrictions.Wardrobe = "true";
         this.Restrictions.Hearing = "true";
@@ -51,11 +51,12 @@ export class SleepState extends BaseState {
         if (this.Active) {
             if (emote)
                 SendAction("%NAME%'s eyelids flutter and start to open sleepily...");
+            // Awake first: a sleeper's eyes are held shut
+            super.Recover(false);
             CharacterSetFacialExpression(Player, "Eyes", "Dazed", 15);
             if (WardrobeGetExpression(Player)?.Emoticon == "Sleep")
                 CharacterSetFacialExpression(Player, "Emoticon", null);
             removeCustomEffect(Player, "ForceKneel");
-            super.Recover(false);
         }
         return this;
     }

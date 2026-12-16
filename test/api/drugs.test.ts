@@ -641,13 +641,13 @@ describe("extension drugs", () => {
             api.drugs.register(euphoria({ name: "calm", label: "Calm", keywords: ["calm"] }));
             expect(injector.PublicExtensionBars()).toEqual([]);
             injector.SetExtensionLevel(id("euphoria"), 4);
-            expect(injector.PublicExtensionBars()).toEqual([{ id: id("euphoria"), level: 4, max: 8, color: "#ff00ff", decayPerSec: 1 / 60 }]);
+            expect(injector.PublicExtensionBars()).toEqual([{ id: id("euphoria"), label: "Euphoria", level: 4, max: 8, color: "#ff00ff", decayPerSec: 1 / 60 }]);
         });
 
         it("goes out in the public settings packet", () => {
             api.drugs.register(euphoria());
             injector.SetExtensionLevel(id("euphoria"), 4);
-            expect(core.publicSettings.InjectorModule.drugLevels).toEqual([{ id: id("euphoria"), level: 4, max: 10, color: DEFAULT_DRUG_COLOR, decayPerSec: 1 / 60 }]);
+            expect(core.publicSettings.InjectorModule.drugLevels).toEqual([{ id: id("euphoria"), label: "Euphoria", level: 4, max: 10, color: DEFAULT_DRUG_COLOR, decayPerSec: 1 / 60 }]);
             expect(injector.settings).not.toHaveProperty("drugLevels");
         });
 
@@ -782,7 +782,7 @@ describe("extension drugs", () => {
 
             it("has a tab each for general options, LSCG's drugs, extension drugs, and gases & chloroform", () => {
                 api.drugs.register(euphoria());
-                expect(tabs().filter(t => !t.hidden).map(t => t.label)).toEqual(["General", "Drugs", "Extension drugs", "Gases & chloroform"]);
+                expect(tabs().filter(t => !t.hidden).map(t => t.label)).toEqual(["General", "Drugs", "Extension drugs", "Gases & soaked items"]);
             });
 
             it("general options read and write the injector settings, and the sip limit is off while disabled", () => {
@@ -813,7 +813,7 @@ describe("extension drugs", () => {
             });
 
             it("hides the extension drugs tab when no extension adds a drug, and shows it once one does", () => {
-                expect(tabs().filter(t => !t.hidden).map(t => t.label)).toEqual(["General", "Drugs", "Gases & chloroform"]);
+                expect(tabs().filter(t => !t.hidden).map(t => t.label)).toEqual(["General", "Drugs", "Gases & soaked items"]);
                 // LSCG's own drugs aren't cluttered by extensions either way
                 expect(render("Drugs").textContent).not.toContain("Extension drugs");
                 api.drugs.register(euphoria());
@@ -843,7 +843,7 @@ describe("extension drugs", () => {
 
             it("gases and chloroform write to the right modules' settings", () => {
                 const misc = { chloroformEnabled: false, infiniteChloroformPotency: false };
-                const root = render("Gases & chloroform", misc);
+                const root = render("Gases & soaked items", misc);
                 const chloro = row(root, "Enable chloroform").querySelector("input") as HTMLInputElement;
                 chloro.checked = true; change(chloro);
                 expect(misc.chloroformEnabled).toBe(true);

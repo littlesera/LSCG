@@ -105,12 +105,12 @@ export function InlineCheckbox(ctx: KitContext, props: RowProps<boolean>): HTMLE
     return el;
 }
 
-export function TextRow(ctx: KitContext, props: RowProps<string> & { placeholder?: string; maxLength?: number; multiline?: boolean }): HTMLElement {
+export function TextRow(ctx: KitContext, props: RowProps<string> & { placeholder?: string; maxLength?: number; multiline?: boolean; secret?: boolean }): HTMLElement {
     const id = uid("txt");
     const commit = () => { props.set(input.value); ctx.changed(); };
     const input = (props.multiline
         ? <textarea id={id} rows={3} placeholder={props.placeholder ?? ""} maxLength={props.maxLength ?? 1000} onChange={commit} />
-        : <input type="text" id={id} placeholder={props.placeholder ?? ""} maxLength={props.maxLength ?? 1000} onChange={commit} />
+        : <input type={props.secret ? "password" : "text"} autocomplete="off" id={id} placeholder={props.placeholder ?? ""} maxLength={props.maxLength ?? 1000} onChange={commit} />
     ) as HTMLInputElement | HTMLTextAreaElement;
     ctx.watch(() => { if (document.activeElement !== input) input.value = props.get() ?? ""; });
     bindDisabled(ctx, input, props.disabled);
@@ -453,6 +453,33 @@ export function Tabs(tabs: KitTab[]): HTMLElement {
             <div class="lscg-kit-body scroll-box">{panels}</div>
         </div>
     ) as HTMLElement;
+}
+
+/** The tab button, row or heading under `root` that reads `text`, with its tab selected and anything folded around it
+ *  opened, scrolled into view and flashed. Undefined if there is none showing (a setting hidden by another, say). */
+export function revealSetting(root: ParentNode, text: string): HTMLElement | undefined {
+    const matches = (selector: string) => Array.from(root.querySelectorAll<HTMLElement>(selector))
+        .filter(el => el.textContent?.trim() === text)
+        // A tab that isn't selected is hidden too, but can be selected; anything else hidden can't be shown.
+        .filter(el => !el.closest("[hidden]:not([role=tabpanel])"));
+    const found = matches(".lscg-kit-tab")[0] ?? matches(".lscg-kit-label")[0] ?? matches(".lscg-kit-section > h2")[0];
+    if (!found) return undefined;
+
+    const panel = found.closest<HTMLElement>("[role=tabpanel]");
+    if (panel) {
+        const index = Array.from(panel.parentElement!.children).indexOf(panel);
+        panel.closest(".lscg-kit-tabs")?.querySelectorAll<HTMLElement>(".lscg-kit-tab")[index]?.click();
+    } else if (found.classList.contains("lscg-kit-tab")) {
+        found.click();
+    }
+    for (let el = found.parentElement; el; el = el.parentElement)
+        if (el instanceof HTMLDetailsElement) el.open = true;
+
+    const target = found.closest<HTMLElement>(".lscg-kit-row, .lscg-kit-section") ?? found;
+    target.scrollIntoView?.({ block: "center" });
+    target.classList.add("lscg-kit-flash");
+    setTimeout(() => target.classList.remove("lscg-kit-flash"), 4000);
+    return target;
 }
 
 export interface RuleColumn<R> {

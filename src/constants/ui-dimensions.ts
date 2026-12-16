@@ -25,6 +25,13 @@ export const DRUG_BAR_DIMENSIONS = {
     MAX_ROWS: 2,
 } as const;
 
+// Breath meter: on the other side of the character from the drug bars, clear of BC's arousal meter
+export const BREATH_BAR = {
+    X_OFFSET: 30,
+    Y_OFFSET: 540,
+    COLOR: "#9FE0FF",
+} as const;
+
 // LSCG Effects Menu (Crafting)
 export const LSCG_EFFECTS_MENU = {
     /** Menu X position */

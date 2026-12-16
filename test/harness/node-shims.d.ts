@@ -15,6 +15,7 @@ declare module "node:vm" {
 declare module "node:fs" {
 	export function readFileSync(path: string, encoding: "utf-8" | "utf8"): string;
 	export function existsSync(path: string): boolean;
+	export function readdirSync(path: string): string[];
 	export function mkdirSync(path: string, options?: { recursive?: boolean }): void;
 	export function writeFileSync(path: string, data: string): void;
 	export function mkdtempSync(prefix: string): string;
@@ -36,4 +37,8 @@ declare module "node:url" {
 
 declare module "node:child_process" {
 	export function execFileSync(command: string, args: string[], options?: { encoding?: string }): string;
+}
+
+declare module "node:zlib" {
+	export function deflateRawSync(data: Uint8Array): Uint8Array;
 }

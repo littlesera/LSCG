@@ -1,4 +1,4 @@
-import { BaseSettingsModel, GlobalPublicSettingsModel, GlobalSettingsModel, LeashingPublicSettingsModel, LipstickSettingsModel, MapSettingsModel, MiscSettingsModel, OpacityPublicSettingsModel, OpacitySettingsModel, OutfitSettings, SplatterSettingsModel } from "./base";
+import { BaseSettingsModel, GlobalPublicSettingsModel, GlobalSettingsModel, LeashingPublicSettingsModel, LipstickSettingsModel, MapSettingsModel, MiscPublicSettingsModel, MiscSettingsModel, OpacityPublicSettingsModel, OpacitySettingsModel, OutfitSettings, SplatterSettingsModel } from "./base";
 import { CollarModel, CollarPublicSettingsModel, CollarSettingsModel } from "./collar";
 import { HypnoPublicSettingsModel, HypnoSettingsModel } from "./hypno";
 import { InjectorPublicSettingsModel, InjectorSettingsModel } from "./injector";
@@ -8,6 +8,8 @@ import { MagicPublicSettingsModel, MagicSettingsModel } from "./magic";
 import { CursedItemSettingsModel } from "./cursed-item";
 import { SpeechAnalysisPublicSettingsModel, SpeechAnalysisSettingsModel, defaultSpeechPublicSettings } from "./speech-analysis";
 import type { ExtensionStorageEntry } from "api/storage";
+import type { PhotoArtPublicSettingsModel, PhotoArtSettingsModel } from "./photoArt";
+import type { GuideState } from "changelog/updateState";
 
 export interface SettingsModel {
     Version: string;
@@ -30,8 +32,11 @@ export interface SettingsModel {
     SplatterModule: SplatterSettingsModel;
     MapModule: MapSettingsModel;
     SpeechAnalysisModule: SpeechAnalysisSettingsModel;
+    PhotoArtModule: PhotoArtSettingsModel;
     /** Data extensions saved, by extension id (see api/storage). Part of exports; only the public part is shared. */
     Extensions?: Record<string, ExtensionStorageEntry>;
+    /** What the player has been told about updates. Never shared with others. */
+    Guide?: GuideState;
 }
 
 export interface IPublicSettingsModel extends BaseSettingsModel {
@@ -43,7 +48,7 @@ export interface IPublicSettingsModel extends BaseSettingsModel {
     BoopsModule: BaseSettingsModel;
     LipstickModule: LipstickSettingsModel;
     GlobalModule: GlobalPublicSettingsModel;
-    MiscModule: BaseSettingsModel;
+    MiscModule: MiscPublicSettingsModel;
     InjectorModule: InjectorPublicSettingsModel;
     StateModule: StatePublicSettingsModel;
     MagicModule: MagicPublicSettingsModel;
@@ -53,6 +58,7 @@ export interface IPublicSettingsModel extends BaseSettingsModel {
     ChaoticItemModule: BaseSettingsModel;
     SplatterModule: SplatterSettingsModel;
     SpeechAnalysisModule: SpeechAnalysisPublicSettingsModel;
+    PhotoArtModule: PhotoArtPublicSettingsModel;
 }
 
 export class PublicSettingsModel implements IPublicSettingsModel {
@@ -63,6 +69,7 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         enabled: false,
         breathplayEnabled: false,
         chokeLevel: 0,
+        maskChokeLevel: 0,
         allowedMembers: "",
         remoteAccess: false,
         remoteLevel: "Owner",
@@ -83,6 +90,11 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         anyCollar: false,
         knockout: false,
         knockoutMinutes: 2,
+        breathHoldSeconds: 60,
+        breathRecoverySeconds: 30,
+        showBreathBar: true,
+        publicReminders: false,
+        breath: undefined,
     };
     HypnoModule: HypnoPublicSettingsModel = <HypnoPublicSettingsModel>{
         enabled: false,
@@ -132,7 +144,8 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         remoteLevel: "Owner",
         remoteMemberIds: "",
     };
-    MiscModule: BaseSettingsModel = <BaseSettingsModel>{enabled: false};
+    // Shared so others only offer to close a mask whose wearer opted in
+    MiscModule: MiscPublicSettingsModel = <MiscPublicSettingsModel>{enabled: false, maskChokeEnabled: false};
     InjectorModule: InjectorPublicSettingsModel = <InjectorPublicSettingsModel>{
         enabled: false, 
         sedativeLevel: 0,
@@ -195,6 +208,8 @@ export class PublicSettingsModel implements IPublicSettingsModel {
     };
     ChaoticItemModule: BaseSettingsModel = <BaseSettingsModel>{enabled: false};
     SpeechAnalysisModule: SpeechAnalysisPublicSettingsModel = defaultSpeechPublicSettings();
+    // Only these keys are shared with the room; backend, prompt and the rest stay private.
+    PhotoArtModule: PhotoArtPublicSettingsModel = <PhotoArtPublicSettingsModel>{enabled: false, allowance: "Nobody"};
     SplatterModule: SplatterSettingsModel = <SplatterSettingsModel>{
         enabled: false,
         giver: false,

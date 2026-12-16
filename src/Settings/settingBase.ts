@@ -38,6 +38,9 @@ export abstract class GuiSubscreen {
 	static Y_MOD: number = 75;
 	/** True while a DomSettingsHost shows the screen's title, exit and help buttons, so the canvas doesn't too. */
 	static domChrome: boolean = false;
+	/** Set by the guided tour, which imports the settings screens and so can't be imported here: whether a screen has a
+	 *  tour that can start now, and starting it. */
+	static tour: { has(screen: string): boolean; start(screen: string): void } | undefined;
 	readonly module: BaseModule;
 
 	constructor(module: BaseModule) {
@@ -57,6 +60,11 @@ export abstract class GuiSubscreen {
 	}
 
 	get hidden(): boolean {
+		return false;
+	}
+
+	/** True while the screen has switched to another page of its own (an editor, say), which a guided tour can't follow. */
+	get awayFromTour(): boolean {
 		return false;
 	}
 
@@ -177,6 +185,8 @@ export abstract class GuiSubscreen {
 		if (!GuiSubscreen.domChrome) {
 			DrawText("- LSCG " + this.name + " -", GuiSubscreen.START_X, GuiSubscreen.START_Y - GuiSubscreen.Y_MOD, "Black", "#D7F6E9");
 			DrawButton(1815, 75, 90, 90, "", "White", "Icons/Exit.png", "Main Menu");
+			if (GuiSubscreen.tour?.has(this.name) && !this.awayFromTour)
+				DrawButton(1815, 720, 90, 90, "", "White", "Icons/Question.png", "Take a tour of this screen");
 		}
 		
 		if (this.multipageStructure.length > 1) {
@@ -212,6 +222,7 @@ export abstract class GuiSubscreen {
 
 	Click() {
 		if (!GuiSubscreen.domChrome && MouseIn(1815, 75, 90, 90)) return this.Exit();
+		if (!GuiSubscreen.domChrome && MouseIn(1815, 720, 90, 90) && GuiSubscreen.tour?.has(this.name) && !this.awayFromTour) return GuiSubscreen.tour.start(this.name);
 		if (this.multipageStructure.length > 1)
 			PreferencePageChangeClick(1595, 75, this.multipageStructure.length);
 

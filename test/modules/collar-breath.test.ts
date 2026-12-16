@@ -45,7 +45,8 @@ describe("CollarModule breathplay", () => {
 		collar.handChokeModifier = 0;
 		collar.chainChokeModifier = 0;
 		collar.isPluggedUp = false;
-		collar.isPassingOut = false;
+		collar.plugSuppressed = false;
+		collar.ResetBreath();
 		alice = addToRoom(makeCharacter({ MemberNumber: 2, Nickname: "Alice" }));
 		wear(player(), makeItem(makeAsset(makeGroup({ Name: "ItemNeck" }), { Name: "PlainCollar" })));
 	});
@@ -130,7 +131,7 @@ describe("CollarModule breathplay", () => {
 			gagLevel(7);
 			collar.CheckGagSuffocate("ItemMouthPonyGag", null);
 			expect(collar.isPluggedUp).toBe(true);
-			collar.isPluggedUp = false; collar.isPassingOut = false;
+			collar.isPluggedUp = false; collar.ResetBreath();
 			collar.CheckGagSuffocate("PumpGagpumpsTo PumpInflate", null);
 			expect(sent.actions().some(a => a.includes("gag inflates to completely fill"))).toBe(true);
 		});
@@ -151,7 +152,8 @@ describe("CollarModule breathplay", () => {
 
 	describe("ResetPlugs", () => {
 		it("restores the expression from before the passout and stops it", () => {
-			collar.isPassingOut = true;
+			collar.StartPassout();
+			sent.raw().length = 0;
 			collar.ResetPlugs();
 			expect(collar.isPassingOut).toBe(false);
 			expect(sent.actions()).toHaveLength(1);
@@ -210,33 +212,42 @@ describe("CollarModule breathplay", () => {
 		it("fire every time at level 3, and only sometimes lower", () => {
 			collar.settings.chokeLevel = 3;
 			collar.ChokeEvent();
-			expect(sent.actions()).toHaveLength(1);
+			expect(sent.local()).toHaveLength(1); // only the wearer sees these
+			expect(sent.actions()).toHaveLength(0);
 
 			collar.settings.chokeLevel = 2;
 			seedRandom([0.5]);
 			collar.ChokeEvent();
-			expect(sent.actions()).toHaveLength(1);
+			expect(sent.local()).toHaveLength(1);
 			seedRandom([0, 0]);
 			collar.ChokeEvent();
-			expect(sent.actions()).toHaveLength(2);
+			expect(sent.local()).toHaveLength(2);
 
 			collar.settings.chokeLevel = 1;
 			seedRandom([0, 0]);
 			collar.ChokeEvent();
-			expect(sent.actions()).toHaveLength(3);
+			expect(sent.local()).toHaveLength(3);
+		});
+
+		it("go to the room only if the wearer wants them there", () => {
+			collar.settings.chokeLevel = 3;
+			collar.settings.publicReminders = true;
+			collar.ChokeEvent();
+			expect([sent.actions().length, sent.local().length]).toEqual([1, 0]);
+			collar.settings.publicReminders = false;
 		});
 
 		it("never fire without the collar", () => {
 			player().Appearance = [];
 			collar.settings.chokeLevel = 3;
 			collar.ChokeEvent();
-			expect(sent.actions()).toEqual([]);
+			expect(sent.local()).toEqual([]);
 		});
 
 		it("say nothing at level 0", () => {
 			collar.settings.chokeLevel = 0;
 			collar.ActivateChokeEvent();
-			expect(sent.actions()).toEqual([]);
+			expect(sent.local()).toEqual([]);
 		});
 	});
 
