@@ -16,7 +16,7 @@ import type { ItemUseModule } from "./item-use";
 import { ONE_CHARACTER, styleHold } from "PhotoArt/quality";
 import { NOTES_LABEL, referenceFirst } from "PhotoArt/shot";
 import { PartPose, PhotoZone, poseLabel, ZONE_NOUN } from "PhotoArt/framing";
-import { indexedDbStore } from "PhotoArt/store";
+import { indexedDbStore, SavedJob } from "PhotoArt/store";
 import { Distance, DISTANCES, Duo, duoCaptions, duoDetails, duoPrompt, getDown } from "PhotoArt/duo";
 
 export const DEFAULT_PHOTO_PROMPT = "Redraw the supplied reference as one finished, high-quality {{style}} illustration. "
@@ -75,6 +75,10 @@ const fullName = (C: Character) => {
     const nick = CharacterNickname(C);
     return nick === C.Name ? nick : `${nick} [${C.Name}]`;
 };
+
+/** What of a job is kept with its photo: all but the pictures, and the character it was built from. */
+const savedJob = ({ memberNumber, level, why, barred, values, zone, duo }: PhotoJob): SavedJob =>
+    ({ memberNumber, level, why, barred, values: { ...values }, zone, duo });
 
 const barredReason = (what: string) => `Photolab doesn't send photos with age-play or school themes (${what}).`;
 
@@ -223,11 +227,31 @@ export class PhotoArtModule extends BaseModule {
     }
 
     load(): void {
+        photoPanel.onRestore = entries => this.restored(entries);
         this.applyKeepPhotos();
         onSettingsChange(() => settingsSave());
         migrateShare();
         photoPanel.sharer = this.sharer;
         photoPanel.openSettings = () => this.openSettings();
+    }
+
+    /** Photos brought back from storage: those that kept what they were taken as can have more made from them again. Nothing is
+     *  sent by itself, and whether it may go is checked when it's sent, by then in a room. Without the character it was built from,
+     *  there's no picking another pose, and backends that take the character alone are shown the photo. */
+    private restored(entries: PhotoEntry[]): void {
+        if (!this.Enabled) return;
+        for (const entry of entries) {
+            if (!entry.job || entry.makes || entry.handOff) continue;
+            const state = this.makesOf(entry);
+            state.waiting.clear();
+            state.notes = [];
+            const job: PhotoJob = { ...entry.job, values: { ...entry.job.values }, photo: entry.photo };
+            this.publish(entry, job);
+            // A hand-off has buttons of its own rather than a row to tick.
+            const targets = this.targets();
+            const byHand = targets.find(id => !BACKENDS[id].generate && !this.cannotGo(job, id, targets[0]));
+            if (byHand) photoPanel.update(entry, { handOff: this.handOff(job, byHand) });
+        }
     }
 
     /** Takes the player to Photolab's page in the LSCG settings, from the flyout. Resolves to why it couldn't, if it couldn't. */
@@ -324,8 +348,9 @@ export class PhotoArtModule extends BaseModule {
                 return;
             }
             void settlePhotoAccess(other);
-            const entry = photoPanel.add(photo, `Selfie with ${CharacterNickname(other)}`, undefined, this.duoAbout(other, `Selfie with ${CharacterNickname(other)}`));
-            if (this.Enabled) this.offer(entry, this.createDuoJob(other, photoDataUrl, distance));
+            const job = this.createDuoJob(other, photoDataUrl, distance);
+            const entry = photoPanel.add(photo, `Selfie with ${CharacterNickname(other)}`, undefined, this.duoAbout(other, `Selfie with ${CharacterNickname(other)}`, job));
+            if (this.Enabled) this.offer(entry, job);
         } catch (error) {
             console.warn("LSCG: Photolab failed", error);
         }
@@ -398,8 +423,9 @@ export class PhotoArtModule extends BaseModule {
             const title = C.IsPlayer() ? `Your ${ZONE_NOUN[zone]}` : `${ZONE_NOUN[zone][0].toUpperCase()}${ZONE_NOUN[zone].slice(1)} of ${CharacterNickname(C)}`;
             // Ask now, where it's theirs to say: the answer is likely in by the time it's sent or shared.
             if (!C.IsPlayer()) void settlePhotoAccess(C);
-            const entry = photoPanel.add(photo, title, undefined, this.about(C, zone, title));
-            if (this.Enabled) this.offer(entry, this.createJob(C, photoDataUrl, characterDataUrl, zone));
+            const job = this.createJob(C, photoDataUrl, characterDataUrl, zone);
+            const entry = photoPanel.add(photo, title, undefined, this.about(C, zone, title, job));
+            if (this.Enabled) this.offer(entry, job);
         } catch (error) {
             console.warn("LSCG: Photolab failed", error);
         }
@@ -431,19 +457,20 @@ export class PhotoArtModule extends BaseModule {
     }
 
     /** What a photo of one person is, kept with it for uploading. */
-    private about(C: Character, zone: PhotoZone, title: string): PhotoAbout {
+    private about(C: Character, zone: PhotoZone, title: string, job: PhotoJob): PhotoAbout {
         const { level, why, barred } = contentCheck(C);
-        return { check: { level, why, barred, who: [C.MemberNumber!] }, labels: this.labelsOf(title, [fullName(C)], ZONE_NOUN[zone]) };
+        return { check: { level, why, barred, who: [C.MemberNumber!] }, labels: this.labelsOf(title, [fullName(C)], ZONE_NOUN[zone]), job: savedJob(job) };
     }
 
     /** The same for a selfie with someone: the stricter of the two decides. */
-    private duoAbout(other: Character, title: string): PhotoAbout {
+    private duoAbout(other: Character, title: string, job: PhotoJob): PhotoAbout {
         const mine = contentCheck(Player);
         const theirs = contentCheck(other);
         const higher = theirs.level > mine.level ? theirs : mine;
         return {
             check: { level: higher.level, why: higher.why, barred: mine.barred ?? theirs.barred, who: [other.MemberNumber!] },
             labels: this.labelsOf(title, [fullName(Player), fullName(other)], "selfie"),
+            job: savedJob(job),
         };
     }
 

@@ -1,7 +1,22 @@
 // Where photos are kept between sessions: IndexedDB, in this browser only. A picture is far too big for localStorage,
 // whose 5 MB would hold two or three. Nothing here is sent anywhere, and each account has a store of its own.
 
+import type { ContentLevel, PromptValues } from "./describe";
+import type { Duo } from "./duo";
+import type { PhotoZone } from "./framing";
 import type { ShareCheck, ShareLabels } from "./share";
+
+/** What a photo was taken as, kept with it so more can be made from it after a reload, when the character it was built from
+ *  may be gone: the prompt and what decides where it may go. Plain data only (it's stored with the photo). */
+export interface SavedJob {
+    memberNumber: number;
+    level: ContentLevel;
+    why?: string;
+    barred?: string;
+    values: PromptValues;
+    zone?: PhotoZone;
+    duo?: Duo;
+}
 
 export interface SavedPhoto {
     id: number;
@@ -25,6 +40,8 @@ export interface SavedPhoto {
     /** What it shows, to decide whether it may be uploaded: kept on the photo itself, not its pictures. */
     check?: ShareCheck;
     labels?: ShareLabels;
+    /** What it was taken as, to make more from it: kept on the photo itself, not its pictures. */
+    job?: SavedJob;
 }
 
 export interface PhotoStore {

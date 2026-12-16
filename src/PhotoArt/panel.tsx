@@ -4,7 +4,7 @@
 // Hand-off: you attach, submit and save in ChatGPT (or send it to someone) yourself. Nothing here touches the other
 // site beyond opening a tab, whose link can carry the prompt.
 import { h } from "tsx-dom";
-import { PhotoStore, SavedPhoto } from "./store";
+import { PhotoStore, SavedJob, SavedPhoto } from "./store";
 import { downloadBlob } from "utils";
 import { styleHold } from "./quality";
 import { NATURAL_POSE, NOTES_LABEL, referenceFirst } from "./shot";
@@ -149,6 +149,8 @@ type PhotoPart = PhotoEntry | PhotoRender;
 export interface PhotoAbout {
     check: ShareCheck;
     labels: ShareLabels;
+    /** What it was taken as, kept with it to make more from it after a reload. */
+    job?: SavedJob;
 }
 
 export interface PhotoEntry {
@@ -163,6 +165,8 @@ export interface PhotoEntry {
     check?: ShareCheck;
     /** Who, what, where and when, to go with it when it's uploaded. */
     labels?: ShareLabels;
+    /** What it was taken as, saved with it, so "Make a rendering" comes back after a reload. */
+    job?: SavedJob;
     /** Renderings being made: a place is held for each in the strip until it comes back. */
     pending?: { id: number; label: string; rank?: number }[];
     /** Which of the rail's menus is open, kept across redraws. */
@@ -232,6 +236,8 @@ class PhotoPanel {
     sharer: PhotoSharer | null = null;
     /** Opens Photolab's settings, and says why it couldn't. Set by the module, which knows about the settings screens. */
     openSettings: (() => Promise<string | null>) | null = null;
+    /** Set by the module: photos brought back from storage, to offer making more from those that kept what they were taken as. */
+    onRestore: ((entries: PhotoEntry[]) => void) | null = null;
 
     get current(): PhotoEntry | undefined {
         return this._entries[this._index];
@@ -248,7 +254,7 @@ class PhotoPanel {
         const open = !!this._root?.isConnected && !this._minimized;
         const id = this._nextId++;
         const url = URL.createObjectURL(photo);
-        const entry: PhotoEntry = source ?? { id, photo, url, title, check: about?.check, labels: about?.labels && { ...about.labels, ref: newRef() }, note: "", renders: [], shown: -1 };
+        const entry: PhotoEntry = source ?? { id, photo, url, title, check: about?.check, labels: about?.labels && { ...about.labels, ref: newRef() }, job: about?.job, note: "", renders: [], shown: -1 };
         let part: PhotoPart = entry;
         if (source) {
             // A picture made from a photo keeps its title: "Booty pic of Alice". It takes its place by its backend's order (after any
@@ -323,7 +329,7 @@ class PhotoPanel {
     }
 
     private save(entry: PhotoEntry): void {
-        void this._store?.put({ id: entry.id, title: entry.title, photo: entry.photo, sent: entry.sent, savedAt: entry.id, link: entry.link, check: entry.check, labels: entry.labels })
+        void this._store?.put({ id: entry.id, title: entry.title, photo: entry.photo, sent: entry.sent, savedAt: entry.id, link: entry.link, check: entry.check, labels: entry.labels, job: entry.job })
             .catch(error => console.warn("LSCG: Photolab couldn't save a photo", error)); // a full disk or a private window
     }
 
@@ -352,7 +358,7 @@ class PhotoPanel {
         const isRender = (s: SavedPhoto) => s.of !== undefined && (here.has(s.of) || fresh.some(p => p.id === s.of));
         const slots = new Map<number, PhotoEntry>(this._entries.map(entry => [entry.id, entry]));
         const restored = fresh.filter(s => !isRender(s)).map((s): PhotoEntry => {
-            const entry: PhotoEntry = { id: s.id, photo: s.photo, url: URL.createObjectURL(s.photo), title: s.title, note: "", sent: s.sent, link: s.link, check: s.check, labels: s.labels, renders: [], shown: -1 };
+            const entry: PhotoEntry = { id: s.id, photo: s.photo, url: URL.createObjectURL(s.photo), title: s.title, note: "", sent: s.sent, link: s.link, check: s.check, labels: s.labels, job: s.job, renders: [], shown: -1 };
             slots.set(entry.id, entry);
             return entry;
         });
@@ -379,6 +385,8 @@ class PhotoPanel {
         this.trim();
         this._index = current ? Math.max(0, this._entries.indexOf(current)) : this._entries.length - 1;
         this.refresh();
+        const back = restored.filter(entry => this._entries.includes(entry));
+        if (back.length) this.onRestore?.(back);
     }
 
     /** Deletes every saved photo, and the ones in the flyout. */

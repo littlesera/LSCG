@@ -2564,6 +2564,24 @@ describe("manual hand-off", () => {
 		await photoPanel.keep(null);
 	});
 
+	it("can still make from a photo after a reload, from the prompt kept with it", async () => {
+		const rows = new Map<number, SavedPhoto>();
+		const store: PhotoStore = { load: async () => [...rows.values()], put: async p => { rows.set(p.id, p); }, remove: async id => { rows.delete(id); }, clear: async () => { rows.clear(); } };
+		await photoPanel.keep(store);
+		take();
+		const saved = rows.get(photoPanel.current!.id)!.job!;
+		expect(saved.values.description).toBeTruthy();
+		expect(Object.keys(saved)).not.toContain("photo");
+		photoPanel.close();
+		photos.load(); // which asks for what was brought back
+		await photoPanel.keep(store);
+		expect(photoPanel.current!.handOff).toBeTruthy();
+		photoPanel.show();
+		openMenu("Make a rendering");
+		expect(menuOf()!.textContent).toContain("Save prompt as text");
+		await photoPanel.keep(null);
+	});
+
 	it("keeps the hand-off's buttons in a menu, and copies the prompt from it", async () => {
 		take();
 		expect(menuOf()).toBeNull();
