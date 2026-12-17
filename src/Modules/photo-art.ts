@@ -1,25 +1,28 @@
 import { BaseModule } from "base";
 import { getModule } from "modules";
-import { Subscreen } from "Settings/setting_definitions";
+import { ModuleCategory, Subscreen } from "Settings/setting_definitions";
 import { canLeaveForSettings, openLscgScreen, settingsLockReason } from "changelog/navigate";
 import { PhotoAllowance, PhotoArtSettingsModel, PhotoBackend } from "Settings/Models/photoArt";
 import { answeredPhotoAccess, askPhotoAccess, forgetPhotoAccess, knownPhotoAccess } from "PhotoArt/access";
 import { GuiPhotoArt } from "Settings/photoArt";
-import { getCharacter, GetDelimitedList, hasRemotePermission, LSCG_SendLocal, REMOTE_LEVEL_LABELS, type RemoteAccessLevel, SendChat, sendLSCGCommand, settingsSave } from "../utils";
+import { getCharacter, GetDelimitedList, hasRemotePermission, hookFunction, LSCG_SendLocal, REMOTE_LEVEL_LABELS, removeAllHooksByModule, type RemoteAccessLevel, SendChat, sendLSCGCommand, settingsSave } from "../utils";
 import { asOutfitShot, CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, forModeration, isRestrained, PromptValues, promptValues, youthWord, frameSelfie, DescribeOptions } from "PhotoArt/describe";
-import { BACKENDS, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
+import { BACKENDS, isBand, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
 import { asksToUnlock, backendConfig, backendDisabled, contentLimit, migrateShare, onSettingsChange, shareConfig, shareLocked, stopAskingToUnlock, unlockSecrets } from "PhotoArt/localConfig";
 import { askPassphrase } from "PhotoArt/unlock";
 import { afterLogin } from "changelog/updateToast";
 import { backendList } from "PhotoArt/backendList";
 import { fetchHistory, historyAvailable, removalAvailable, removeUpload, ShareLabels, shareConfigured, uploadPhoto } from "PhotoArt/share";
-import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, MakeOption, PhotoAbout, PhotoEntry, photoPanel, PhotoSharer, shortForLink } from "PhotoArt/panel";
+import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, MakeOption, PhotoAbout, PhotoEntry, photoPanel, RenderKind, PhotoSharer, shortForLink } from "PhotoArt/panel";
 import type { ItemUseModule } from "./item-use";
+import type { CollarModule } from "./collar";
+import type { StateModule } from "./states";
 import { ONE_CHARACTER, PERSPECTIVE_GUARD, QUALITY_GUARD, SELFIE_VIEWPOINT, styleHold } from "PhotoArt/quality";
 import { ANATOMY_GUARD_DUO } from "PhotoArt/anatomy";
 import { NOTES_LABEL, referenceFirst } from "PhotoArt/shot";
-import { PartPose, PhotoZone, poseLabel, ZONE_NOUN } from "PhotoArt/framing";
+import { PartPose, PHOTO_ZONES, PhotoZone, poseLabel, ZONE_CHOICE, ZONE_NOUN } from "PhotoArt/framing";
 import { indexedDbStore, SavedJob } from "PhotoArt/store";
+import { attachGallery } from "PhotoArt/gallery";
 import { Distance, DISTANCES, Duo, duoCaptions, duoDetails, duoPrompt, getDown } from "PhotoArt/duo";
 
 export const DEFAULT_PHOTO_PROMPT = "Redraw the supplied reference as one finished, high-quality {{style}} illustration. "
@@ -193,7 +196,22 @@ export function photoAccessFor(sender: Character): boolean {
     return decision === "ask" ? Player.FriendList?.includes(id) ?? false : decision;
 }
 
+/** A photo suite: what the one picture was taken as for each part, what's ticked, and the run that's going, if one is. */
+interface Suite {
+    jobs: Partial<Record<PhotoZone, PhotoJob>>;
+    backend?: PhotoBackend;
+    ticked: Set<PhotoZone>;
+    /** Why a part didn't go, last time it was tried. */
+    failed: Map<PhotoZone, string>;
+    run?: { at: number; of: number; zone: PhotoZone; stopped: boolean };
+}
+
+/** What a suite's picture of a part is called: the whole body is told apart from the photo it was made from. */
+const suiteType = (zone: PhotoZone): string => zone === "body" ? "full body photo" : ZONE_NOUN[zone];
+
 export class PhotoArtModule extends BaseModule {
+    private readonly _suites = new WeakMap<PhotoEntry, Suite>();
+    private readonly _suiteRuns = new Set<NonNullable<Suite["run"]>>();
     /** What's being made right now, by backend: one request each at a time, but the backends don't wait for one another. */
     private readonly _running = new Map<PhotoBackend, AbortController>();
     /** Which of a photo's backends are waiting to be sent to, being sent to now, and what to say about it. */
@@ -238,6 +256,36 @@ export class PhotoArtModule extends BaseModule {
         photoPanel.sharer = this.sharer;
         photoPanel.openSettings = () => this.openSettings();
         this.offerUnlock();
+        this.showGalleries();
+        this.keepLinksWhole();
+    }
+
+    /** Set while a link is being whispered. */
+    private _sendingLink = false;
+
+    /** The game's whisper gags what's sent, which would leave a link leading nowhere: ours go as they are. */
+    private keepLinksWhole(): void {
+        // Ahead of every other change to speech: none of them are wanted here.
+        hookFunction("SpeechTransformProcess", 100, (args, next) => {
+            const [C, text] = args;
+            return this._sendingLink && C?.IsPlayer() ? { effects: [], text } : next(args);
+        }, ModuleCategory.PhotoArt);
+    }
+
+    /** Picture links in chat get a gallery under them. Seeing them doesn't need Photolab to be on: only LSCG. */
+    private showGalleries(): void {
+        hookFunction("ChatRoomMessageDisplay", 1, (args, next) => {
+            const line = next(args);
+            const [data, msg] = args;
+            if (line && Player.LSCG?.GlobalModule?.enabled && (data.Type === "Chat" || data.Type === "Whisper")) {
+                try {
+                    attachGallery(line, msg, data);
+                } catch (e) {
+                    console.error("LSCG: photo gallery failed", e);
+                }
+            }
+            return line;
+        }, ModuleCategory.PhotoArt);
     }
 
     /** The passphrase prompt shown on logging in, while it's up or on its way. */
@@ -269,6 +317,12 @@ export class PhotoArtModule extends BaseModule {
     private restored(entries: PhotoEntry[]): void {
         if (!this.Enabled) return;
         for (const entry of entries) {
+            if (entry.suiteJobs && !entry.suite) {
+                const jobs = Object.fromEntries(Object.entries(entry.suiteJobs).map(([zone, saved]) => [zone, { ...saved, values: { ...saved.values }, photo: entry.photo }]));
+                this.newSuite(entry, jobs);
+                this.publishSuite(entry);
+                continue;
+            }
             if (!entry.job || entry.makes || entry.handOff) continue;
             const state = this.makesOf(entry);
             state.waiting.clear();
@@ -299,6 +353,7 @@ export class PhotoArtModule extends BaseModule {
     }
 
     safeword(): void {
+        this._suiteRuns.forEach(run => { run.stopped = true; });
         this._running.forEach(running => running.abort());
     }
 
@@ -321,6 +376,7 @@ export class PhotoArtModule extends BaseModule {
     }
 
     unload(): void {
+        removeAllHooksByModule(ModuleCategory.PhotoArt);
         forgetPhotoAccess();
         this._askedAt.clear();
         photoPanel.sharer = null;
@@ -435,6 +491,12 @@ export class PhotoArtModule extends BaseModule {
                 scene: `A selfie of two adults, the one on the right ${DISTANCES[job.duo.distance].words}.`,
             };
         }
+        // A tag model draws whoever and wherever it's told of, and there's no room in a picture of the toes for a standing woman in a room.
+        if (BACKENDS[backend].tagged && job.zone === "toes") {
+            template = template.replace("detailed background, high complexity, ", "");
+            values = { ...values, scene: "", background: "", pose: "", pronouns: "", attitude: "" };
+            if (backend === "novelai") values = { ...values, tags: values.tags.replace("toes, toe focus, foot focus, extreme close-up", "1.3::toes, toe focus, foot focus, extreme close-up ::") };
+        }
         // NovelAI's weighting syntax: how they're held is what gets lost first.
         if (backend === "novelai" && values.held) values = { ...values, tags: values.tags.replace(values.held, `1.2::${values.held} ::`) };
         const prompt = fillPrompt(template, values).replace(/\n{3,}/g, "\n\n").replace(/(, ){2,}/g, ", ").replace(/, $/, "").trim(); // empty values leave gaps
@@ -461,6 +523,135 @@ export class PhotoArtModule extends BaseModule {
         } catch (error) {
             console.warn("LSCG: Photolab failed", error);
         }
+    }
+
+    /** One picture, with a prompt for every part of it: nothing is sent until parts are ticked and the button pressed. */
+    OnPhotoSuite(C: Character, photoDataUrl: string, characterDataUrl?: string): void {
+        try {
+            const photo = dataUrlToBlob(photoDataUrl);
+            if (!photo.size) {
+                LSCG_SendLocal("The picture came out empty. Take it again.");
+                return;
+            }
+            const title = C.IsPlayer() ? "Your photo suite" : `Photo suite of ${CharacterNickname(C)}`;
+            if (!C.IsPlayer()) void settlePhotoAccess(C);
+            // All made now, while they're here to be described.
+            const jobs = Object.fromEntries(PHOTO_ZONES.map(zone => [zone, this.createJob(C, photoDataUrl, characterDataUrl, zone)])) as Record<PhotoZone, PhotoJob>;
+            const about = this.about(C, "body", title, jobs.body);
+            const entry = photoPanel.add(photo, title, undefined, {
+                check: about.check, labels: { ...about.labels, type: "photo suite" },
+                suiteJobs: Object.fromEntries(PHOTO_ZONES.map(zone => [zone, savedJob(jobs[zone])])),
+            });
+            if (!this.Enabled) return;
+            this.newSuite(entry, jobs);
+            this.publishSuite(entry, true);
+        } catch (error) {
+            console.warn("LSCG: Photolab failed", error);
+        }
+    }
+
+    private newSuite(entry: PhotoEntry, jobs: Suite["jobs"]): void {
+        // What's been made of this photo already, before a reload, isn't ticked again: that would pay for it twice.
+        const ticked = (this.settings.suiteZones ?? []).filter(zone => !entry.renders.some(render => render.type === suiteType(zone)));
+        this._suites.set(entry, { jobs, backend: this.settings.suiteBackend, ticked: new Set(ticked), failed: new Map() });
+    }
+
+    /** The backends a suite can go to, which are the ones that send a picture back: those in the player's list, or with none set
+     *  up there, any other that is. */
+    private suiteBackends(): PhotoBackend[] {
+        const usable = (id: PhotoBackend) => !!BACKENDS[id].generate && !backendDisabled(id) && BACKENDS[id].configured(backendConfig(id));
+        const listed = this.targets().filter(usable);
+        return listed.length ? listed : (Object.keys(BACKENDS) as PhotoBackend[]).filter(usable);
+    }
+
+    /** Why one part of a suite can't go to this backend, briefly, for its row. */
+    private suiteBlock(job: PhotoJob, backend: PhotoBackend): string | undefined {
+        if (job.barred) return "Can't be sent";
+        return job.level > contentLimit(backend) ? `Over its limit (${CONTENT_LEVEL_NAMES[job.level]})` : undefined;
+    }
+
+    /** Shows a suite's choices in "Make a rendering", opening it for a new one. */
+    private publishSuite(entry: PhotoEntry, open = false): void {
+        const suite = this._suites.get(entry);
+        if (!suite) return;
+        const job = suite.jobs.body!;
+        const target = getCharacter(job.memberNumber);
+        if (target && photoAccessPending(target)) {
+            photoPanel.update(entry, { note: `Checking with ${CharacterNickname(target)}'s game whether photos of them may be sent…` });
+            void settlePhotoAccess(target).then(() => this.publishSuite(entry, open));
+            return;
+        }
+        const backends = this.suiteBackends();
+        const backend = suite.backend && backends.includes(suite.backend) ? suite.backend : backends[0];
+        if (!backend) {
+            photoPanel.update(entry, { suite: undefined, note: "A photo suite needs a backend that sends pictures back: set one up on Photolab's Backend tab." });
+            return;
+        }
+        suite.backend = backend;
+        const run = suite.run;
+        const again = () => this.publishSuite(entry);
+        photoPanel.update(entry, {
+            ...(open ? { menu: "make" as const, note: this.blockedReason(job) ?? "" } : {}),
+            suite: {
+                backends: backends.map(id => ({ id, label: BACKENDS[id].label })),
+                backend,
+                pickBackend: id => { suite.backend = id as PhotoBackend; again(); },
+                zones: PHOTO_ZONES.filter(zone => suite.jobs[zone]).map(zone => {
+                    const block = this.suiteBlock(suite.jobs[zone]!, backend);
+                    return { id: zone, label: ZONE_CHOICE[zone], checked: suite.ticked.has(zone) && !block, disabled: !!block, note: block ?? suite.failed.get(zone) };
+                }),
+                tick: (zone, checked) => { if (checked) suite.ticked.add(zone); else suite.ticked.delete(zone); },
+                tickAll: checked => { suite.ticked = new Set(checked ? PHOTO_ZONES : []); again(); },
+                send: () => { void this.runSuite(entry); },
+                running: run && { at: run.at, of: run.of, label: ZONE_CHOICE[run.zone], stopping: run.stopped, stop: () => { run.stopped = true; again(); } },
+            },
+        });
+    }
+
+    /** Sends the ticked parts one after another, as a backend takes one at a time. One that fails is left ticked, to send again, and
+     *  the rest go on: unless the backend keeps refusing, or the photo may no longer be sent or is gone. */
+    private async runSuite(entry: PhotoEntry): Promise<void> {
+        const suite = this._suites.get(entry);
+        const backend = suite?.backend;
+        if (!suite || !backend || suite.run) return;
+        const zones = PHOTO_ZONES.filter(zone => suite.ticked.has(zone) && suite.jobs[zone] && !this.suiteBlock(suite.jobs[zone]!, backend));
+        if (!zones.length) return;
+        const held = this.blockedReason(suite.jobs.body!) ?? (this._running.has(backend) ? `Still working on the last photo for ${BACKENDS[backend].label}.` : null);
+        if (held) return photoPanel.update(entry, { note: held });
+
+        this.settings.suiteZones = PHOTO_ZONES.filter(zone => suite.ticked.has(zone));
+        this.settings.suiteBackend = backend;
+        settingsSave();
+        const run = suite.run = { at: 1, of: zones.length, zone: zones[0], stopped: false };
+        this._suiteRuns.add(run);
+        suite.failed.clear();
+        photoPanel.update(entry, { note: "" });
+        const problems: string[] = [];
+        let made = 0;
+        for (const [at, zone] of zones.entries()) {
+            if (run.stopped || !photoPanel.has(entry)) break;
+            run.at = at + 1;
+            run.zone = zone;
+            this.publishSuite(entry);
+            const job = suite.jobs[zone]!;
+            const type = suiteType(zone);
+            const title = job.memberNumber === Player.MemberNumber ? `Your ${type}` : `${type[0].toUpperCase()}${type.slice(1)} of ${entry.labels?.subjects[0] ?? "them"}`;
+            const result = await this.deliver(entry, job, backend, { title, type });
+            if (!result.failed) {
+                made++;
+                suite.ticked.delete(zone); // done, so pressing send again doesn't pay for it twice
+                continue;
+            }
+            suite.failed.set(zone, result.message);
+            problems.push(`${ZONE_CHOICE[zone]}: ${result.message}`);
+            // Nothing after this one would go either.
+            if ((this._refusals[backend] ?? 0) >= MAX_REFUSALS || this.blockedReason(job)) break;
+        }
+        this._suiteRuns.delete(run);
+        suite.run = undefined;
+        if (!photoPanel.has(entry)) return;
+        photoPanel.update(entry, { note: made < zones.length ? [`Sent ${made} of ${zones.length}.`, ...problems].join(" ") : "" });
+        this.publishSuite(entry);
     }
 
     /** Why this photo may not be sent anywhere right now. Checked again at send time, since a card can be clicked later. */
@@ -527,15 +718,38 @@ export class PhotoArtModule extends BaseModule {
         history: () => fetchHistory(shareConfig()),
         people: () => ChatRoomCharacter.filter(c => !c.IsPlayer()).map(c =>
             ({ id: c.MemberNumber!, name: fullName(c), title: `Member number ${c.MemberNumber}` })),
+        cannotSend: to => this.cannotSend(to),
         toRoom: link => SendChat(link),
         toPerson: (id, link) => {
             // Older versions of the game have no function for it, and then it isn't shown to you as sent.
-            const sent = typeof ChatRoomSendWhisper === "function" ? ChatRoomSendWhisper(id, link)
-                : (ServerSend("ChatRoomChat", { Type: "Whisper", Content: link, Target: id }), true);
+            let sent: ReturnType<typeof ChatRoomSendWhisper>;
+            this._sendingLink = true;
+            try {
+                sent = typeof ChatRoomSendWhisper === "function" ? ChatRoomSendWhisper(id, link)
+                    : (ServerSend("ChatRoomChat", { Type: "Whisper", Content: link, Target: id }), true);
+            } finally {
+                this._sendingLink = false;
+            }
             if (sent === true) return null;
             return sent === "target-gone" ? "They've left the room." : sent === "target-out-of-range" ? "They're out of whisper range." : "Couldn't send it.";
         },
     };
+
+    /** Why a link couldn't be posted there now, if it couldn't, so nothing is uploaded or tried for it. */
+    private cannotSend(to: number | "room"): string | null {
+        if (!ServerPlayerIsInChatRoom()) return "You're not in a room.";
+        // Both stop what's said in the room, and neither stops a whisper.
+        if (to === "room") {
+            const silenced = getModule<CollarModule>("CollarModule")?.silenced || getModule<StateModule>("StateModule")?.speechBlocked;
+            return silenced ? "You can't speak right now, so nothing can be posted in the room." : null;
+        }
+        const target = ChatRoomCharacter.find(c => c.MemberNumber === to);
+        if (!target) return "They've left the room.";
+        // As the game's whisper decides it.
+        const far = typeof ChatRoomMapViewIsActive === "function" && ChatRoomMapViewIsActive()
+            && !ChatRoomMapViewCharacterOnWhisperRange(target) && !ChatRoomMapViewHasSuperPowers();
+        return far ? "They're out of whisper range." : null;
+    }
 
     /** Where each photo may go: the main backend first, then the others in the list. */
     private targets(): PhotoBackend[] {
@@ -667,11 +881,11 @@ export class PhotoArtModule extends BaseModule {
 
     /** Sends the photo, or readies it for hand-off, and shows what comes back in the flyout. Says what happened, and whether
      *  it's worth another go, but leaves the note to the caller. */
-    private async deliver(entry: PhotoEntry, job: PhotoJob, backend: PhotoBackend): Promise<{ message: string; retry: boolean }> {
+    private async deliver(entry: PhotoEntry, job: PhotoJob, backend: PhotoBackend, kind?: RenderKind): Promise<{ message: string; retry: boolean; failed?: boolean }> {
         const info = BACKENDS[backend];
         try {
             const blocked = this.blockedReason(job);
-            if (blocked) return { message: blocked, retry: false };
+            if (blocked) return { message: blocked, retry: false, failed: true };
             if (!info.generate) {
                 photoPanel.update(entry, { note: "", handOff: this.handOff(job, backend) });
                 return { message: "", retry: false };
@@ -690,13 +904,13 @@ export class PhotoArtModule extends BaseModule {
                 stop();
             }
             // Into the photo's own slot, so the two stay together.
-            if (image) photoPanel.add(image, `Your rendering from ${info.label}`, entry, undefined, sent, info.label, reference, rank);
+            if (image) photoPanel.add(image, `Your rendering from ${info.label}`, entry, undefined, sent, info.label, reference, rank, kind);
             // A picture shows up, with where it's from on hover. Only a send with nothing coming back needs saying.
             return { message: image ? "" : `Sent to ${info.label}.`, retry: false };
         } catch (error) {
             console.warn("LSCG: Photolab failed", error);
             const refused = error instanceof PhotoError && error.refused;
-            return { message: `Photolab: ${error instanceof Error ? error.message : "something went wrong."}`, retry: !refused };
+            return { message: `Photolab: ${error instanceof Error ? error.message : "something went wrong."}`, retry: !refused, failed: true };
         }
     }
 
@@ -728,7 +942,8 @@ export class PhotoArtModule extends BaseModule {
         // A redraw paints over the photo, so it can't change where the camera is.
         // A close shot's framing fixes where the camera is ("from below" for feet): a random angle added to it, or a
         // three-quarter view, pulls the whole figure back into the picture.
-        const angle = backend === "novelai" && (job.duo || config.mode !== "redraw")
+        // None at all for the eyes, mouth or toes alone: a selfie's brings an arm, and the rest of them after it.
+        const angle = backend === "novelai" && !isBand(job.zone) && (job.duo || config.mode !== "redraw")
             ? job.values.selfie || job.duo ? job.values.mirror ? MIRROR_ANGLE : SELFIE_ANGLE : job.values.frame ? undefined : cameraAngle(config.angle) : undefined;
         return {
             prompt: this.promptFor(job, backend, angle?.tags),
@@ -743,7 +958,7 @@ export class PhotoArtModule extends BaseModule {
         frameSelfie(zone);
         const values = promptValues(Player, this.describeOptions, zone);
         const check = contentCheck(Player);
-        const job: PhotoJob = { memberNumber: Player.MemberNumber!, ...check, values, photo: new Blob() };
+        const job: PhotoJob = { memberNumber: Player.MemberNumber!, ...check, values, photo: new Blob(), zone };
         const section = (title: string, text: string) => `=== ${title} ===\n${text || "(empty)"}`;
         let sent: string;
         let length = "";

@@ -4,20 +4,25 @@
 import { aestheticFor, Look } from "./aesthetics";
 
 /** What Take Photo was aimed at. */
-export type PhotoZone = "body" | "eyes" | "mouth" | "face" | "neck" | "torso" | "tummy" | "butt" | "thighs" | "feet" | "hands";
+export type PhotoZone = "body" | "eyes" | "mouth" | "face" | "neck" | "torso" | "tummy" | "butt" | "thighs" | "feet" | "toes" | "hands";
 
-export const PHOTO_ZONES: PhotoZone[] = ["body", "eyes", "mouth", "face", "neck", "torso", "tummy", "butt", "thighs", "feet", "hands"];
+export const PHOTO_ZONES: PhotoZone[] = ["body", "eyes", "mouth", "face", "neck", "torso", "tummy", "butt", "thighs", "feet", "toes", "hands"];
 
 /** The part of the character's full-length picture (head at 0, soles at 1) that shows what a shot is of. A model given the
  *  whole figure as its reference draws the whole figure, so the ones that take a reference are given only this much. */
 export const REFERENCE_BAND: Record<PhotoZone, [top: number, bottom: number]> = {
     body: [0, 1], eyes: [0.05, 0.16], mouth: [0.08, 0.2], face: [0, 0.2], neck: [0.08, 0.3], torso: [0.14, 0.5], tummy: [0.3, 0.55], butt: [0.3, 0.68],
-    thighs: [0.45, 0.8], feet: [0.78, 1], hands: [0.33, 0.6],
+    thighs: [0.45, 0.8], feet: [0.78, 1], toes: [0.88, 1], hands: [0.33, 0.6],
 };
 
 /** What the picture is called in the photo flyout: "Your portrait", "Foot pic of Alice". */
 export const ZONE_NOUN: Record<PhotoZone, string> = {
-    body: "photo", eyes: "eye photo", mouth: "mouth photo", face: "portrait", neck: "neck photo", torso: "chest photo", tummy: "tummy pic", butt: "booty pic", thighs: "thigh photo", feet: "foot pic", hands: "hand pic",
+    body: "photo", eyes: "eye photo", mouth: "mouth photo", face: "portrait", neck: "neck photo", torso: "chest photo", tummy: "tummy pic", butt: "booty pic", thighs: "thigh photo", feet: "foot pic", toes: "toe pic", hands: "hand pic",
+};
+
+/** What a photo suite's list calls each part. */
+export const ZONE_CHOICE: Record<PhotoZone, string> = {
+    body: "Whole body", eyes: "Eyes", mouth: "Mouth", face: "Face", neck: "Neck", torso: "Chest", tummy: "Tummy", butt: "Booty", thighs: "Thighs", feet: "Feet", toes: "Toes", hands: "Hand",
 };
 
 export interface Framing {
@@ -95,6 +100,14 @@ export const FOOT_POSES: PartPose[] = [
     { name: "Standing, toes in", posture: "standing", words: "feet together, toes turned slightly inward", tags: "standing, pigeon-toed, feet together" },
     { name: "Standing, toe pointed", posture: "standing", words: "one foot a little ahead of the other, the toe pointed and the heel on the floor", tags: "standing, pointed toes, foot forward" },
     { name: "Standing, ankles crossed", posture: "standing", words: "ankles crossed, both feet flat", tags: "standing, crossed ankles" },
+];
+
+/** For the toes: what they're doing, with nothing of the legs, which aren't in the picture. */
+export const TOE_POSES: PartPose[] = [
+    { name: "Side by side", words: "both feet side by side and relaxed", tags: "feet together" },
+    { name: "Overlapping", words: "one foot resting lightly against the other", tags: "feet together" },
+    { name: "One ahead", words: "one foot set a little ahead of the other", tags: "foot forward" },
+    { name: "Turned", words: "both feet turned a little to one side, so the toenails catch the light", tags: "three-quarter view" },
 ];
 
 export const HAND_POSES: PartPose[] = [
@@ -203,7 +216,7 @@ export const BUTT_MIRROR_POSES: PartPose[] = [
 /** The poses a shot may take: down low nothing stands, curled or splayed toes are only seen on a bare foot, and hair is only swept
  *  aside where there's long hair to sweep. */
 export const partPoolFor = (zone: PhotoZone, down = false, mirror = false, toesShow = true, selfie = false, longHair = true, expressive = false): PartPose[] => {
-    const all = zone === "eyes" ? expressive ? EYE_ANGLES : EYE_POSES : zone === "mouth" ? expressive ? MOUTH_ANGLES : MOUTH_POSES : zone === "butt" && mirror ? BUTT_MIRROR_POSES : zone === "feet" ? FOOT_POSES : zone === "hands" ? HAND_POSES : zone === "thighs" ? THIGH_POSES : zone === "tummy" ? TUMMY_POSES : zone === "butt" ? BUTT_POSES : zone === "neck" ? NECK_POSES : [];
+    const all = zone === "eyes" ? expressive ? EYE_ANGLES : EYE_POSES : zone === "mouth" ? expressive ? MOUTH_ANGLES : MOUTH_POSES : zone === "butt" && mirror ? BUTT_MIRROR_POSES : zone === "feet" ? FOOT_POSES : zone === "toes" ? TOE_POSES : zone === "hands" ? HAND_POSES : zone === "thighs" ? THIGH_POSES : zone === "tummy" ? TUMMY_POSES : zone === "butt" ? BUTT_POSES : zone === "neck" ? NECK_POSES : [];
     // Down low, nothing stands: kneeling is how players sit, so the sitting, lounging and lying poses are the ones left.
     // Taking a picture of their own feet while standing, they stay standing, and in what they can hold with a phone in one hand.
     const own = selfie && zone === "feet";
@@ -275,7 +288,7 @@ export function viewFor(zone: PhotoZone, selfie: boolean, mirror: boolean, rando
             ? `Camera angle: the phone held a little to the ${side} of the body, so the view is turned about ${degrees} degrees off straight along the legs, the feet seen at a slight angle rather than dead-on.${NATURAL_ANGLE}`
             : `Camera angle: from a position about ${degrees} degrees round to the character's ${side}, the feet seen at a slight angle rather than dead-on.${NATURAL_ANGLE}`;
     }
-    if (zone === "butt" || zone === "eyes" || zone === "mouth" || (selfie && (zone === "thighs" || zone === "tummy")) || (selfie && mirror)) return "";
+    if (zone === "butt" || zone === "eyes" || zone === "mouth" || zone === "toes" || (selfie && (zone === "thighs" || zone === "tummy")) || (selfie && mirror)) return "";
     const views = zone === "hands" ? HAND_VIEWS : selfie ? SELFIE_VIEWS : VIEWS;
     return `Camera angle: ${views[Math.min(views.length - 1, Math.floor(random() * views.length))]}.${NATURAL_ANGLE}`;
 }
@@ -293,7 +306,7 @@ const FROM_BEHIND = "The reference only shows the character from the front, so w
     + "back of the skirt, shorts or other lower garment, drawn as the back of that garment would really be cut.";
 /** A mirror selfie of the back: the reflection is the picture, the mirror behind them, and the phone in their hand is in it. */
 const BUTT_MIRROR: Framing = {
-    words: `Framing: a mirror selfie of the character's own back view, the whole picture being their reflection: full length, or from the head down to the knees, `
+    words: "Framing: a mirror selfie of the character's own back view, the whole picture being their reflection: full length, or from the head down to the knees, "
         + `with the hips and the back of the outfit as the focus. ${REFERENCE} ${FROM_BEHIND} `
         + "They have turned their back to the mirror, or bent forward away from it, so the reflection shows them from behind, at most a cheek and the line "
         + "of the jaw in profile as they glance back; the face itself is not shown. The phone is clearly visible in their hand in the reflection, held up "
@@ -365,6 +378,13 @@ const MOUTH_ONLY = "An extreme macro close-up of the mouth alone, as a wide land
     + "ears, shoulders or whole face show.";
 const MOUTH_TAGS = "mouth focus, lips, extreme close-up, nose";
 const MOUTH_AVOID = `portrait, headshot, whole face, full face, eyes, ears, shoulders, upper body, full body, ${NOSE_AVOID}`;
+
+/** A toe shot: the front of both feet and no more, asked for wide as the eyes and mouth are. It's worded as a nail-care photo would
+ *  be: moderated services refuse one that dwells on the feet. */
+const TOES_ONLY = "A close-up for a pedicure advert, as a wide landscape picture: the front of both feet, with the toenails, fills it from "
+    + "side to side, with whatever is on them. The rest of each foot runs out of the frame. No ankles, legs, face or body show.";
+const TOES_TAGS = "toes, toe focus, foot focus, extreme close-up";
+const TOES_AVOID = "full body, whole foot, ankles, shins, legs, lower body, face, head, upper body, torso, looking at viewer";
 
 const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framing }> = {
     eyes: {
@@ -487,6 +507,16 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
             tags: "foot focus, feet, close-up, from below, lower body, head out of frame", avoid: "full body, face, head, upper body, torso, looking at viewer",
         },
     },
+    toes: {
+        selfie: {
+            words: `Framing: a self-taken close-up of the character's own toes. ${REFERENCE} ${TOES_ONLY} Seen from above, looking down. ${BEAUTY_SHOT} Drawn without wide-angle stretching.`,
+            tags: `pov, from above, ${TOES_TAGS}`, avoid: TOES_AVOID,
+        },
+        other: {
+            words: `Framing: a close-up photo of the toes. ${REFERENCE} ${TOES_ONLY} Taken from low down, level with the feet. ${BEAUTY_SHOT} Shot in crisp detail.`,
+            tags: TOES_TAGS, avoid: TOES_AVOID,
+        },
+    },
     hands: {
         selfie: {
             words: `Framing: a picture of the character's own hand, as if showing off their nails, taken by them. ${REFERENCE} The view is `
@@ -512,6 +542,7 @@ const REPLACED: Partial<Record<PhotoZone, string>> = {
     eyes: "eyes are doing, such as a blank, straight stare", mouth: "mouth is doing, such as a flat, blank line",
     tummy: "torso and arms are doing, such as arms held out from the sides", butt: "stance and arms are doing, such as a wide, straight stance",
     thighs: "legs are doing, such as a wide, straight stance", feet: "legs and feet are doing, such as a wide, straight stance",
+    toes: "feet and toes are doing, such as pointing stiffly downward",
 };
 
 /** How to frame a photo: of a part of the character, taken by them or by someone else, with the part held as `part` if it
@@ -526,9 +557,9 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
         framing.words += ` Angle the shot: ${part.words}. The angle is all this changes: the expression stays as described.`;
         framing.tags = `${framing.tags}, ${part.tags}`;
     } else if (part) {
-        const what = zone === "feet" ? "Pose the feet and legs" : zone === "thighs" ? "Pose the legs" : zone === "tummy" ? "Pose the torso and arms" : zone === "butt" ? "Pose the body, seen from behind" : zone === "neck" ? "Pose the head and neck" : zone === "mouth" ? "Pose the mouth" : zone === "eyes" ? "Pose the eyes" : "Pose the hand";
+        const what = zone === "feet" ? "Pose the feet and legs" : zone === "thighs" ? "Pose the legs" : zone === "tummy" ? "Pose the torso and arms" : zone === "butt" ? "Pose the body, seen from behind" : zone === "neck" ? "Pose the head and neck" : zone === "mouth" ? "Pose the mouth" : zone === "eyes" ? "Pose the eyes" : zone === "toes" ? "Pose the toes" : "Pose the hand";
         // A shoe has no toes to point or curl: it's the shoe that points.
-        const shoed = zone === "feet" && worn.shod;
+        const shoed = (zone === "feet" || zone === "toes") && worn.shod;
         const words = shoed ? part.words.replace(/\btoes\b/g, "shoe tips") : part.words;
         const tags = shoed ? part.tags.split(", ").filter(tag => !/\btoes\b/.test(tag)).join(", ") : part.tags;
         framing.words += ` ${what}: ${words}. This pose replaces the reference's pose entirely: whatever the reference's ${REPLACED[zone] ?? "legs, feet, arms and hands are doing, such as a wide, straight stance"}, the picture must not copy it, and must show this pose instead.`;
@@ -540,7 +571,7 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
     if (selfie && zone === "hands") framing.words += " The other hand holds the phone, out of frame: only the one hand is in the picture.";
     else if (selfie && (zone === "feet" || zone === "thighs")) framing.words += " The arm holding the phone is behind it, out of frame.";
     // Cropped to the head or closer, an arm in the picture would only pull the framing back to fit it.
-    else if (selfie && (zone === "mouth" || zone === "eyes")) framing.words += " The phone and the arm holding it are out of frame.";
+    else if (selfie && (zone === "mouth" || zone === "eyes" || zone === "toes")) framing.words += " The phone and the arm holding it are out of frame.";
     else if (selfie) framing.words += worn.mirror
         ? zone === "butt" ? "" : " Their arm holding the phone is partly in the frame."
         : zone === "butt"
@@ -583,6 +614,24 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
         // Warmers leave the toes out, so the no-toes terms are only for feet that are covered.
         if (worn.shod && !worn.warmers) framing.avoid += ", visible toes, toenails, toes through shoes, bare toes";
         if (worn.shod && !worn.warmers) framing.avoid += ", bare feet, barefoot, toes";
+    } else if (zone === "toes") {
+        // A shoe's name doesn't say whether it's open, so the reference decides.
+        if (worn.shoes) framing.words += " The shoes are the subject: the toe end of each, its material, stitching and finish in sharp detail. Where "
+            + "the reference shows the shoe open or strappy, draw the toes it shows. Where it's closed, draw only the shoe.";
+        else if (worn.shod) framing.words += " The toes are inside their socks or stockings: the fabric, its colour, weave and any pattern are in sharp "
+            + "detail, and the toes show only as shapes under it, with no bare toes or toenails.";
+        else framing.words += " The subject is the pedicure: the toenails, painted or plain exactly as the reference has them, in sharp focus.";
+        framing.words += " Whatever is on the feet in the reference stays on them exactly as shown.";
+        framing.words += worn.shod
+            ? " Anatomy for this shot: two feet, a matched pair with left and right the right way round, each running on out of the frame."
+            : " Anatomy for this shot: two feet, left and right the right way round, each with five toes, the big toe on its inner side, and "
+                + "each running on out of the frame.";
+        framing.avoid += ", bad feet, deformed feet, extra toes, missing toes, fused toes, long toes, fingers, hands, mismatched feet";
+        // The tags for toes would draw them through a shoe or sock. An open shoe may well show them bare, so only socks rule that out.
+        if (worn.shod) {
+            framing.tags = framing.tags.replace("toes, toe focus, ", "");
+            framing.avoid += worn.shoes ? ", toes through shoes" : ", visible toes, toenails, toes through shoes, bare toes, bare feet, barefoot";
+        }
     } else if (zone === "eyes") {
         framing.words += worn.blind
             ? " The eyes are covered: what covers them is the subject, in sharp detail exactly as the reference has it, and no eyes are drawn through or over it."
@@ -723,6 +772,10 @@ export const ZONE_ACTIVITIES: { zone: Exclude<PhotoZone, "body">; name: string; 
     {
         zone: "feet", name: "TakeFootPic", groups: ["ItemFeet", "ItemBoots"], label: "Take Foot Pic", selfLabel: "Take Foot Pic",
         action: "SourceCharacter snaps a photo of TargetCharacter's feet.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own feet.",
+    },
+    {
+        zone: "toes", name: "TakeToePic", groups: ["ItemBoots"], label: "Take Toe Pic", selfLabel: "Take Toe Pic",
+        action: "SourceCharacter snaps a photo of TargetCharacter's toes.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own toes.",
     },
     {
         zone: "hands", name: "TakeHandPic", groups: ["ItemHands"], label: "Take Hand Pic", selfLabel: "Take Hand Pic",

@@ -5,6 +5,7 @@ import { canSendPhotoOf, choosePhotoLevel, DEFAULT_PHOTO_PROMPT, photoAccessPend
 import { ASK_TIMEOUT_MS, forgetPhotoAccess } from "PhotoArt/access";
 import { cleanOwnText, colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, selfOf, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf } from "PhotoArt/describe";
 import { ANATOMY_AVOID } from "PhotoArt/anatomy";
+import { faceOf, faceShown, faceWords } from "PhotoArt/expression";
 import { FOOT_POSES, framingFor, MOUTH_POSES, partPoolFor, poseLabel, HAND_POSES, HAND_VIEWS, NECK_POSES, partPoseFor, PHOTO_ZONES, PhotoZone, REFERENCE_BAND, THIGH_POSES, TUMMY_POSES, viewFor, ZONE_ACTIVITIES } from "PhotoArt/framing";
 import { ONE_CHARACTER, ONE_CHARACTER_AVOID, PERSPECTIVE_AVOID, QUALITY_AVOID } from "PhotoArt/quality";
 import { guardsFor, posingFor } from "PhotoArt/shot";
@@ -14,7 +15,8 @@ import { openVault, sealVault } from "PhotoArt/vault";
 import { fetchHistory, historyAvailable, historyItem, objectName, removeUpload, ShareLabels, shareConfigured, slug, uploadPhoto } from "PhotoArt/share";
 import { itemFromKey, signRequest } from "PhotoArt/s3";
 import { captionOf, filterHistory } from "PhotoArt/history";
-import { dayOf, filterStacks, layoutStacks, mergeStacks, stackCaption, stacksFromHistory } from "PhotoArt/stacks";
+import { dayOf, filterStacks, layoutStacks, mergeStacks, openStacks, stackCaption, StackHost, stacksFromHistory } from "PhotoArt/stacks";
+import { attachGallery, galleryLink, galleryLinks, linkMessages } from "PhotoArt/gallery";
 import { addBackend, backendList, makeMain, removeBackend, reorderBackends, unlisted } from "PhotoArt/backendList";
 import { GuiPhotoArt } from "Settings/photoArt";
 import { handOffPrompt, handOffUrl, PhotoSharer, photoPanel, shortForLink, whenTaken } from "PhotoArt/panel";
@@ -71,6 +73,14 @@ let photos: PhotoArtModule;
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 
 beforeAll(() => {
+	// The game's function hands back the line it made, which the module adds galleries to.
+	(globalThis as any).ChatRoomMessageDisplay = (_data: unknown, msg: string) => {
+		const line = document.createElement("div");
+		line.append(msg);
+		return line;
+	};
+	// A gag, which the module keeps off links.
+	(globalThis as any).SpeechTransformProcess = () => ({ text: "mmph", effects: ["gagGarble"] });
 	[core, photos] = boot(new CoreModule(), new PhotoArtModule());
 	URL.createObjectURL = vi.fn(() => "blob:photo");
 	URL.revokeObjectURL = vi.fn();
@@ -168,6 +178,7 @@ describe("content level", () => {
 			["torso", /Centred on the bust, from the collarbone to the ribs/, "breast focus"],
 			["thighs", /thighs/, "thigh focus"],
 			["feet", /feet/, "foot focus"],
+			["toes", /pedicure advert, as a wide landscape/, "toe focus"],
 			["hands", /One hand fills the frame|own hand/, "hand focus"],
 		];
 		for (const [zone, words, tag] of zones) {
@@ -346,7 +357,7 @@ describe("content level", () => {
 
 	it("offers a portrait, chest, tummy, thigh, foot pic and hand pic photo, each on its own part, besides Take Photo on the arms", () => {
 		const byZone = Object.fromEntries(ZONE_ACTIVITIES.map(z => [z.zone, z]));
-		expect(Object.keys(byZone).sort()).toEqual(["butt", "eyes", "face", "feet", "hands", "mouth", "neck", "thighs", "torso", "tummy"]);
+		expect(Object.keys(byZone).sort()).toEqual(["butt", "eyes", "face", "feet", "hands", "mouth", "neck", "thighs", "toes", "torso", "tummy"]);
 		expect(byZone.mouth.groups).toEqual(["ItemMouth"]);
 		expect(byZone.mouth.label).toBe("Take Mouth Photo");
 		expect(byZone.hands.groups).toContain("ItemHands");
@@ -373,8 +384,10 @@ describe("content level", () => {
 			expect(z.action).toMatch(/^SourceCharacter snaps a photo of TargetCharacter's \w+\.$/);
 			expect(z.selfAction).toMatch(/^SourceCharacter snaps a photo of PronounPossessive own \w+\.$/);
 		}
-		// No two share a place to click, nor take Take Photo's (the arms), nor a name.
-		const groups = ZONE_ACTIVITIES.flatMap(z => z.groups);
+		expect(byZone.toes.groups).toEqual(["ItemBoots"]);
+		expect(byZone.toes.label).toBe("Take Toe Pic");
+		// No two share a place to click (but for the toes, which are on the feet), nor take Take Photo's (the arms), nor a name.
+		const groups = ZONE_ACTIVITIES.filter(z => z.zone !== "toes").flatMap(z => z.groups);
 		expect(new Set(groups).size).toBe(groups.length);
 		expect(groups).not.toContain("ItemArms");
 		expect(new Set(ZONE_ACTIVITIES.map(z => z.name)).size).toBe(ZONE_ACTIVITIES.length);
@@ -408,6 +421,61 @@ describe("content level", () => {
 		expect(blind.frame).toContain("The eyes are covered");
 		expect(blind.frame).not.toContain("Pose the eyes:");
 		expect(blind.guards).not.toContain("two eyes");
+	});
+
+	it("frames a toe pic on the toes alone, wide, as bare as the feet are", () => {
+		const bare = promptValues(put(makeCharacter(), "ItemFeet", "LeatherDeluxeAnkleCuffs") as unknown as Character, false, "toes");
+		expect(bare.frame).toContain("Pose the toes:");
+		expect(bare.frame).toContain("each with five toes");
+		expect(bare.description).not.toContain("AnkleCuffs");
+		expect(bare.tags.split(", ")).toContain("toe focus");
+		expect(bare.view).toBe("");
+		expect(shapeFor("1024x1536", "toes")).toBe("1536x1024");
+
+		for (const [slot, name] of [["Socks", "Socks1"], ["Shoes", "Heels1"]]) {
+			const covered = promptValues(put(makeCharacter(), slot, name) as unknown as Character, false, "toes");
+			expect(covered.description).toContain(name);
+			expect(covered.frame).not.toContain("five toes");
+			expect(covered.tags.split(", ")).not.toContain("toe focus");
+			expect(covered.avoid).toContain("toes through shoes");
+			// A shoe may be open, which its name doesn't always say: only socks rule out bare toes.
+			expect(covered.avoid.includes("bare toes")).toBe(slot === "Socks");
+			expect(covered.part?.tags).not.toMatch(/curled|spread|wiggling/);
+		}
+	});
+
+	it("takes the toes as bare in sandals and in toe restraints", () => {
+		const wearing = (slot: string, name: string) => put(makeCharacter(), slot, name) as unknown as Character;
+		for (const [slot, name] of [["Shoes", "Sandals"], ["Shoes", "PeeptoeHeels"], ["ItemBoots", "ToeTie"], ["ItemBoots", "Zipties"]]) {
+			const v = promptValues(wearing(slot, name), false, "toes");
+			expect(v.frame).toContain("five toes");
+			expect(v.tags.split(", ")).toContain("toe focus");
+			expect(v.avoid).not.toContain("bare toes");
+		}
+	});
+
+	it("draws bare toes where what's in a sock slot is no sock, or leaves the toes out", () => {
+		for (const [slot, name] of [["Socks", "ToeRing"], ["SocksLeft", "脚趾环"], ["SocksRight", "ToenailPolish"], ["Socks", "KneePads"], ["Socks", "FootstepSocks"], ["Socks", "StirrupThighHighSocks"]]) {
+			const C = put(makeCharacter(), slot, name);
+			// Open-toe socks go by the name players see.
+			if (name === "FootstepSocks") C.Appearance.at(-1)!.Asset.Description = "Open Toe Socks";
+			const v = promptValues(C as unknown as Character, false, "toes");
+			expect(v.frame, name).toContain("The subject is the pedicure");
+			expect(v.frame, name).not.toContain("inside their socks");
+			expect(v.avoid, name).not.toContain("bare toes");
+		}
+		const socked = promptValues(put(makeCharacter(), "SocksLeft", "Stockings1") as unknown as Character, false, "toes");
+		expect(socked.frame).toContain("inside their socks");
+	});
+
+	it("sends a tag model nothing of the rest of them for a toe pic", () => {
+		const me = player() as unknown as Character;
+		const sent = photos.PreviewPrompt("toes", "novelai").split("=== Avoid")[0];
+		expect(me.IsPlayer()).toBe(true);
+		expect(sent).toContain("1.3::toes, toe focus, foot focus, extreme close-up ::");
+		expect(sent).not.toMatch(/outstretched arm|standing|setting is|detailed background/);
+		expect(sent).toContain("mature female"); // and "adult" goes in front of it as it's sent
+		expect(photos.PreviewPrompt("eyes", "novelai").split("=== Avoid")[0]).not.toContain("outstretched arm");
 	});
 
 	it("says how the nose looks in an eye or mouth photo, covered features or not", () => {
@@ -458,9 +526,9 @@ describe("content level", () => {
 		expect(promptValues(gagged, false, "face").frame).not.toContain("grin");
 
 		// The sexual ones aren't put into words: the shot is posed as though none were set.
-		const left = promptValues(pulling({ Mouth: "Ahegao", Eyes: "Lewd", Eyes2: "Lewd" }), false, "mouth");
-		expect(left.frame).not.toMatch(/which the picture keeps|ahegao|lewd/i);
-		expect(left.frame).toContain("Pose the mouth:");
+		const left = promptValues(pulling({ Eyes: "Horny", Eyes2: "Horny" }), false, "eyes");
+		expect(left.frame).not.toMatch(/which the picture keeps|horny/i);
+		expect(left.frame).toContain("Pose the eyes:");
 	});
 
 	it("a corset covers the chest", () => {
@@ -2495,6 +2563,175 @@ describe("sending", () => {
 		for (let i = 0; i < 3; i++) await expect(photos.send(job(), "openrouter")).rejects.toThrow("moderation_blocked");
 		await expect(photos.send(job(), "openrouter")).rejects.toThrow("paused");
 		expect(fetchMock).toHaveBeenCalledTimes(3);
+	});
+});
+
+describe("face and ear piercings", () => {
+	const pierced = () => {
+		const C = dressed(makeCharacter());
+		put(C, "Jewelry", "JewelrySet", { Property: { TypeRecord: { e: 3, a: 3, n: 1, f: 4 } } });
+		put(C, "Mouth", "Regular", { Property: { TypeRecord: { l: 4, t: 1 }, Expression: "Open" } });
+		put(C, "Eyebrows", "Eyebrows2", { Property: { TypeRecord: { p: 3 } } });
+		put(C, "ItemNose", "NoseRing");
+		return C as unknown as Character;
+	};
+	const kept = (frame: string) => /the reference shows: (.*?)\. Each of these/.exec(frame)?.[1] ?? "";
+	const everything = [/a hoop in each ear/, /a septum ring/, /a bridge piercing/, /a lip ring on each side/, /a tongue stud/, /a ring through one eyebrow/, /NoseRing/];
+
+	it.each(["eyes", "mouth", "face"] as const)("lists all of them in a %s photo", zone => {
+		const { description } = promptValues(pierced(), false, zone);
+		for (const found of everything) expect(description).toMatch(found);
+	});
+
+	it.each(["eyes", "mouth"] as const)("doesn't insist on any piercing in a %s photo", zone => {
+		expect(kept(promptValues(pierced(), false, zone).frame)).not.toMatch(/septum|bridge|lip ring|tongue|eyebrow piercing|through|hoop/);
+	});
+
+	it.each([["LipBite", false], [undefined, false], ["Happy", false], ["TonguePinch", false], ["Open", true], ["Laughing", true]] as const)(
+		"names a tongue stud with a %s mouth: %s", (Expression, named) => {
+			const C = put(dressed(makeCharacter()), "Mouth", "Regular", { Property: { TypeRecord: { l: 1, t: 1 }, Expression } }) as unknown as Character;
+			for (const zone of ["eyes", "mouth", "face", "body"] as const) {
+				const { description, frame } = promptValues(C, false, zone);
+				expect(frame).not.toContain("tongue stud");
+				if (zone !== "eyes") expect(description).toContain("a lip ring in the middle");
+				expect(description.includes("tongue stud")).toBe(named);
+			}
+		});
+
+	it("tags only those in the frame", () => {
+		const eyes = promptValues(pierced(), false, "eyes").tags;
+		expect(eyes).toContain("eyebrow piercing");
+		expect(eyes).not.toMatch(/earrings|ear piercing|lip piercing/);
+		expect(promptValues(pierced(), false, "face").tags).toContain("hoop earrings");
+	});
+
+	it("says which ear is which without naming a side", () => {
+		const C = put(dressed(makeCharacter()), "Jewelry", "JewelrySet", { Property: { TypeRecord: { e: 1, a: 6 } } });
+		const { description } = promptValues(C as unknown as Character, false, "face");
+		expect(description).toContain("a stud in one ear, two studs in the other ear");
+	});
+
+	it("names a piercing set in the clothing accessory slot in a mouth photo", () => {
+		const C = put(dressed(makeCharacter()), "ClothAccessory", "JewelrySet", { Property: { TypeRecord: { f: 5 } } });
+		expect(promptValues(C as unknown as Character, false, "mouth").description).toContain("a stud above the lip");
+	});
+
+	it("says nothing of a set with nothing chosen", () => {
+		const C = put(dressed(makeCharacter()), "Jewelry", "JewelrySet", { Property: { TypeRecord: { e: 0, a: 0, n: 0, f: 0 } } });
+		expect(promptValues(C as unknown as Character, false, "face").description).not.toContain("JewelrySet");
+	});
+
+	it("lists an add-on's earrings in eye and mouth photos without insisting on them", () => {
+		const C = put(dressed(makeCharacter()), "ItemEars", "Gold Earrings") as unknown as Character;
+		for (const zone of ["eyes", "mouth"] as const) {
+			const v = promptValues(C, false, zone);
+			expect(v.description).toContain("Gold Earrings");
+			expect(kept(v.frame)).not.toContain("Earrings");
+		}
+	});
+});
+
+describe("photo suite", () => {
+	const answered = () => json({ data: [{ b64_json: "aGVsbG8=" }] });
+	const take = () => photos.OnPhotoSuite(player() as unknown as Character, PNG);
+	const menu = () => openMenu("Make a rendering");
+	const tick = (part: string) => Array.from(menu().querySelectorAll<HTMLElement>(".lscg-photo-check"))
+		.find(l => l.querySelector("b")?.textContent === part)!.querySelector("input")!;
+	const send = () => menu().querySelector<HTMLButtonElement>(".lscg-photo-send")!;
+	const renders = () => photoPanel.current!.renders;
+
+	beforeEach(() => {
+		setBackendValue("openai", "key", "sk-test");
+		photos.settings.enabled = true;
+		photos.settings.backend = "openai";
+		photos.settings.suiteZones = undefined;
+		photos.settings.suiteBackend = undefined;
+		fetchMock.mockImplementation(async () => answered());
+	});
+
+	it("sends nothing until parts are picked, then one request for each, kept with the one photo", async () => {
+		take();
+		expect(photoPanel.current!.title).toBe("Your photo suite");
+		expect(menuOf()).toBeTruthy(); // opened for you
+		expect(send().disabled).toBe(true);
+		tick("Toes").click();
+		tick("Eyes").click();
+		expect(send().textContent).toBe("Send 2 requests to OpenAI");
+		expect(fetchMock).not.toHaveBeenCalled();
+		send().click();
+		await vi.waitFor(() => expect(renders()).toHaveLength(2));
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(photoPanel.count).toBe(1);
+		expect(renders().map(r => [r.title, r.type])).toEqual([["Your eye photo", "eye photo"], ["Your toe pic", "toe pic"]]);
+		expect(photos.settings.suiteZones).toEqual(["eyes", "toes"]);
+		// Done ones are unticked, so another press doesn't pay for them again.
+		await vi.waitFor(() => expect(send().textContent).toBe("Pick a part"));
+		expect(photoPanel.current!.note).toBe("");
+		// The next one starts with what was ticked last.
+		take();
+		expect(send().textContent).toBe("Send 2 requests to OpenAI");
+	});
+
+	it("carries on past a part that fails, and leaves it ticked", async () => {
+		fetchMock.mockImplementationOnce(async () => json({}, 500));
+		take();
+		tick("Eyes").click();
+		tick("Toes").click();
+		send().click();
+		await vi.waitFor(() => expect(photoPanel.current!.note).toContain("Sent 1 of 2. Eyes: Photolab:"));
+		expect(renders().map(r => r.type)).toEqual(["toe pic"]);
+		expect(send().textContent).toBe("Send 1 request to OpenAI");
+		expect(tick("Eyes").checked).toBe(true);
+	});
+
+	it("can be stopped after the one on its way", async () => {
+		let answer!: (response: Response) => void;
+		fetchMock.mockImplementation(() => new Promise<Response>(resolve => { answer = resolve; }));
+		take();
+		menu().querySelectorAll<HTMLButtonElement>(".lscg-photo-row > button")[0].click(); // All
+		send().click();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+		expect(menu().textContent).toContain(`Making 1 of ${PHOTO_ZONES.length}: Whole body`);
+		send().click(); // now the stop button
+		answer(answered());
+		await vi.waitFor(() => expect(photoPanel.current!.note).toBe(`Sent 1 of ${PHOTO_ZONES.length}.`));
+		expect(fetchMock).toHaveBeenCalledOnce();
+		expect(renders()).toHaveLength(1);
+	});
+
+	it("greys the parts over the backend's limit, and sends none of them", () => {
+		put(player(), "ItemArms", "HempRope");
+		take();
+		expect(tick("Whole body").disabled).toBe(true);
+		menu().querySelectorAll<HTMLButtonElement>(".lscg-photo-row > button")[0].click(); // All
+		expect(tick("Whole body").checked).toBe(false);
+	});
+
+	it("says so where no backend would send a picture back", () => {
+		setBackendValue("openai", "key", "");
+		photos.settings.backend = "manual";
+		take();
+		expect(photoPanel.current!.note).toContain("needs a backend that sends pictures back");
+		expect(photoPanel.current!.suite).toBeUndefined();
+	});
+
+	it("can still be sent after a reload", async () => {
+		const rows = new Map<number, SavedPhoto>();
+		const store: PhotoStore = { load: async () => [...rows.values()], put: async p => { rows.set(p.id, p); }, remove: async id => { rows.delete(id); }, clear: async () => { rows.clear(); } };
+		await photoPanel.keep(store);
+		take();
+		tick("Eyes").click();
+		send().click();
+		await vi.waitFor(() => expect(renders()).toHaveLength(1));
+		photoPanel.close();
+		photos.load();
+		await photoPanel.keep(store);
+		expect(renders().map(r => r.title)).toEqual(["Your eye photo"]);
+		photoPanel.show();
+		tick("Toes").click();
+		send().click();
+		await vi.waitFor(() => expect(renders()).toHaveLength(2));
+		await photoPanel.keep(null);
 	});
 });
 
@@ -4783,5 +5020,266 @@ describe("sharing photos", () => {
 			expect(JSON.stringify(photos.settings)).not.toContain("sekret");
 			expect(localStorage.getItem("LSCG_1_PhotoShare")).toContain("up.example.com");
 		});
+	});
+});
+
+describe("picture links in chat", () => {
+	const link = (n: number) => `https://pics.example.com/fake-sera-${n}.jpg`;
+	const from = { Type: "Chat", Sender: 2 };
+
+	/** A line of chat as the game makes it, at the end of the log. */
+	const line = (message: string) => {
+		const div = document.createElement("div");
+		const content = document.createElement("span");
+		content.className = "chat-room-message-content";
+		content.textContent = message;
+		div.append(content);
+		document.getElementById("log")!.append(div);
+		return div;
+	};
+	const post = (message: string, sender = from) => {
+		const div = line(message);
+		attachGallery(div, message, sender);
+		return div;
+	};
+	const press = (within: Element, text: string) =>
+		Array.from(within.querySelectorAll("button")).find(b => b.textContent === text || b.getAttribute("aria-label") === text)!.click();
+	const shownIn = (within: Element) => Array.from(within.querySelectorAll("img"), img => img.getAttribute("src"));
+
+	beforeEach(() => { document.body.innerHTML = '<div id="log"></div>'; });
+
+	it("takes https pictures on a domain name, and nothing on localhost or a bare IP", () => {
+		expect(galleryLink(link(1))).toBe(link(1));
+		expect(galleryLink("https://pub-1.r2.dev/a.webp?v=2")).not.toBeNull();
+		for (const refused of [
+			"http://pics.example.com/a.jpg", "https://localhost/a.jpg", "https://cam.localhost./a.jpg", "https://127.0.0.1/a.jpg",
+			"https://127.1/a.jpg", "https://2130706433/a.jpg", "https://[::1]/a.jpg", "https://203.0.113.5:8080/a.jpg",
+			"https://pics.example.com/page.html", "not a link",
+		]) expect(galleryLink(refused), refused).toBeNull();
+	});
+
+	it("finds the links in a message, and whether there's anything else", () => {
+		expect(galleryLinks(`( ${link(1)} )\n${link(2)}, ${link(1)}`)).toEqual({ links: [link(1), link(2)], only: true });
+		expect(galleryLinks(`look: ${link(1)}`)).toEqual({ links: [link(1)], only: false });
+		expect(galleryLinks("hello")).toEqual({ links: [], only: false });
+	});
+
+	it("loads nothing until Show, then one picture at a time", () => {
+		const message = post(`${link(1)}\n${link(2)}`);
+		expect(message.textContent).toContain("2 photos from pics.example.com");
+		expect(message.querySelector("img")).toBeNull();
+		expect(message.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(true);
+		press(message, "Show");
+		expect(shownIn(message)).toEqual([link(1)]);
+		press(message, "Next photo");
+		expect(shownIn(message)).toEqual([link(2)]);
+		press(message, "Next photo");
+		expect(shownIn(message)).toEqual([link(1)]);
+		press(message, "Hide");
+		expect(message.querySelector("img")).toBeNull();
+		press(message, "Links");
+		expect(message.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(false);
+	});
+
+	it("leaves a message with words in it as it is", () => {
+		const message = post(`look at this ${link(1)}`);
+		expect(message.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(false);
+		expect(message.querySelector(".lscg-chat-gallery")).not.toBeNull();
+	});
+
+	it("joins one sender's messages of links that follow each other, and no one else's", () => {
+		const first = post(link(1));
+		const second = post(link(2));
+		expect(first.textContent).toContain("2 photos");
+		expect(second.hidden).toBe(true);
+		expect(second.querySelector(".lscg-chat-gallery")).toBeNull();
+		const third = post(link(3));
+		expect(first.textContent).toContain("3 photos");
+		press(first, "Links");
+		expect([second.hidden, third.hidden]).toEqual([false, false]);
+
+		expect(post(link(4), { Type: "Chat", Sender: 3 }).querySelector(".lscg-chat-gallery")).not.toBeNull();
+		line("something said in between");
+		expect(post(link(5)).querySelector(".lscg-chat-gallery")).not.toBeNull();
+	});
+
+	it("is added to chat by the module with Photolab off, and not with LSCG off", () => {
+		const show = () => (globalThis as any).ChatRoomMessageDisplay({ Type: "Chat", Content: link(1), Sender: 2 }, link(1), player(), {}) as HTMLElement;
+		expect(photos.settings.enabled).toBe(false);
+		expect(show().querySelector(".lscg-chat-gallery")).not.toBeNull();
+		player().LSCG.GlobalModule.enabled = false;
+		expect(show().querySelector(".lscg-chat-gallery")).toBeNull();
+	});
+
+	it("whispers a link whole through a gag, and gags what's said after", () => {
+		const said: string[] = [];
+		const speak = (text: string) => (globalThis as any).SpeechTransformProcess(player(), text, ["gagGarble"]).text as string;
+		vi.stubGlobal("ChatRoomSendWhisper", (_id: number, text: string) => { said.push(speak(text)); return true; });
+		photos.load();
+		expect(photoPanel.sharer!.toPerson(2, link(1))).toBeNull();
+		expect(said).toEqual([link(1)]);
+		expect(speak("hello")).toBe("mmph");
+	});
+
+	it("says why a link can't be sent before trying", () => {
+		photos.load();
+		const why = (to: number | "room") => photoPanel.sharer!.cannotSend!(to);
+		addToRoom(makeCharacter({ MemberNumber: 2 }));
+		expect([why("room"), why(2)]).toEqual([null, null]);
+		expect(why(3)).toBe("They've left the room.");
+		vi.stubGlobal("ServerPlayerIsInChatRoom", () => false);
+		expect(why("room")).toBe("You're not in a room.");
+	});
+
+	it("uploads nothing for a room that can't be posted in", async () => {
+		const toRoom = vi.fn();
+		const ensure = vi.fn(async () => link(1));
+		const host: StackHost = {
+			local: () => [{ id: "a", title: "A", subjects: [], items: [{ url: "blob:1", label: "Photo", local: true, ensure }] }],
+			hostRemoves: () => false, people: () => [], toRoom, toPerson: () => null,
+			cannotSend: to => to === "room" ? "You can't speak right now." : null,
+			canDelete: () => false, remove: async () => "", open: () => undefined, view: () => undefined,
+		};
+		HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+		openStacks(host);
+		const roll = document.querySelector(".lscg-photo-stacks")!;
+		roll.querySelector<HTMLButtonElement>(".lscg-photo-stack")!.click();
+		press(roll, "Add to gallery");
+		for (const label of ["Send to…", "Send gallery to…"]) {
+			const send = roll.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+			expect(send.querySelector<HTMLOptionElement>('option[value="room"]')!.disabled).toBe(true);
+			send.value = "room";
+			send.dispatchEvent(new Event("change"));
+			expect(roll.querySelector(".lscg-photo-note")!.textContent).toBe("You can't speak right now.");
+		}
+		await Promise.resolve();
+		expect(ensure).not.toHaveBeenCalled();
+		expect(toRoom).not.toHaveBeenCalled();
+	});
+
+	it("picks in the flyout with the box on each picture, and sends what's picked", async () => {
+		const toRoom = vi.fn();
+		photoPanel.sharer = { ready: () => true, blocked: () => null, locked: () => false, hasHistory: () => false, people: () => [], toRoom, toPerson: () => null,
+			upload: async () => link(9), unlock: async () => undefined, history: async () => [] } as PhotoSharer;
+		onTestFinished(() => photoPanel.close());
+		// Picks are told apart by address, as a browser gives each picture its own.
+		let urls = 0;
+		vi.mocked(URL.createObjectURL).mockImplementation(() => `blob:picked-${++urls}`);
+		onTestFinished(() => { vi.mocked(URL.createObjectURL).mockImplementation(() => "blob:photo"); });
+		const entry = photoPanel.add(dataUrlToBlob(PNG), "Photo of Sera");
+		entry.link = link(1);
+		for (const n of [2, 3]) photoPanel.add(dataUrlToBlob(PNG), "Rendering", entry);
+		entry.renders.forEach((render, i) => { render.link = link(i + 2); });
+		entry.shown = -1;
+		photoPanel.refresh();
+		const box = (label: string) => flyout().querySelector<HTMLInputElement>(`input[aria-label="${label} in the gallery"]`)!;
+		const picked = () => ["Photo", "Rendering 1", "Rendering 2"].filter(label => box(label).checked);
+
+		box("Photo").click();
+		box("Rendering 1").click();
+		box("Rendering 2").click();
+		box("Rendering 1").click();
+		expect(picked()).toEqual(["Photo", "Rendering 2"]);
+		expect(box("This picture").checked).toBe(true); // the photo, which is showing
+		expect(entry.shown).toBe(-1);
+
+		const send = flyout().querySelector<HTMLSelectElement>('select[aria-label="Send gallery to…"]')!;
+		send.value = "room";
+		send.dispatchEvent(new Event("change"));
+		await vi.waitFor(() => expect(toRoom).toHaveBeenCalledWith(`${link(1)}\n${link(3)}`));
+		await vi.waitFor(() => expect(picked()).toEqual([]));
+		expect(flyout().querySelector(".lscg-photo-gallery-tray")).toBeNull();
+	});
+
+	it("splits a long run of links over as many messages as it takes", () => {
+		const links = [1, 2, 3, 4, 5].map(link);
+		const messages = linkMessages(links, link(1).length * 2 + 1);
+		expect(messages).toEqual([`${link(1)}\n${link(2)}`, `${link(3)}\n${link(4)}`, link(5)]);
+	});
+
+	it("sends the pictures picked in the camera roll as links", async () => {
+		const toRoom = vi.fn();
+		const host: StackHost = {
+			local: () => [{ id: "a", title: "A", subjects: [], items: [
+				{ url: "blob:1", label: "Photo", link: link(1), local: true },
+				{ url: "blob:2", label: "Rendering 1", local: true, ensure: async () => link(2) },
+			] }],
+			hostRemoves: () => false, people: () => [], toRoom, toPerson: () => null,
+			canDelete: () => false, remove: async () => "", open: () => undefined, view: () => undefined,
+		};
+		HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+		openStacks(host);
+		const roll = document.querySelector(".lscg-photo-stacks")!;
+		roll.querySelector<HTMLButtonElement>(".lscg-photo-stack")!.click();
+		press(roll, "Add to gallery");
+		press(roll, "Photo");
+		press(roll, "Add to gallery");
+		const send = roll.querySelector<HTMLSelectElement>('select[aria-label="Send gallery to…"]')!;
+		send.value = "room";
+		send.dispatchEvent(new Event("change"));
+		await vi.waitFor(() => expect(toRoom).toHaveBeenCalledWith(`${link(2)}\n${link(1)}`));
+		expect(toRoom).toHaveBeenCalledTimes(1);
+		expect(roll.querySelector<HTMLElement>(".lscg-photo-gallery-tray")!.hidden).toBe(true);
+	});
+});
+
+describe("a tongue stuck out", () => {
+	// A backend is never sent the game's own names for these, however the shot is aimed.
+	it.each(["body", ...PHOTO_ZONES] as const)("names none of them in a %s shot", zone => {
+		const C = put(put(dressed(makeCharacter()), "Mouth", "Regular", { Property: { TypeRecord: { l: 4, t: 1 }, Expression: "Ahegao" } }),
+			"Eyes", "Eyes1", { Property: { Expression: "VeryLewd" } });
+		const values = promptValues(C as unknown as Character, true, zone);
+		expect(JSON.stringify(values)).not.toMatch(/ahegao|\bmoan|lewd/i);
+		C.Appearance.find(item => item.Asset.Group.Name === "Mouth")!.Property = { Expression: "Moan" } as ItemProperties;
+		expect(JSON.stringify(promptValues(C as unknown as Character, true, zone))).not.toMatch(/ahegao|\bmoan|lewd/i);
+	});
+
+	it("is said as only that, whatever the game calls it", () => {
+		const face = faceOf([{ Asset: { Group: { Name: "Mouth" } }, Property: { Expression: "Ahegao" } } as unknown as Item]);
+		expect(faceWords(face)).toBe("sticking their tongue out, down over the lower lip");
+	});
+
+	it("is left out of a mouth that's only wide open", () => {
+		const face = faceOf([{ Asset: { Group: { Name: "Mouth" } }, Property: { Expression: "Moan" } } as unknown as Item]);
+		expect(faceWords(face)).toBe("mouth wide open");
+	});
+});
+
+describe("rolled eyes", () => {
+	const pulling = (slots: Record<string, string>) => faceOf(Object.entries(slots).map(([Name, Expression]) => ({ Asset: { Group: { Name } }, Property: { Expression } }) as unknown as Item));
+	const words = (slots: Record<string, string>) => faceWords(faceShown(pulling(slots), "face", {}));
+
+	it("are said as what's drawn", () => {
+		expect(words({ Eyes: "Lewd", Mouth: "Frown" })).toBe("eyes rolled upward; a frown");
+		expect(words({ Eyes: "VeryLewd" })).toContain("rolled far back");
+	});
+
+	it("are left out where the rest of the face makes it a sexual one", () => {
+		for (const [slot, name] of [["Mouth", "Ahegao"], ["Mouth", "Moan"], ["Fluids", "DroolLow"], ["Blush", "Extreme"]])
+			expect(words({ Eyes: "Lewd", [slot]: name }), name).not.toContain("rolled");
+		expect(faceWords(faceShown(pulling({ Eyes: "Lewd", Mouth: "Ahegao" }), "eyes", {}))).toContain("rolled");
+	});
+});
+
+describe("tears and drool", () => {
+	const face = (name: string) => faceOf([{ Asset: { Group: { Name: "Fluids" } }, Property: { Expression: name } } as unknown as Item]);
+
+	it("says both for the names the game gives both together", () => {
+		expect(faceWords(face("DroolTearsHigh"))).toBe("crying hard, tears streaming down both cheeks; heavy strings of drool dripping from the chin");
+		expect(faceWords(face("TearsLow"))).toContain("teardrop");
+		expect(faceWords(face("DroolSides"))).not.toContain("tear");
+	});
+
+	it("keeps drool where the mouth is gagged, and drops tears from covered eyes", () => {
+		const shown = faceShown(face("DroolTearsMedium"), "face", { eyes: true, mouth: true });
+		expect([shown.tears, !!shown.drool]).toEqual([undefined, true]);
+		expect(faceWords(faceShown(face("DroolTearsMedium"), "face", { mask: true }))).toBe("");
+	});
+
+	it("shows each only in a shot of where it is", () => {
+		const both = face("DroolTearsLow");
+		expect(faceShown(both, "eyes", {}).drool).toBeUndefined();
+		expect(faceShown(both, "mouth", {}).tears).toBeUndefined();
+		expect(faceWords(faceShown(both, "feet", {}))).toBe("");
 	});
 });

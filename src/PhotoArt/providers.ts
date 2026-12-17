@@ -216,9 +216,9 @@ async function imageFrom(value: unknown, cfg: BackendConfig, signal: AbortSignal
 /** OpenAI saying it doesn't take the setting at all, as opposed to refusing the picture. */
 const NO_MODERATION_SETTING = /(unknown|unsupported|unrecognized)[\w ]*(parameter|argument)\W+moderation\b/i;
 
-const isBand = (zone?: PhotoZone) => zone === "eyes" || zone === "mouth";
+export const isBand = (zone?: PhotoZone) => zone === "eyes" || zone === "mouth" || zone === "toes";
 
-/** The size or aspect ratio to ask for: a picture of the eyes or mouth alone is a band across the face, so a tall one is
+/** The size or aspect ratio to ask for: a picture of the eyes, mouth or toes alone is a wide band, so a tall one is
  *  turned on its side. A size that isn't two numbers ("auto", or a tier) is left as written. */
 export const shapeFor = (size: string | undefined, zone?: PhotoZone): string | undefined => !isBand(zone) ? size
     : size?.replace(/^\s*(\d+)\s*([x:])\s*(\d+)\s*$/, (same, w: string, by: string, h: string) => Number(w) < Number(h) ? `${h}${by}${w}` : same);
@@ -482,7 +482,8 @@ async function referenceSheet(image: Blob, zone: PhotoZone = "body"): Promise<Bl
     if (right <= left) [left, top, right, bottom] = [0, 0, width, height];
     // A close shot gets just that part of the figure, big, and no face in the corner: whatever is in the reference is drawn.
     if (zone !== "body") {
-        const [from, to] = SLICE_REFERENCE ? REFERENCE_BAND[zone] : REFERENCE_BAND.body;
+        // The toes are cut out regardless: shown the whole figure, the model draws the rest of them into a picture with no room for it.
+        const [from, to] = SLICE_REFERENCE || zone === "toes" ? REFERENCE_BAND[zone] : REFERENCE_BAND.body;
         const sliceTop = top + (bottom - top) * from, sliceHeight = (bottom - top) * (to - from), sliceWidth = right - left;
         const zoom = Math.min(3, 960 / sliceWidth, 1440 / sliceHeight);
         return drawn(1024, 1536, context => {
@@ -559,7 +560,7 @@ const novelai: Generate = async (req, cfg, signal) => {
     const guidance = Number(cfg.guidance);
     const parameters = {
         params_version: 4, ...(redraw ? sizes.photo : sizes.portrait), n_samples: 1, seed,
-        ...(two || isBand(req.zone) ? { width: sizes.portrait.height, height: sizes.portrait.width } : {}), // wide, for two, or for eyes or a mouth
+        ...(two || isBand(req.zone) ? { width: sizes.portrait.height, height: sizes.portrait.width } : {}), // wide, for two, or for eyes, a mouth or toes
         scale: guidance > 0 && guidance <= 10 ? guidance : 5, steps: 28, sampler: "k_euler_ancestral", noise_schedule: "karras", image_format: "png",
         ucPresetId: "heavy", qualityPresetId: "standard", tag_hint_qt: 1, tag_hint_uc_preset: 2,
         autoSmea: false, dynamic_thresholding: false, controlnet_strength: 1, cfg_rescale: 0, skip_cfg_above_sigma: null,

@@ -9,13 +9,14 @@ import { downloadBlob } from "utils";
 import { SELFIE_VIEWPOINT, styleHold } from "./quality";
 import { NATURAL_POSE, NOTES_LABEL, ONLY_AS_SHOWN, referenceFirst } from "./shot";
 import { icon, IconName } from "./icons";
-import { openStacks, Stack, StackHost, stacksFromHistory } from "./stacks";
+import { addPick, MAX_GALLERY, openStacks, postGallery, sendList, Stack, StackHost, StackItem, stacksFromHistory } from "./stacks";
 import { askPassphrase } from "./unlock";
 import { slug } from "./share";
 import { HistoryItem, newRef, ShareCheck, ShareLabels } from "./share";
 
 export { NATURAL_POSE };
 import type { PromptValues } from "./describe";
+import type { PhotoZone } from "./framing";
 
 export interface HandOffPromptOptions {
     style: string;
@@ -123,6 +124,27 @@ export interface MakeOption {
     note?: string;
 }
 
+/** A photo suite's choices: one backend, and which parts to send it, one request for each. */
+export interface SuiteMenu {
+    backends: { id: string; label: string }[];
+    backend: string;
+    pickBackend: (id: string) => void;
+    zones: { id: PhotoZone; label: string; checked: boolean; disabled?: boolean; note?: string }[];
+    tick: (id: PhotoZone, checked: boolean) => void;
+    tickAll: (checked: boolean) => void;
+    send: () => void;
+    /** While it's going: which request this is, of how many, and of what. */
+    running?: { at: number; of: number; label: string; stopping: boolean; stop: () => void };
+}
+
+/** What a picture is of, where that differs from its photo. */
+export interface RenderKind {
+    title: string;
+    type: string;
+}
+
+const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** A picture made from a photo: it shares the photo's slot rather than taking a new one. */
 export interface PhotoRender {
     id: number;
@@ -135,6 +157,8 @@ export interface PhotoRender {
     sent?: string;
     /** Which backend made it, as it's named for people: its hover text. */
     from?: string;
+    /** What it's of, if not what its photo is of. */
+    type?: string;
     /** The reference picture the backend was shown, cropped and padded for it, to read under "More". */
     reference?: Blob;
     /** Where its backend was in the player's order when it was made. Renderings sit in the strip in that order, whichever comes back first. */
@@ -166,6 +190,8 @@ export interface PhotoSharer {
     history(): Promise<HistoryItem[]>;
     /** Who's in the room besides you. */
     people(): { id: number; name: string; title?: string }[];
+    /** Why a link couldn't be posted there now, if it couldn't. */
+    cannotSend?(to: number | "room"): string | null;
     toRoom(link: string): void;
     /** A message if it couldn't be sent. */
     toPerson(id: number, link: string): string | null;
@@ -179,6 +205,8 @@ export interface PhotoAbout {
     labels: ShareLabels;
     /** What it was taken as, kept with it to make more from it after a reload. */
     job?: SavedJob;
+    /** The same for a photo suite, for each part. */
+    suiteJobs?: Partial<Record<PhotoZone, SavedJob>>;
 }
 
 export interface PhotoEntry {
@@ -195,6 +223,9 @@ export interface PhotoEntry {
     labels?: ShareLabels;
     /** What it was taken as, saved with it, so "Make a rendering" comes back after a reload. */
     job?: SavedJob;
+    suiteJobs?: Partial<Record<PhotoZone, SavedJob>>;
+    /** What "Make a rendering" offers for a photo suite. */
+    suite?: SuiteMenu;
     /** Renderings being made: a place is held for each in the strip until it comes back. */
     pending?: { id: number; label: string; rank?: number }[];
     /** Which of the rail's menus is open, kept across redraws. */
@@ -239,12 +270,32 @@ function iconButton(icon: "Close" | "Minimize" | "Prev" | "Next", label: string,
         aria-label={label} title={label} onClick={onClick}>{text}</button> as HTMLButtonElement;
 }
 
-export function viewImage(url: string, title = "Photo"): void {
+/** Shows a picture full size. Given the others it's one of, they can be stepped through, by the buttons or the arrow keys. */
+export function viewImage(url: string, title = "Photo", all: string[] = [url]): void {
     const dialog = <dialog class="lscg-photo-viewer" aria-label="Photo" /> as HTMLDialogElement;
+    const heading = <b>{title}</b> as HTMLElement;
+    const image = <img src={url} alt="Photo" /> as HTMLImageElement;
+    let at = all.indexOf(url);
+    const step = (by: number) => {
+        at = (at + by + all.length) % all.length;
+        image.src = all[at];
+        heading.textContent = `Photo ${at + 1} of ${all.length}`;
+    };
+    const several = all.length > 1 && at >= 0;
     dialog.append(
-        <div class="lscg-photo-header"><b>{title}</b>{iconButton("Close", "Close", () => dialog.close(), "\u2715")}</div> as HTMLElement,
-        <img src={url} alt="Photo" /> as HTMLElement,
+        <div class="lscg-photo-header">{heading}
+            {several ? iconButton("Prev", "Previous photo", () => step(-1)) : null}
+            {several ? iconButton("Next", "Next photo", () => step(1)) : null}
+            {iconButton("Close", "Close", () => dialog.close(), "\u2715")}
+        </div> as HTMLElement,
+        image,
     );
+    if (several) dialog.addEventListener("keydown", event => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        event.stopPropagation(); // the game has its own uses for the arrows
+        step(event.key === "ArrowLeft" ? -1 : 1);
+    });
     // A click on the dimmed game behind it closes too.
     dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
     dialog.addEventListener("close", () => dialog.remove());
@@ -260,6 +311,9 @@ class PhotoPanel {
     private _store: PhotoStore | null = null;
     private _nextId = Date.now();
     private _uploads = new Map<number, Promise<string | null>>();
+    /** Picked for a gallery, here or in the camera roll, by address. */
+    private readonly _picks = new Map<string, StackItem>();
+    private _sendingGallery = false;
     /** Set by the module while there's somewhere to share to. */
     sharer: PhotoSharer | null = null;
     /** Opens Photolab's settings, and says why it couldn't. Set by the module, which knows about the settings screens. */
@@ -275,19 +329,25 @@ class PhotoPanel {
         return this._entries.length;
     }
 
-    /** A new photo, or with `of`, a picture made from that one, which joins its slot and is shown in it. */
-    add(photo: Blob, title: string, of?: PhotoEntry, about?: PhotoAbout, sent?: string, from?: string, reference?: Blob, rank?: number): PhotoEntry {
+    /** Whether a photo is still here: not deleted, or dropped for newer ones. */
+    has(entry: PhotoEntry): boolean {
+        return this._entries.includes(entry);
+    }
+
+    /** A new photo, or with `of`, a picture made from that one, which joins its slot and is shown in it. One with a `kind` is one of
+     *  many on their way, so it doesn't bring the flyout up, or away from the photo you're looking at. */
+    add(photo: Blob, title: string, of?: PhotoEntry, about?: PhotoAbout, sent?: string, from?: string, reference?: Blob, rank?: number, kind?: RenderKind): PhotoEntry {
         const source = of && this._entries.includes(of) ? of : undefined; // gone if it was trimmed meanwhile
         // Already up, and showing the photos: a rendering coming back is no reason to bring it up again.
         const open = !!this._root?.isConnected && !this._minimized;
         const id = this._nextId++;
         const url = URL.createObjectURL(photo);
-        const entry: PhotoEntry = source ?? { id, photo, url, title, check: about?.check, labels: about?.labels && { ...about.labels, ref: newRef() }, job: about?.job, note: "", renders: [], shown: -1 };
+        const entry: PhotoEntry = source ?? { id, photo, url, title, check: about?.check, labels: about?.labels && { ...about.labels, ref: newRef() }, job: about?.job, suiteJobs: about?.suiteJobs, note: "", renders: [], shown: -1 };
         let part: PhotoPart = entry;
         if (source) {
             // A picture made from a photo keeps its title: "Booty pic of Alice". It takes its place by its backend's order (after any
             // of the same backend), and its number stays its own, whatever is put before it later.
-            const made: PhotoRender = { id, photo, url, title: source.title, sent, from, reference, rank, n: Math.max(0, ...source.renders.map((r, at) => r.n ?? at + 1)) + 1 };
+            const made: PhotoRender = { id, photo, url, title: kind?.title ?? source.title, type: kind?.type, sent, from, reference, rank, n: Math.max(0, ...source.renders.map((r, at) => r.n ?? at + 1)) + 1 };
             part = made;
             let at = source.renders.length;
             while (at > 0 && (source.renders[at - 1].rank ?? -1) > (rank ?? Infinity)) at--;
@@ -300,9 +360,10 @@ class PhotoPanel {
             this.save(entry);
             this.trim();
         }
-        this._index = this._entries.indexOf(entry);
+        const quiet = !!source && !!kind;
+        if (!quiet) this._index = this._entries.indexOf(entry);
         // Made from the camera roll, it lands there: the flyout isn't brought up over it.
-        if (source?.fromRoll) this.refresh();
+        if (quiet || source?.fromRoll) this.refresh();
         else {
             this._minimized = false;
             this.render();
@@ -317,7 +378,8 @@ class PhotoPanel {
     /** A saved file's name, without the extension: who's in it and what kind of photo, like "alice-booty-pic". A picture made
      *  from the photo adds its number, and the time keeps two saves of the same thing apart. */
     private fileBase(entry: PhotoEntry, shown: PhotoPart): string {
-        const { subjects = [], type = "" } = entry.labels ?? {};
+        const { subjects = [] } = entry.labels ?? {};
+        const type = (shown as PhotoRender).type ?? entry.labels?.type ?? "";
         const words = [slug(subjects.join(" ")), slug(type)].filter(Boolean);
         if (!words.length) words.push(slug(entry.title) || "photo");
         const at = entry.renders.indexOf(shown as PhotoRender);
@@ -338,7 +400,7 @@ class PhotoPanel {
         };
     }
 
-    update(entry: PhotoEntry, changes: Partial<Pick<PhotoEntry, "note" | "makes" | "onMake" | "pose" | "handOff" | "sent">>): void {
+    update(entry: PhotoEntry, changes: Partial<Pick<PhotoEntry, "note" | "makes" | "onMake" | "pose" | "handOff" | "sent" | "suite" | "menu">>): void {
         Object.assign(entry, changes);
         if (changes.sent !== undefined) this.save(entry);
         this.refresh(); // not reopened if you've closed it
@@ -357,12 +419,12 @@ class PhotoPanel {
     }
 
     private save(entry: PhotoEntry): void {
-        void this._store?.put({ id: entry.id, title: entry.title, photo: entry.photo, sent: entry.sent, savedAt: entry.id, link: entry.link, check: entry.check, labels: entry.labels, job: entry.job })
+        void this._store?.put({ id: entry.id, title: entry.title, photo: entry.photo, sent: entry.sent, savedAt: entry.id, link: entry.link, check: entry.check, labels: entry.labels, job: entry.job, suiteJobs: entry.suiteJobs })
             .catch(error => console.warn("LSCG: Photolab couldn't save a photo", error)); // a full disk or a private window
     }
 
     private saveRender(entry: PhotoEntry, render: PhotoRender): void {
-        void this._store?.put({ id: render.id, title: render.title, photo: render.photo, of: entry.id, savedAt: render.id, link: render.link, sent: render.sent, from: render.from, reference: render.reference, rank: render.rank, n: render.n })
+        void this._store?.put({ id: render.id, title: render.title, photo: render.photo, of: entry.id, savedAt: render.id, link: render.link, sent: render.sent, from: render.from, reference: render.reference, rank: render.rank, n: render.n, type: render.type })
             .catch(error => console.warn("LSCG: Photolab couldn't save a photo", error));
     }
 
@@ -386,14 +448,14 @@ class PhotoPanel {
         const isRender = (s: SavedPhoto) => s.of !== undefined && (here.has(s.of) || fresh.some(p => p.id === s.of));
         const slots = new Map<number, PhotoEntry>(this._entries.map(entry => [entry.id, entry]));
         const restored = fresh.filter(s => !isRender(s)).map((s): PhotoEntry => {
-            const entry: PhotoEntry = { id: s.id, photo: s.photo, url: URL.createObjectURL(s.photo), title: s.title, note: "", sent: s.sent, link: s.link, check: s.check, labels: s.labels, job: s.job, renders: [], shown: -1 };
+            const entry: PhotoEntry = { id: s.id, photo: s.photo, url: URL.createObjectURL(s.photo), title: s.title, note: "", sent: s.sent, link: s.link, check: s.check, labels: s.labels, job: s.job, suiteJobs: s.suiteJobs, renders: [], shown: -1 };
             slots.set(entry.id, entry);
             return entry;
         });
         for (const s of fresh.filter(isRender)) {
             const slot = slots.get(s.of!);
             if (!slot) continue;
-            slot.renders.push({ id: s.id, photo: s.photo, url: URL.createObjectURL(s.photo), title: slot.title, link: s.link, sent: s.sent, from: s.from, reference: s.reference, rank: s.rank, n: s.n ?? slot.renders.length + 1 }); // pictures saved before this kept their own title
+            slot.renders.push({ id: s.id, photo: s.photo, url: URL.createObjectURL(s.photo), title: s.type ? s.title : slot.title, type: s.type, link: s.link, sent: s.sent, from: s.from, reference: s.reference, rank: s.rank, n: s.n ?? slot.renders.length + 1 }); // pictures saved before this kept their own title
             slot.shown = slot.renders.length - 1;
         }
         // In the order of their backends again, as they were set down. (Stable, so those of one backend stay as they came.)
@@ -558,7 +620,11 @@ class PhotoPanel {
         return {
             id: String(entry.id), ref: entry.labels?.ref, title: entry.title, subjects: entry.labels?.subjects ?? [], type: entry.labels?.type, room: entry.labels?.room,
             date: entry.labels?.date ?? entry.id, // the id is when it was taken
-            items: parts.map((part, i) => ({ url: part.url, label: i ? `Rendering ${i}` : "Photo", link: part.link, local: true, ensure: () => this.upload(entry, part) })),
+            items: parts.map((part, i) => {
+                const type = (part as PhotoRender).type;
+                const name = type ? `${capitalised(type)} (${i})` : undefined;
+                return { url: part.url, label: name ?? (i ? `Rendering ${i}` : "Photo"), name, link: part.link, local: true, ensure: () => this.upload(entry, part) };
+            }),
         };
     }
 
@@ -568,6 +634,7 @@ class PhotoPanel {
             local: () => this._entries.map(entry => this.stackOf(entry)).reverse(),
             bucket: sharer?.hasHistory() ? async () => stacksFromHistory(await sharer.history()) : undefined,
             people: () => sharer?.people() ?? [],
+            cannotSend: to => sharer?.cannotSend?.(to) ?? null,
             toRoom: link => sharer?.toRoom(link),
             toPerson: (id, link) => sharer?.toPerson(id, link) ?? "Couldn't send it.",
             hostRemoves: () => !!sharer?.canRemove?.() && !!sharer.remove,
@@ -595,6 +662,7 @@ class PhotoPanel {
                 }
                 return messages.filter(m => !!m).join(" ");
             },
+            picks: this._picks,
             open: (stack, item) => {
                 const entry = this._entries.find(e => String(e.id) === stack.id);
                 if (!entry) return;
@@ -633,7 +701,8 @@ class PhotoPanel {
         }
         // A photo and what's made from it share one name, which is how they're found together later; one saved before that existed gets it now.
         if (entry.labels && !entry.labels.ref) { entry.labels.ref = newRef(); this.save(entry); }
-        const labels = entry.labels && { ...entry.labels, n: part === entry ? undefined : (part as PhotoRender).n ?? entry.renders.indexOf(part as PhotoRender) + 1 };
+        const made = part === entry ? undefined : part as PhotoRender;
+        const labels = entry.labels && { ...entry.labels, ...(made?.type ? { title: made.title, type: made.type } : {}), n: made && (made.n ?? entry.renders.indexOf(made) + 1) };
         const job = sharer.upload(part.photo, labels).then(link => {
             part.link = link;
             this.saveLink(entry, part);
@@ -668,11 +737,13 @@ class PhotoPanel {
     private async share(entry: PhotoEntry, part: PhotoPart, to?: { id: number; name: string }): Promise<void> {
         const sharer = this.sharer;
         if (!sharer) return;
-        const why = sharer.blocked(entry.check);
+        const why = sharer.blocked(entry.check) ?? sharer.cannotSend?.(to?.id ?? "room");
         if (why) return this.say(entry, why);
         const link = await this.upload(entry, part);
         if (!link) return;
         // The room can change while it uploads.
+        const since = sharer.cannotSend?.(to?.id ?? "room");
+        if (since) return this.say(entry, since);
         const failed = to ? sharer.toPerson(to.id, link) : (sharer.toRoom(link), null);
         this.say(entry, failed ?? (to ? `Sent to ${to.name}.` : "Shared with the room."));
     }
@@ -687,6 +758,39 @@ class PhotoPanel {
             unlock: passphrase => sharer.unlock(passphrase),
             unlocked: () => this.render(),
         });
+    }
+
+    /** A picture in the flyout with a box in its corner to take it in or out of the gallery, where there's somewhere to send it. */
+    private pickable(picture: HTMLElement, entry: PhotoEntry, at: number, label: string): HTMLElement {
+        if (!this.sharer?.ready()) return picture;
+        const item = this.stackOf(entry).items[at + 1]; // the photo, then its renderings
+        const box = <input type="checkbox" class="lscg-photo-pick" aria-label={`${label} in the gallery`} title="Add to the gallery" /> as HTMLInputElement;
+        box.checked = this._picks.has(item.url);
+        box.addEventListener("change", () => {
+            const full = !this._picks.delete(item.url) && !addPick(this._picks, item);
+            this.say(entry, full ? `A gallery holds up to ${MAX_GALLERY}.` : "");
+        });
+        return <span class="lscg-photo-pickable">{picture}{box}</span> as HTMLElement;
+    }
+
+    private async shareGallery(to: number | "room", name: string): Promise<void> {
+        if (this._sendingGallery) return;
+        this._sendingGallery = true;
+        try {
+            const say = (text: string) => { if (this.current) this.say(this.current, text); };
+            if (await postGallery(this.stackHost(), [...this._picks.values()], to, name, say)) {
+                this._picks.clear();
+                this.refresh();
+            }
+        } finally {
+            this._sendingGallery = false;
+        }
+    }
+
+    /** Forgets picks of pictures that are gone from here. */
+    private prunePicks(): void {
+        const kept = new Set(this._entries.flatMap(entry => [entry.url, ...entry.renders.map(r => r.url)]));
+        this._picks.forEach((item, url) => { if (item.local && !kept.has(url)) this._picks.delete(url); });
     }
 
     /** Comes up from below like a print out of an instant camera. */
@@ -754,6 +858,7 @@ class PhotoPanel {
             ];
 
         this.allowed(entry);
+        this.prunePicks();
         const sharer = this.sharer;
         // The photo, or the picture made from it that's showing in its slot.
         const shown = entry.renders[entry.shown] ?? entry;
@@ -761,7 +866,7 @@ class PhotoPanel {
         // What the picture showing was made from; the photo's own is only there if it was sent and nothing came back.
         const prompt = shown === entry ? entry.sent : (shown as PhotoRender).sent;
         const makes = entry.makes ?? [];
-        const canMake = !!entry.handOff || makes.length > 0;
+        const canMake = !!entry.handOff || makes.length > 0 || !!entry.suite;
         const available: Record<NonNullable<PhotoEntry["menu"]>, boolean> = { share: canShare, make: canMake, more: true };
         if (entry.menu && !available[entry.menu]) entry.menu = undefined;
         if (entry.confirming && (entry.menu !== "more" || entry.confirming.of !== shown.id)) entry.confirming = undefined;
@@ -822,7 +927,8 @@ class PhotoPanel {
         };
         const stage = <div class="lscg-photo-stage">
             <div class="lscg-photo-pictures">
-                <img class="lscg-photo-picture" src={shown.url} alt={shown.title} title="View full size" onClick={() => viewImage(shown.url, shown.title)} />
+                {this.pickable(<img class="lscg-photo-picture" src={shown.url} alt={shown.title} title="View full size" onClick={() => viewImage(shown.url, shown.title)} /> as HTMLElement,
+                    entry, shown === entry ? -1 : entry.shown, "This picture")}
                 {[older ? flip("Prev", -1) : null, !atNewest ? flip("Next", 1) : null]}
             </div>
             <div class="lscg-photo-rail">{rail}</div>
@@ -856,9 +962,9 @@ class PhotoPanel {
         }
         if (entry.renders.length || coming.length) {
             // What a picture came from is its hover text, so it needn't be said anywhere else.
-            const thumb = (part: PhotoPart, label: string, at: number, hover = label) =>
+            const thumb = (part: PhotoPart, label: string, at: number, hover = label) => this.pickable(
                 <button type="button" class="lscg-photo-button lscg-photo-thumb" aria-label={label} title={hover} aria-pressed={String(entry.shown === at)}
-                    onClick={() => { entry.shown = at; this.render(); }}><img src={part.url} alt="" /></button> as HTMLElement;
+                    onClick={() => { entry.shown = at; this.render(); }}><img src={part.url} alt="" /></button> as HTMLElement, entry, at, label);
             parts.push(<div class="lscg-photo-strip">
                 {thumb(entry, "Photo", -1)}
                 {slots.map(slot => {
@@ -867,11 +973,18 @@ class PhotoPanel {
                         return <span class="lscg-photo-thumb lscg-photo-pending" role="img" aria-label={`Waiting for ${w.label}`} title={`Waiting for ${w.label}…`}>
                             <span class="lscg-photo-spinner" /></span>;
                     }
-                    const label = entry.renders.length > 1 ? `Rendering ${slot.at + 1}` : "Rendering";
+                    const label = slot.render.type ? `${capitalised(slot.render.type)} (${slot.at + 1})` : entry.renders.length > 1 ? `Rendering ${slot.at + 1}` : "Rendering";
                     return thumb(slot.render, label, slot.at, slot.render.from ? `${label}: from ${slot.render.from}` : label);
                 })}
                 {canMake ? <button type="button" class="lscg-photo-button lscg-photo-thumb lscg-photo-new" aria-label="Make another rendering" title="Make another rendering"
                     onClick={toggle("make")}>{icon("add")}</button> : null}
+            </div> as HTMLElement);
+        }
+        if (this._picks.size) {
+            parts.push(<div class="lscg-photo-gallery-tray">
+                <span>{`${this._picks.size} in the gallery`}</span>
+                {sendList(this.stackHost(), "Send gallery to…", (to, name) => { void this.shareGallery(to, name); })}
+                <button type="button" class="lscg-photo-button" onClick={() => { this._picks.clear(); this.render(); }}>Clear</button>
             </div> as HTMLElement);
         }
         parts.push(<div class="lscg-photo-note" role="status">{entry.note}</div> as HTMLElement);
@@ -953,8 +1066,14 @@ class PhotoPanel {
 
         if (entry.menu === "share") {
             const people = this.sharer?.people() ?? [];
+            const room = row("room", "The room", () => { close(); void this.share(entry, shown); }) as HTMLButtonElement;
+            const silenced = this.sharer?.cannotSend?.("room");
+            if (silenced) {
+                room.disabled = true;
+                room.title = silenced;
+            }
             return pop("Share", title("Share this picture"),
-                row("room", "The room", () => { close(); void this.share(entry, shown); }),
+                room,
                 people.length ? people.map(p => { const r = row("person", p.name, () => { close(); void this.share(entry, shown, p); }); if (p.title) r.title = p.title; return r; })
                     : <div class="lscg-photo-popover-empty">No one else is here</div> as HTMLElement,
                 <hr class="lscg-photo-popover-rule" /> as HTMLElement,
@@ -1043,14 +1162,48 @@ class PhotoPanel {
                     <span><b>{m.label}</b>{m.note ? <small>{m.note}</small> : null}</span></label> as HTMLElement;
             }), poseMenu ?? null, send);
         }
+        if (entry.suite) parts.push(...this.suiteParts(entry.suite, title));
         return parts;
+    }
+
+    /** A photo suite: the backend, the parts to send it, and how many requests that is. While it's going, how far it's got. */
+    private suiteParts(suite: SuiteMenu, title: (text: string) => HTMLElement): HTMLElement[] {
+        const { running } = suite;
+        if (running) {
+            const stop = <button type="button" class="lscg-photo-button lscg-photo-send" onClick={running.stop}>{running.stopping ? "Stopping after this one…" : "Stop after this one"}</button> as HTMLButtonElement;
+            stop.disabled = running.stopping;
+            return [title(`Making ${running.at} of ${running.of}: ${running.label}`), stop];
+        }
+        const label = suite.backends.find(b => b.id === suite.backend)?.label ?? suite.backend;
+        const send = <button type="button" class="lscg-photo-button lscg-photo-send" onClick={suite.send} /> as HTMLButtonElement;
+        const relabel = () => {
+            const count = suite.zones.filter(z => z.checked && !z.disabled).length;
+            send.textContent = count ? `Send ${count} ${count === 1 ? "request" : "requests"} to ${label}` : "Pick a part";
+            send.disabled = !count;
+        };
+        relabel();
+        const backend = <label class="lscg-photo-pose">Backend
+            <select aria-label="Backend" onChange={event => suite.pickBackend((event.target as HTMLSelectElement).value)}>
+                {suite.backends.map(b => <option value={b.id} selected={b.id === suite.backend}>{b.label}</option>)}
+            </select></label> as HTMLElement;
+        const zones = <div class="lscg-photo-suite-zones">{suite.zones.map(zone => {
+            const box = <input type="checkbox" checked={zone.checked && !zone.disabled} disabled={zone.disabled}
+                onChange={() => { zone.checked = box.checked; suite.tick(zone.id, box.checked); relabel(); }} /> as HTMLInputElement;
+            return <label class="lscg-photo-check" aria-disabled={String(!!zone.disabled)} title={zone.note ?? ""}>{box}
+                <span><b>{zone.label}</b>{zone.note ? <small>{zone.note}</small> : null}</span></label>;
+        })}</div> as HTMLElement;
+        const all = <div class="lscg-photo-row">
+            <button type="button" class="lscg-photo-button" onClick={() => suite.tickAll(true)}>All</button>
+            <button type="button" class="lscg-photo-button" onClick={() => suite.tickAll(false)}>None</button>
+        </div> as HTMLElement;
+        return [title("Photo suite"), backend, zones, all, send];
     }
 
     /** The same options for the camera roll's sidebar, for the photo the stack is of. Null where there are none: a photo that was
      *  taken before this session has nothing to send it with. */
     makeFor(stackId: string, changed: () => void): HTMLElement | null {
         const entry = this._entries.find(e => String(e.id) === stackId);
-        if (!entry || (!entry.handOff && !entry.makes?.length)) return null;
+        if (!entry || (!entry.handOff && !entry.makes?.length && !entry.suite)) return null;
         const row = (name: IconName, label: string, onClick: () => void, danger = false) =>
             <button type="button" class={`lscg-photo-row-button${danger ? " lscg-photo-danger" : ""}`} onClick={onClick}>{icon(name)}<span>{label}</span></button> as HTMLElement;
         const title = (text: string) => <div class="lscg-photo-popover-title">{text}</div> as HTMLElement;
@@ -1062,6 +1215,7 @@ class PhotoPanel {
     /** The camera roll has closed: what's made from now on comes up in the flyout again. */
     rollClosed(): void {
         this._entries.forEach(entry => { entry.fromRoll = false; });
+        if (this._root) this.render(); // what's picked may have changed there
     }
 }
 

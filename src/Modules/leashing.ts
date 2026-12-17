@@ -6,6 +6,7 @@ import { GetActivityName, ICONS, LSCG_SendLocal, OnAction, SendAction, callOrigi
 import { Pairing } from "./States/PairedBaseState";
 import { ItemUseModule } from "./item-use";
 import { CollarModule } from "./collar";
+import { galleryLinks } from "PhotoArt/gallery";
 import { CommandListener, CoreModule } from "./core";
 import { emit, emitBefore } from "api/events";
 import { AnchorLabel, Anchors, DefaultZone, IsLineSource, LineSources, LineZones, ZoneOf } from "./leashing-anchors";
@@ -639,7 +640,8 @@ export class LeashingModule extends BaseModule {
             const msg = args[0];
             if (msg == "ChatRoomChat" && (args[1] as ServerChatRoomMessage)?.Type == "Chat"){
                 const data = args[1] as ServerChatRoomMessage;
-                if (this.IsCustomGagged) {
+                // A message of nothing but picture links isn't speech, and garbled they'd lead nowhere.
+                if (this.IsCustomGagged && !galleryLinks(data.Content).only) {
                     const gagIncrease = 2 * this.GaggingLeashings.length;
                     const currentGagLevel = callOriginal("SpeechGetTotalGagLevel", [Player, true]);
                     data.Content = SpeechGarbleByGagLevel(currentGagLevel + gagIncrease, data.Content);

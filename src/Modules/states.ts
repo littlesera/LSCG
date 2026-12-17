@@ -101,6 +101,11 @@ export class StateModule extends BaseModule {
         return this.States.some(s => this.GetRestriction(s, getter(s.Restrictions)));
     }
 
+    /** Whether something on the Player stops what they say in the room. */
+    get speechBlocked(): boolean {
+        return this.Enabled && this.AnyRestrictions(r => r.Speech);
+    }
+
     constructor() {
         super();
         this.SleepState = new SleepState(this);

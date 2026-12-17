@@ -1,3 +1,4 @@
+import type { PhotoZone } from "PhotoArt/framing";
 import type { BaseSettingsModel } from "./base";
 import type { RemoteAccessLevel } from "utils";
 
@@ -74,4 +75,7 @@ export interface PhotoArtSettingsModel extends PhotoArtPublicSettingsModel {
     fillChat: boolean;
     /** Whether the last photos are kept in this browser, to be there again after logging back in. */
     keepPhotos: boolean;
+    /** The parts ticked for the last photo suite, and the backend it went to. Not set until one has been sent. */
+    suiteZones?: PhotoZone[];
+    suiteBackend?: PhotoBackend;
 }

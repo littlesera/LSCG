@@ -901,6 +901,12 @@
 		}
 	}
 
+	// A photo suite's parts, two to a row.
+	.lscg-photo-suite-zones {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
 	// Quiet: a small line above the send button, easy to miss until you want it.
 	.lscg-photo-pose {
 		display: flex;
@@ -1064,6 +1070,145 @@
 		width: 100%;
 		margin-top: var(--lscg-photo-gap);
 	}
+}
+
+// Picture links in chat, under the message they're in.
+// Each of these is given a display somewhere, which would otherwise beat being hidden.
+.lscg-chat-gallery-text[hidden],
+.lscg-chat-gallery [hidden] {
+	display: none !important;
+}
+
+.lscg-chat-gallery {
+	.lscg-chat-gallery-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5em;
+		overflow-wrap: anywhere;
+
+		// What's in it has a line to itself, with the buttons together under it however long the domain is.
+		> span {
+			flex-basis: 100%;
+		}
+	}
+
+	.lscg-chat-gallery-button {
+		cursor: pointer;
+		font: inherit;
+		padding: 0 0.6em;
+	}
+
+	// The arrows either side of the picture, and where it is in the run underneath.
+	.lscg-chat-gallery-slider {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: stretch;
+		gap: 0.3em;
+		max-width: 24em;
+		padding: 0.3em 0;
+	}
+
+	.lscg-chat-gallery-slide {
+		grid-column: 2;
+		cursor: pointer;
+		font: inherit;
+		height: 18em;
+		overflow: hidden;
+		padding: 0;
+
+		img {
+			display: block;
+			width: 100%;
+			height: 100%;
+			object-fit: contain;
+		}
+	}
+
+	.lscg-chat-gallery-arrow {
+		cursor: pointer;
+		font: inherit;
+		font-size: 1.6em;
+		padding: 0 0.3em;
+
+		&:first-child {
+			grid-column: 1;
+		}
+	}
+
+	.lscg-chat-gallery-count {
+		grid-column: 1 / -1;
+		text-align: center;
+	}
+}
+
+// What's been picked for a gallery, in the camera roll.
+.lscg-photo-viewer.lscg-photo-stacks {
+	.lscg-photo-gallery-tray {
+		flex: none;
+		align-items: center;
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+}
+
+// The box in a picture's upper right corner, in the flyout. The wrapper fits the picture, so the box sits on it.
+.lscg-photo-panel .lscg-photo-pickable {
+	position: relative;
+	display: flex;
+	flex: none;
+	min-width: 0;
+	max-width: 100%;
+
+	.lscg-photo-pick {
+		appearance: auto;
+		position: absolute;
+		top: 3px;
+		right: 3px;
+		width: 1.1em;
+		height: 1.1em;
+		margin: 0;
+		cursor: pointer;
+	}
+}
+
+.lscg-photo-panel .lscg-photo-pictures > .lscg-photo-pickable {
+	flex: 0 1 auto;
+	align-self: center;
+}
+
+.lscg-photo-panel .lscg-photo-gallery-tray {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--lscg-photo-gap);
+}
+
+// A tick on what's picked for a gallery, over the picture.
+.lscg-photo-stacks :is(.lscg-photo-thumb, .lscg-photo-stack)[data-picked="true"] {
+	position: relative;
+
+	&::after {
+		content: "✓";
+		position: absolute;
+		top: 2px;
+		right: 2px;
+		padding: 0 0.3em;
+		background: var(--lscg-background-color);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		color: var(--lscg-text-color);
+		font-weight: bold;
+		line-height: 1.3;
+		pointer-events: none;
+	}
+}
+
+.lscg-photo-row-button:disabled {
+	cursor: default;
+	opacity: 0.5;
 }
 
 // The camera roll: past photos as stacks, a photo with everything made from it.

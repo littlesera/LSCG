@@ -192,6 +192,7 @@ type LSCGActivityPrerequisite = ActivityPrerequisite
     | "CanHoldLeash"
     | "CanSelfPenetrateMouth"
     | "CanSlapWithItem"
+    | "CanPhotoSuite"
     | "CanLetGoOfLeash"
     | "CanPourIntoFunnel"
     | "CanSquirt"

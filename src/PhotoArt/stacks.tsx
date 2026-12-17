@@ -2,6 +2,7 @@
 // one is what's on the player's own host (grouped by the name a photo and its pictures share). It only lists and posts:
 // nothing here is downloaded, changed or deleted.
 import { h } from "tsx-dom";
+import { galleryLink, linkMessages } from "./gallery";
 import { icon } from "./icons";
 import type { HistoryItem } from "./share";
 
@@ -10,6 +11,8 @@ export interface StackItem {
     url: string;
     /** "Photo", "Rendering 2". */
     label: string;
+    /** What it's called instead of its number, where it's of a part of its own: a photo suite's "Foot pic (2)". */
+    name?: string;
     /** Where it's been uploaded to, if it has. */
     link?: string;
     /** Kept by this browser, so it can be opened in the flyout. Without this it's only on the host. */
@@ -40,6 +43,8 @@ export interface StackHost {
     /** Whether the host can take an upload back off. */
     hostRemoves(): boolean;
     people(): { id: number; name: string; title?: string }[];
+    /** Why a link couldn't be posted there now, if it couldn't. */
+    cannotSend?(to: number | "room"): string | null;
     toRoom(link: string): void;
     /** A message if it couldn't be sent. */
     toPerson(id: number, link: string): string | null;
@@ -55,6 +60,8 @@ export interface StackHost {
     /** The options to make another rendering of a stack's photo, for a sidebar: null if this browser can't make from it. `changed`
      *  is called once they have been sent, to redraw. */
     makeFor?(stack: Stack, changed: () => void): HTMLElement | null;
+    /** What's picked for a gallery, where the flyout picks too: without it the roll keeps its own. */
+    picks?: Map<string, StackItem>;
     /** Calls back when a photo, or what's made from it, changes. Returns how to stop. */
     watch?(callback: () => void): () => void;
     /** The roll has closed. */
@@ -80,7 +87,11 @@ export function stacksFromHistory(items: HistoryItem[]): Stack[] {
             id, title: (sorted.find(i => i.title && (i.type || i.room)) ?? sorted.find(i => i.title))?.title ?? "Photo",
             subjects: sorted.find(i => i.subjects.length)?.subjects ?? [], type: say("type"), room: say("room"),
             date: say("date"),
-            items: sorted.map(i => ({ url: i.url, link: i.url, label: i.n ? `Rendering ${i.n}` : "Photo" })),
+            items: sorted.map(i => {
+                // A photo suite's pictures are each of a part, which their labels say.
+                const name = sorted[0].type === "photo suite" && i.n && i.type ? `${i.type.charAt(0).toUpperCase()}${i.type.slice(1)} (${i.n})` : undefined;
+                return { url: i.url, link: i.url, label: name ?? (i.n ? `Rendering ${i.n}` : "Photo"), name };
+            }),
         };
     });
     return stacks.some(s => s.date) ? stacks.sort((a, b) => (b.date ?? 0) - (a.date ?? 0)) : stacks;
@@ -97,7 +108,7 @@ export function mergeStacks(local: Stack[], remote: Stack[]): Stack[] {
         taken.add(twin);
         // The twin's photo is the one here, even if this browser hasn't an address for it yet.
         const more = twin.items.filter(i => !links.has(i.url) && i.label !== "Photo");
-        const items = [...stack.items, ...more].map((item, i) => ({ ...item, label: i ? `Rendering ${i}` : "Photo" }));
+        const items = [...stack.items, ...more].map((item, i) => ({ ...item, label: item.name ?? (i ? `Rendering ${i}` : "Photo") }));
         return {
             ...stack, items,
             subjects: stack.subjects.length ? stack.subjects : twin.subjects, type: stack.type ?? twin.type, room: stack.room ?? twin.room,
@@ -181,6 +192,89 @@ export function stackCaption(stack: Stack): string {
     return [stack.type, stack.room, count > 0 ? `${count} ${count === 1 ? "rendering" : "renderings"}` : ""].filter(v => !!v).join(" · ");
 }
 
+/** The most pictures picked for one gallery. */
+export const MAX_GALLERY = 50;
+
+/** Picks a picture for the gallery, if there's room for it. */
+export function addPick(picks: Map<string, StackItem>, item: StackItem): boolean {
+    if (!picks.has(item.url) && picks.size >= MAX_GALLERY) return false;
+    picks.set(item.url, item);
+    return true;
+}
+
+/** What sending takes from the game. */
+export type PhotoSender = Pick<StackHost, "people" | "cannotSend" | "toRoom" | "toPerson">;
+
+/** A list of where to send something: the room first, then each of the others in it, as the flyout's Share menu has them. */
+export function sendList(host: PhotoSender, label: string, send: (to: number | "room", name: string) => void): HTMLSelectElement {
+    const here = host.people();
+    const menu = <select class="lscg-photo-send-to" aria-label={label} title="Post in the room, or send to someone in it">
+        <option value="">{label}</option>
+        <option value="room">The room</option>
+        {here.length
+            ? here.map(p => <option value={String(p.id)} title={p.title}>{p.name}</option>)
+            : <option value="none" disabled>No one else is here</option>}
+    </select> as HTMLSelectElement;
+    // Whether the room can be posted in is looked at again as the list is opened.
+    const room = menu.querySelector<HTMLOptionElement>('option[value="room"]')!;
+    const check = () => {
+        const why = host.cannotSend?.("room");
+        room.disabled = !!why;
+        room.textContent = why ? "The room (you can't post there now)" : "The room";
+        room.title = why ?? "";
+    };
+    check();
+    menu.addEventListener("pointerdown", check);
+    menu.addEventListener("focus", check);
+    menu.addEventListener("change", () => {
+        const picked = menu.value;
+        const name = menu.selectedOptions[0]?.textContent ?? "";
+        menu.value = "";
+        const to = picked === "room" ? picked : Number(picked);
+        if (to) send(to, name);
+    });
+    return menu;
+}
+
+/** Posts in the room or to one person, saying how it went. */
+function postTo(host: PhotoSender, to: number | "room", name: string, messages: string[], say: (text: string) => void): boolean {
+    const why = host.cannotSend?.(to); // it may have changed while the links were got
+    if (why) {
+        say(why);
+        return false;
+    }
+    let failed: string | null = null;
+    for (const message of messages) {
+        if (to === "room") host.toRoom(message);
+        else if ((failed = host.toPerson(to, message))) break;
+    }
+    say(failed ?? (to === "room" ? "Shared with the room." : `Sent to ${name}.`));
+    return !failed;
+}
+
+/** The picked pictures go as ordinary links, in as few messages as hold them, which LSCG shows as one gallery. Any not
+ *  uploaded yet is first. Resolves to whether they went. */
+export async function postGallery(host: PhotoSender, items: StackItem[], to: number | "room", name: string, say: (text: string) => void): Promise<boolean> {
+    const why = host.cannotSend?.(to);
+    if (why) {
+        say(why);
+        return false;
+    }
+    const max = typeof ServerChatMessageMaxLength === "number" ? ServerChatMessageMaxLength : 1000;
+    const links: string[] = [];
+    for (const item of items) {
+        say(`Getting link ${links.length + 1} of ${items.length}…`);
+        const link = item.link ?? (await item.ensure?.()) ?? null;
+        if (!link || link.length > max || !galleryLink(link)) {
+            say(!link ? "One of them has no link and can't be uploaded, so nothing was sent."
+                : "One link can't be shown in a gallery (it needs https, a domain name and a picture's file name), so nothing was sent.");
+            return false;
+        }
+        links.push(link);
+    }
+    return links.length > 0 && postTo(host, to, name, linkMessages(links, max), say);
+}
+
 export function openStacks(host: StackHost): void {
     const dialog = <dialog class="lscg-photo-viewer lscg-photo-stacks" aria-label="Camera roll" /> as HTMLDialogElement;
     const note = <div class="lscg-photo-note" role="status" /> as HTMLElement;
@@ -200,38 +294,27 @@ export function openStacks(host: StackHost): void {
     let asking: "item" | "stack" | undefined; // a delete waiting to be confirmed, for the stack and picture showing
     let makeOpen = false; // the sidebar for making another rendering of the stack picked
     const side = <div class="lscg-photo-stack-side" hidden /> as HTMLElement;
+    const picks = host.picks ?? new Map<string, StackItem>(); // picked for a gallery, by address, in the order they were picked
+    const tray = <div class="lscg-photo-row lscg-photo-gallery-tray" hidden /> as HTMLElement;
+    let sending = false;
 
     const button = (label: string, onClick: () => void, glyph?: Parameters<typeof icon>[0]) =>
         <button type="button" class="lscg-photo-button" onClick={onClick}>{glyph ? icon(glyph) : null}{label}</button> as HTMLButtonElement;
 
-    /** "Send to…": the room first, then each of the others in it, as the flyout's Share menu has them. Picking one posts the link
-     *  there. The room is read as it is now, each time. */
-    const sendTo = (item: StackItem) => {
-        const here = host.people();
-        const menu = <select class="lscg-photo-send-to" aria-label="Send to" title="Post the link in the room, or send it to someone in it">
-            <option value="">Send to…</option>
-            <option value="room">The room</option>
-            {here.length
-                ? here.map(p => <option value={String(p.id)} title={p.title}>{p.name}</option>)
-                : <option value="none" disabled>No one else is here</option>}
-        </select> as HTMLSelectElement;
-        menu.addEventListener("change", () => {
-            const picked = menu.value;
-            const name = menu.selectedOptions[0]?.textContent;
-            menu.value = "";
-            if (picked === "room") {
-                withLink(item, link => { host.toRoom(link); note.textContent = "Shared with the room."; });
-                return;
-            }
-            const id = Number(picked);
-            if (!id) return;
-            withLink(item, link => {
-                const failed = host.toPerson(id, link);
-                note.textContent = failed ?? `Sent to ${name}.`;
-            });
-        });
-        return menu;
+    const sendMenu = (label: string, send: (to: number | "room", name: string) => void) => sendList(host, label, send);
+
+    /** Says why, if nothing can be sent there now. */
+    const refused = (to: number | "room"): boolean => {
+        const why = host.cannotSend?.(to);
+        if (why) note.textContent = why;
+        return !!why;
     };
+
+    const post = (to: number | "room", name: string, link: string) => postTo(host, to, name, [link], text => { note.textContent = text; });
+
+    const sendTo = (item: StackItem) => sendMenu("Send to…", (to, name) => {
+        if (!refused(to)) withLink(item, link => post(to, name, link));
+    });
 
     const linkOf = async (item: StackItem) => item.link ?? (await item.ensure?.()) ?? null;
     const withLink = (item: StackItem, then: (link: string) => void) => {
@@ -239,6 +322,40 @@ export function openStacks(host: StackHost): void {
             if (link) then(link);
             else note.textContent = "There's no link for it: it hasn't been uploaded, and can't be.";
         });
+    };
+
+    const sendGallery = async (to: number | "room", name: string) => {
+        if (sending) return;
+        sending = true;
+        try {
+            if (await postGallery(host, [...picks.values()], to, name, text => { note.textContent = text; })) {
+                picks.clear();
+                drawTray();
+                markChosen();
+                drawDetail();
+            }
+        } finally {
+            sending = false;
+        }
+    };
+
+    const drawTray = () => {
+        tray.hidden = !picks.size;
+        tray.replaceChildren(...(picks.size ? [
+            <span>{`${picks.size} in the gallery`}</span> as HTMLElement,
+            sendMenu("Send gallery to…", (to, name) => { void sendGallery(to, name); }),
+            button("Clear", () => { picks.clear(); drawTray(); markChosen(); drawDetail(); }),
+        ] : []));
+    };
+
+    const togglePick = (item: StackItem) => {
+        if (!picks.delete(item.url) && !addPick(picks, item)) {
+            note.textContent = `A gallery holds up to ${MAX_GALLERY}.`;
+            return;
+        }
+        drawTray();
+        markChosen();
+        drawDetail();
     };
 
     const drawDetail = () => {
@@ -261,6 +378,8 @@ export function openStacks(host: StackHost): void {
             const gone = (picture === undefined ? stack.items : [stack.items[picture]]).flatMap(i => i.link ? [i.link] : []);
             note.textContent = "Deleting…";
             const message = await host.remove(stack, picture);
+            gone.concat((picture === undefined ? stack.items : [stack.items[picture]]).map(i => i.url)).forEach(url => picks.delete(url));
+            drawTray();
             // What the host listed has what was taken off it left out, if all of it was. Anything it kept is still there.
             if (!message) remote = remote.map(s => ({ ...s, items: s.items.filter(i => !gone.includes(i.url)) })).filter(s => s.items.length);
             rebuild();
@@ -294,7 +413,7 @@ export function openStacks(host: StackHost): void {
         ] : []));
         detail.replaceChildren(
             <div class="lscg-photo-strip">{stack.items.map((it, i) =>
-                <button type="button" class="lscg-photo-thumb" aria-label={it.label} aria-pressed={String(i === at)} title={it.label}
+                <button type="button" class="lscg-photo-thumb" aria-label={it.label} aria-pressed={String(i === at)} title={it.label} data-picked={String(picks.has(it.url))}
                     onClick={() => { at = i; asking = undefined; drawDetail(); }}><img src={it.url} alt="" /></button>)}
             </div> as HTMLElement,
             <div class="lscg-photo-stack-info"><b>{stack.title}</b><br />{[stack.subjects.join(", "), stackCaption(stack), dayOf(stack.date)].filter(v => !!v).join(" · ")}</div> as HTMLElement,
@@ -310,6 +429,7 @@ export function openStacks(host: StackHost): void {
                     }
                 }, "link")}
                 {sendTo(item)}
+                {button(picks.has(item.url) ? "Take out of gallery" : "Add to gallery", () => togglePick(item))}
                 {make ? button(makeOpen ? "Hide making" : "Make a rendering", () => { makeOpen = !makeOpen; drawDetail(); }, "add") : null}
                 {deletableItem ? button("Delete rendering", () => { asking = "item"; drawDetail(); }, "delete") : null}
                 {deletable ? button(whole ? "Delete photo" : "Delete stack", () => { asking = "stack"; drawDetail(); }, "delete") : null}
@@ -353,7 +473,7 @@ export function openStacks(host: StackHost): void {
     const rowElement = (row: StackRow): HTMLElement => {
         const element = (row.kind === "day"
             ? <h3 class="lscg-photo-day"><span>{row.day}</span></h3>
-            : <div class="lscg-photo-stack-row">{row.stacks!.map(stack => { const c = card(stack); drawn.set(stack, c); return c; })}</div>) as HTMLElement;
+            : <div class="lscg-photo-stack-row">{row.stacks!.map(stack => { const c = card(stack); markCard(c, stack); drawn.set(stack, c); return c; })}</div>) as HTMLElement;
         element.style.top = `${row.top}em`;
         element.style.height = `${row.height}em`;
         if (row.kind === "cards") element.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
@@ -392,7 +512,11 @@ export function openStacks(host: StackHost): void {
         mount();
     };
 
-    const markChosen = () => drawn.forEach((element, stack) => element.setAttribute("aria-pressed", String(stack === chosen)));
+    const markCard = (element: HTMLElement, stack: Stack) => {
+        element.setAttribute("aria-pressed", String(stack === chosen));
+        element.setAttribute("data-picked", String(stack.items.some(i => picks.has(i.url))));
+    };
+    const markChosen = () => drawn.forEach(markCard);
 
     grid.addEventListener("scroll", mount);
     const resizing = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (columnsFor() !== columns) relayout(); else mount(); }) : undefined;
@@ -408,6 +532,7 @@ export function openStacks(host: StackHost): void {
             <button type="button" class="lscg-photo-button lscg-photo-chip" aria-pressed={String(who === name)} onClick={() => { who = name; draw(); }}>{label}</button> as HTMLElement;
         chips.replaceChildren(...(names.length > 1 ? [chip("Everyone", ""), ...names.map(n => chip(n, n))] : []));
 
+        drawTray(); // what's picked may have changed in the flyout
         shown = filterStacks(stacks, search.value, who);
         if (loading === 0) note.textContent = stacks.length ? `${shown.length} of ${stacks.length}` : host.bucket ? "No photos here or on your host yet." : "No photos kept in this browser yet.";
         if (chosen && !shown.includes(chosen)) chosen = undefined;
@@ -460,7 +585,7 @@ export function openStacks(host: StackHost): void {
         chips,
         note,
         <div class="lscg-photo-stack-body">
-            <div class="lscg-photo-stack-main">{grid}{detail}</div>
+            <div class="lscg-photo-stack-main">{grid}{tray}{detail}</div>
             {side}
         </div> as HTMLElement,
     );

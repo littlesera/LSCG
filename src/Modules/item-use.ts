@@ -9,7 +9,7 @@ import { InjectorModule } from "./injector";
 import { CommandListener } from "./core";
 import type { PhotoArtModule } from "./photo-art";
 import { distanceTo } from "PhotoArt/duo";
-import { customRoomURL, frameSelfie, heldCamera } from "PhotoArt/describe";
+import { customRoomURL, frameAtArmsLength, frameSelfie, heldCamera } from "PhotoArt/describe";
 import { PhotoZone, ZONE_ACTIVITIES } from "PhotoArt/framing";
 import { ICONS } from "../utils";
 
@@ -1494,6 +1494,34 @@ export class ItemUseModule extends BaseModule {
             CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
         });
 
+		// One photo, sent once for each part picked in the flyout. Only with somewhere to send it.
+		this.activities.AddActivity({
+			Activity: <Activity>{
+				Name: "TakePhotoSuite" as ActivityName,
+				MaxProgress: 50,
+				MaxProgressSelf: 50,
+				Prerequisite: ["UseHands", "Needs-CameraItem"],
+			},
+			CustomPrereqs: [{ Name: "CanPhotoSuite", Func: () => !!getModule<PhotoArtModule>("PhotoArtModule")?.Enabled }],
+			Targets: [
+				<ActivityTarget>{
+					Name: "ItemArms",
+					TargetLabel: "Take Photo Suite",
+					TargetSelfLabel: "Take Selfie Suite",
+					SelfAllowed: true,
+					TargetAction: "SourceCharacter snaps a set of photos of TargetCharacter.",
+					TargetSelfAction: "SourceCharacter takes a set of selfies.",
+				},
+			],
+			CustomAction: {
+				Func: (target) => {
+					this.TakePhotoSuite(target, this.quiet);
+					return !this.quiet;
+				},
+			},
+			CustomImage: "Assets/Female3DCG/ClothAccessory/Preview/Camera1.png",
+		});
+
 		// A photo of one part of someone: the picture still shows the whole of them, and the prompt says what to frame.
 		for (const zone of ZONE_ACTIVITIES) {
 			this.activities.AddActivity({
@@ -1575,6 +1603,13 @@ export class ItemUseModule extends BaseModule {
 		frameSelfie(zone);
 		this.notifyPhoto(C, silent);
 		this.finishPhoto(C, zone);
+	}
+
+	TakePhotoSuite(C: Character | null, silent = false) {
+		if (!C) return;
+		frameAtArmsLength();
+		this.notifyPhoto(C, silent);
+		getModule<PhotoArtModule>("PhotoArtModule")?.OnPhotoSuite(C, this.RenderPhoto(C), this.RenderPhoto(C, false));
 	}
 
 	/** Draws the pictures and hands them over: a flyout with the options to send it out, if those are on. */

@@ -15,8 +15,19 @@
             },
             {
                 "kind": "new",
+                "title": "Photo galleries in chat",
+                "summary": "Picture links in chat or a whisper can be flipped through in a slider, however they were posted. Nothing loads until you click Show. To send up to 50 together, use Add to gallery in the camera roll, or tick the boxes on pictures in the Photos panel."
+            },
+            {
+                "kind": "new",
                 "title": "Photos of one part",
-                "summary": "Take Photo can be aimed at the eyes, mouth, portrait, neck, chest, tummy, booty, thighs, feet or hand, each framed and posed for that part. Tummy pics can include hands.",
+                "summary": "Take Photo can be aimed at the eyes, mouth, portrait, neck, chest, tummy, booty, thighs, feet, toes or hand, each framed and posed for that part. Tummy pics can include hands. Eyes, mouth and portrait photos name your piercings and face jewelry.",
+                "enabledBy": "PhotoArtModule.enabled"
+            },
+            {
+                "kind": "new",
+                "title": "Photo suite",
+                "summary": "Take Photo Suite, on the arms, takes one photo and sends it to a backend once for each part you tick, keeping the results together.",
                 "enabledBy": "PhotoArtModule.enabled"
             },
             {

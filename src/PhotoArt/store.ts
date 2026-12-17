@@ -42,6 +42,10 @@ export interface SavedPhoto {
     labels?: ShareLabels;
     /** What it was taken as, to make more from it: kept on the photo itself, not its pictures. */
     job?: SavedJob;
+    /** For a photo suite, what it was taken as for each part. */
+    suiteJobs?: Partial<Record<PhotoZone, SavedJob>>;
+    /** What a picture is of, where that differs from its photo: a suite's are each of a part. */
+    type?: string;
 }
 
 export interface PhotoStore {

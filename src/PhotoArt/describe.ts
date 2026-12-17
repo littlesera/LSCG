@@ -8,6 +8,7 @@ import { facesCamera, framingFor, mirrorPossible, partPoolFor, partPoseFor, Part
 import { ONE_CHARACTER_AVOID } from "./quality";
 import { fidelityFor, guardsFor, keepFor, ONLY_AS_SHOWN, posingFor, reachesLegs, Region, regionsOf, shotNeeds, zoneKeeps, zoneSays, zoneShows } from "./shot";
 import { ECHO_EYE_LAYERS } from "./echoEyes";
+import { isFaceJewelry, isPiercingSet, PiercingSpot, piercingsOf } from "./piercings";
 import { EXPRESSION_SLOTS, faceOf, faceShown, faceTags, faceWords } from "./expression";
 import { stateTags } from "./tags";
 
@@ -47,6 +48,9 @@ const COSPLAY_NOT_EXPOSED = /studentoutfit|schoolbag|lolita/i;
 
 /** Clothing mods add extra layers of a slot as "Cloth_something". */
 const slotOf = (item: Item) => (item.Asset.Group.Name as string).split("_")[0];
+
+/** The piercings a close shot of the eyes or mouth has in frame, for tags; other shots tag all they show. */
+const IN_FRAME: Partial<Record<PhotoZone, PiercingSpot[]>> = { eyes: ["brow", "upper", "nose"], mouth: ["nose", "cheek", "lip", "tongue"] };
 
 /** What's worn close to the body, and the clothing that goes over it. */
 const UNDER_CLOTHES = [
@@ -271,6 +275,11 @@ export function frameSelfie(zone: PhotoZone = "body"): void {
     mirrorShot = mirrorPossible(zone) && MIRROR_ROOM.test(room) && (BATHROOM.test(room) || Math.random() < 0.5);
 }
 
+/** For one picture that many prompts are written from: not every part can be seen in a mirror, so none of them is. */
+export function frameAtArmsLength(): void {
+    mirrorShot = false;
+}
+
 /** At arm's length your phone is what's taking the picture, so it can't be in it. A mirror shows it. */
 export const heldCamera = (C: Character, item: Item) => ownCamera(C, item) && !mirrorShot;
 
@@ -430,13 +439,21 @@ const slotLabel = (description: string) => description
     .replace(/\s+\d+$/, "").trim();
 
 /** Things worn in the shoe slots that aren't shoes: a model told "Shoes: Toe Rings" draws shoes. */
-const NOT_FOOTWEAR = /toe ?ring|toe ?nail|anklet|ankle ?(chain|bracelet)|foot ?(jewel|chain)|pedicure|barefoot/i;
+const NOT_FOOTWEAR = /toe ?ring|toe ?nail|anklet|ankle ?(chain|bracelet)|foot ?(jewel|chain)|pedicure|barefoot|toe ?(cuff|tie|tape)|zip ?ties/i;
 /** Footwear: what is worn in the shoe slots, except for jewellery and nail polish on the feet. */
 const isFootwear = (item: Item) => ["Shoes", "ItemBoots"].includes(slotOf(item)) && !NOT_FOOTWEAR.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`);
+/** Footwear that leaves the toes out. */
+const OPEN_TOED = /sandal|geta|peep.?toe|open.?toe|flip.?flop|stirrup/i;
+const coversToes = (item: Item) => isFootwear(item) && !OPEN_TOED.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`);
 const SOCK_SLOTS = ["Socks", "SocksLeft", "SocksRight"];
+/** Jewellery, polish and pads are worn where socks are too, add-ons' especially (the Chinese is for toenail, toe, ring and anklet). */
+const NOT_SOCK = /knee ?pads?|nail ?(polish|paint|art|varnish)|jewel|chain|指甲|趾甲|脚趾|戒|脚链/i;
 /** Leg and foot warmers are worn where socks are, but cover no foot: the toes and the sole are bare below them. */
 const FOOTLESS = /warmer|footless/i;
 const isFootless = (item: Item) => SOCK_SLOTS.includes(slotOf(item)) && FOOTLESS.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`);
+/** Whether it's a sock or stocking, going by what it's called: something that covers the foot. */
+const isSock = (item: Item) => SOCK_SLOTS.includes(slotOf(item)) && !isFootless(item)
+    && ![NOT_SOCK, NOT_FOOTWEAR].some(not => not.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`));
 
 /** "Hat: Bandana", so a name is never read without knowing what kind of thing it is. Left off where the name already
  *  says ("Mary Jane Shoes"), and for items, which are listed with where they are. */
@@ -445,7 +462,9 @@ function withSlot(item: Item, name: string): string {
     if (group.Category === "Item") return name;
     // What is worn on the feet but isn't a shoe is "Feet", so it isn't taken for footwear.
     const label = grownUp(slotLabel(overless(group.Description)));
-    const slot = /^shoes$/i.test(label) && !isFootwear(item) ? "Feet" : label;
+    const onFoot = (/^shoes$/i.test(label) && !isFootwear(item))
+        || (SOCK_SLOTS.includes(slotOf(item)) && !isSock(item) && !isFootless(item) && !/knee/i.test(item.Asset.Name));
+    const slot = onFoot ? "Feet" : label;
     const plain = (text: string) => text.toLowerCase().replace(/\s/g, "");
     const said = slot.split(" ").some(word => plain(name).includes(plain(word).replace(/s$/, "")));
     return !slot || said ? name : `${slot}: ${name}`;
@@ -1238,7 +1257,8 @@ interface ItemWording {
     /** What tag-based models are told of it. */
     tags: string[];
     /** Its entry in the description, given the name of what it's under and what its crafter said of it. */
-    entry(under?: string, craft?: string): string;
+    /** `spots` names only the piercings there; without it, all of them. */
+    entry(under?: string, craft?: string, spots?: PiercingSpot[]): string;
 }
 
 /** Every way a worn item is reworded for the prompt. The description, a close shot's list of what to keep, the notes on what
@@ -1285,19 +1305,28 @@ function itemWording(C: Character, items: Item[], { zone, covered, mirrorButt }:
         // A decal's name isn't sent: models letter it wherever they like, and "Hogtied" as a tag would pose them so.
         const decal = slotOf(item) === "Decals" || textOnlyBib(item); // a bib worn for its lettering reads as printed lettering
 
+        const pierced = piercingsOf(item, baseGroup(item));
+        // Close on the eyes or mouth, only the piercings in the frame are tagged: an ear tagged there has it drawn.
+        const piercedTags = pierced.filter(({ spot }) => !IN_FRAME[zone] || IN_FRAME[zone]!.includes(spot)).flatMap(found => found.tags);
+        // A piercing set is only its piercings: its own name says nothing more.
+        const chosenSet = isPiercingSet(item) && !!item.Property?.TypeRecord;
+
         const tags = (): string[] => {
             if (decal) return top ? ["print shirt"] : [];
+            if (chosenSet) return piercedTags;
             if (eyes && isEye(item)) return item === firstEye ? eyes.tags.filter(tag => !!tag) : [];
-            if (isBody(item)) return color ? [`${color} ${BODY_PART_WORD(baseGroup(item))}`] : [];
+            if (isBody(item)) return [color ? `${color} ${BODY_PART_WORD(baseGroup(item))}` : "", ...piercedTags].filter(v => !!v);
             const nailTags = nails.map(({ word, color: fill }) => [fill && colorName(fill), word].filter(v => !!v).join(" "));
             if (item.Asset.Name === "Fingernails") return nailTags;
             const tag = [color, name.toLowerCase().replace(/ ?\d+$/, "")].filter(v => !!v).join(" ");
-            return [tag, style ?? "", ...nailTags].filter(v => !!v);
+            return [tag, style ?? "", ...nailTags, ...piercedTags].filter(v => !!v);
         };
 
-        const entry = (under?: string, craft?: string): string => {
+        const entry = (under?: string, craft?: string, spots?: PiercingSpot[]): string => {
+            const said = pierced.filter(({ spot }) => !spots || spots.includes(spot)).map(found => found.said);
+            if (chosenSet && !said.length) return "";
             if (eyes && isEye(item)) return item === firstEye ? eyes.description : "";
-            if (isLips(item) && !colors.length) return ""; // uncoloured lips are nothing to say
+            if (isLips(item) && !colors.length && !said.length) return ""; // uncoloured, unpierced lips are nothing to say
             if (decal) return `Printed logo on the chest${top ? ` of the ${nameFor(top)}` : ""} (copy it from the picture)`;
             const group = item.Asset.Group;
             const details = [
@@ -1305,6 +1334,7 @@ function itemWording(C: Character, items: Item[], { zone, covered, mirrorButt }:
                 isLips(item) ? "" : style, // a ring in the lip is not something to read as a style
                 group.Category === "Item" ? `on ${words(group.Description || group.Name.replace(/^Item/, ""))}` : "",
                 colors.join(" and "),
+                said.length ? `with ${said.join(", ")}` : "",
                 // Faded part way: drawn solid, it would hide what the reference shows through it.
                 !isBody(item) && sheer(item) ? "see-through" : "",
                 under ? `under the ${under}${ONLY_AS_SHOWN}` : "",
@@ -1347,7 +1377,7 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     // The expression they're wearing, from the parts that show: an expression on a hidden mouth isn't in the picture.
     const face = faceOf(C.Appearance.filter(item => EXPRESSION_SLOTS.includes(item.Asset.Group.Name) && shows(C, item)));
     const closed = face.closed && !covered.eyes;
-    const selfieText = selfie(C, items, zone, !!covered.eyes || closed);
+    const selfieText = selfie(C, items, zone, !!covered.eyes || closed || !!face.eyes?.rolled);
     // In a mirror the picture can be of them full length, so all of what they wear is in it.
     const mirrorButt = zone === "butt" && mirrorShot && !!selfieText;
     const wordingOf = itemWording(C, items, { zone, covered, mirrorButt });
@@ -1380,8 +1410,9 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     // What the face can't show: covered, or for a picture of the eyes alone, the mouth. Nor is anything asked of it that
     // its own expression already settles.
     const unseen = {
-        eyes: covered.eyes || closed || zone === "mouth", mouth: covered.mouth || expression.mouth || zone === "eyes",
-        brows: expression.brows, expression: faceWords(expression),
+        eyes: covered.eyes || closed || zone === "mouth" || !!expression.eyes?.rolled, mouth: covered.mouth || expression.mouth || zone === "eyes",
+        // Tears or drool alone leave their expression open.
+        brows: expression.brows, expression: faceWords({ ...expression, tears: undefined, drool: undefined }),
     };
     const basePose = state.pet?.pose ?? poseText(C, poses);
     // Something is only suggested where nothing holds the body: standing, with no restraint placing a limb. A whole body
@@ -1397,9 +1428,11 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     // Not wearing shoes is something to say: a model draws heels on anyone it isn't told otherwise.
     const shod = items.some(isFootwear);
     // Warmers leave the foot bare, so only socks proper cover it.
-    const socked = items.some(item => SOCK_SLOTS.includes(slotOf(item)) && !isFootless(item));
+    const socked = items.some(isSock);
     const barefoot = !shod && !socked;
     const warmers = !shod && items.some(isFootless);
+    // Close on the toes, open-toed shoes leave them as they'd be without: bare, or in their socks.
+    const openShoes = zone === "toes" && !items.some(coversToes);
     const posed = free && !handsBehind;
     const longHair = items.some(item => baseGroup(item) === "HairBack" && !/none|bald|shaved/i.test(item.Asset.Name));
     const gagged = !!covered.mouth || items.some(item => /^ItemMouth\d?$/.test(baseGroup(item)));
@@ -1420,7 +1453,7 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     const named = self.hideItems ? stateTags([], poses) : inFrame;
     const listed = self.hideItems ? [] : shown;
     const placed = named.placed.length > 1 ? `${named.placed.slice(0, -1).join(", ")} and ${named.placed.at(-1)}` : named.placed[0];
-    const framing = framingFor(zone, !!selfieText, part, { blind: !!covered.eyes, shod: shod || socked, shoes: shod, warmers, mirror: mirrorShot, waist, handsBehind, armsPose: posesOf(C).find(pose => ARMS_BEHIND.includes(pose) && pose !== "Hogtied"), handsDressed: items.some(onHands), hogtied, look: drawn.look, gagged, closed });
+    const framing = framingFor(zone, !!selfieText, part, { blind: !!covered.eyes, shod: openShoes ? items.some(item => isSock(item) && !OPEN_TOED.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`)) : shod || socked, shoes: shod && !openShoes, warmers, mirror: mirrorShot, waist, handsBehind, armsPose: posesOf(C).find(pose => ARMS_BEHIND.includes(pose) && pose !== "Hogtied"), handsDressed: items.some(onHands), hogtied, look: drawn.look, gagged, closed });
     // One worn thing in words: "Hemp Rope (box tie, on arms, white)".
     // What's drawn under a garment over the same part shows only as far as the reference shows it. Named plainly, a garter
     // under a skirt has a model hike the skirt up to show it, whatever the pose.
@@ -1442,14 +1475,22 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
         const cover = !COVERING_SLOTS.includes(slotOf(item)) ? coverOf(item) : undefined;
         return !!cover && regions(item).every(region => coverRegions(cover).includes(region));
     };
-    const describeItem = (item: Item): string => {
+    const describeItem = (item: Item, spots?: PiercingSpot[]): string => {
         const cover = coverOf(item);
-        return wordingOf(item).entry(cover && wordingOf(cover).name, includeCraft ? craftText(item) : undefined);
+        return wordingOf(item).entry(cover && wordingOf(cover).name, includeCraft ? craftText(item) : undefined, spots);
     };
     // What a close shot must keep on the part it shows, said outright: the reference is small, and models drop or invent details.
+    // Not piercings: told to draw every one, a model opens the mouth or turns the head to fit them in.
     // Markings are skin, not something worn: one listed as worn on the waist would bare it through the clothes. Splatters in
     // that slot are different, being drawn over the clothes.
-    const kept = listed.filter(item => !hiddenUnder(item)).filter(item => (zoneKeeps(zone, regions(item)) && (baseGroup(item) !== "BodyMarkings" || isSplatter(item))) || hangsOver(item)).map(describeItem).filter(text => !!text);
+    const kept = listed.filter(item => !hiddenUnder(item)).filter(item => (zoneKeeps(zone, regions(item)) && (baseGroup(item) !== "BodyMarkings" || isSplatter(item))) || hangsOver(item)).map(item => describeItem(item, [])).filter(text => !!text);
+    // A picture of the face lists all its jewellery and ear piercings, those past the frame's edge too: a close shot may
+    // catch some. Lips and eyebrows out of frame give just their piercings.
+    const facial = !self.hideItems && ["eyes", "mouth", "face"].includes(zone) && !items.some(facesOver);
+    const beyond = !facial ? [] : items.filter(item => !listed.includes(item) && !underCover(item) && isFaceJewelry(item, baseGroup(item))).map(item => {
+        const part = isLips(item) ? "Lip" : baseGroup(item) === "Eyebrows" ? "Eyebrow" : undefined;
+        return part ? `${part} piercings (${piercingsOf(item, baseGroup(item)).map(found => found.said).join(", ")})` : describeItem(item);
+    });
     // Keeping their appearance out, the game's bust size is part of it: only a size they gave is said.
     const bust = needs.build ? bustSize(C, self.hideItems && !self.bust ? { ...self, bust: "unsaid" } : self) : undefined;
     // What the build says of shoulders, a chest or hips is for a picture with them in it.
@@ -1480,10 +1521,10 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
         held: named.held ? named.tags.join(", ") : "",
         scene: `An adult${noun ? ` ${noun}` : ""}, ${pose}${placed ? `, with ${placed}` : ""}. The setting is the ${background}.`,
         // "Hemp Rope (box tie, on arms, white); Hat: Bandana (white)"
-        description: [self.description ? `in their own words: ${self.description}` : "", self.hideItems ? "" : skinTone(C, true), bust?.words, ...listed.map(describeItem), ...coverNotes, shod || !needs.footwear ? "" : barefoot ? "no footwear: no shoes, boots or heels" : "no shoes, boots or heels over the socks"].filter(v => !!v).join("; "),
+        description: [self.description ? `in their own words: ${self.description}` : "", self.hideItems ? "" : skinTone(C, true), bust?.words, ...listed.map(item => describeItem(item)), ...beyond, ...coverNotes, shod || !needs.footwear ? "" : barefoot ? "no footwear: no shoes, boots or heels" : "no shoes, boots or heels over the socks"].filter(v => !!v).join("; "),
         // For tag-based models: pose and restraints first, then "blonde hair, blue eyes, black skirt". Hair styles are
         // only numbered, so their shape can't be put into words.
-        tags: [...new Set([framing.tags, water?.tags ?? "", buildTags, ...named.tags.filter(tag => (tag !== "standing" || (pose === "standing" && zone !== "hands")) && !(part && tag === "legs together") && (zone === "body" || tag !== "natural pose")), self.hideItems ? "" : skinTone(C), bust?.tag ?? "", barefoot && needs.footwear ? "barefoot" : "", eyesHidden ? "covered eyes" : "", mouthHidden ? "covered mouth" : "", ...listed.filter(item => !inFrame.handled.has(item) && !hiddenUnder(item)).flatMap(item => wordingOf(item).tags)].filter(tag => !!tag))].join(", ").split(", ").filter((tag, at, all) => all.indexOf(tag) === at).join(", "), // each tag once
+        tags: [...new Set([framing.tags, water?.tags ?? "", buildTags, ...named.tags.filter(tag => (tag !== "standing" || (pose === "standing" && zone !== "hands" && zone !== "toes")) && !(part && tag === "legs together") && (zone === "body" || tag !== "natural pose")), self.hideItems ? "" : skinTone(C), bust?.tag ?? "", barefoot && needs.footwear ? "barefoot" : "", eyesHidden ? "covered eyes" : "", mouthHidden ? "covered mouth" : "", ...listed.filter(item => !inFrame.handled.has(item) && !hiddenUnder(item)).flatMap(item => wordingOf(item).tags)].filter(tag => !!tag))].join(", ").split(", ").filter((tag, at, all) => all.indexOf(tag) === at).join(", "), // each tag once
         pose,
         background,
         attitude: !needs.demeanour ? "" : [uncovered(self.demeanour ? demeanour : state.pet ? "playful, pet-like body language, looking up at the viewer" : state.gagged ? demeanour.replace(", knowing smile", "") : demeanour, unseen),
@@ -1494,7 +1535,7 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
         low: low.length > 0,
         stance: stance && { ...stance, words: uncovered(stance.words, unseen), tags: uncovered(stance.tags, unseen) },
         // A pose for the feet is given in the framing: weight, hips and "crossed over the other" here would only contradict it.
-        posing: zone === "feet" && part ? (needs.footwear && !shod ? UNSHOD_NOT_TIPTOE : "") : [zone !== "body" ? CANDID_CLOSE : covered.eyes ? posingFor(zone).replace("with life in the face and gaze", "with life in the face and body language") : posingFor(zone), needs.footwear && !shod ? UNSHOD_STANCE : ""].filter(v => !!v).join(" "),
+        posing: (zone === "feet" || zone === "toes") && part ? (needs.footwear && !shod ? UNSHOD_NOT_TIPTOE : "") : [zone !== "body" ? CANDID_CLOSE : covered.eyes ? posingFor(zone).replace("with life in the face and gaze", "with life in the face and body language") : posingFor(zone), needs.footwear && !shod ? UNSHOD_STANCE : ""].filter(v => !!v).join(" "),
         guards: guardsFor(zone, { eyes: !!covered.eyes, mouth: !!covered.mouth, closed }),
         // Models enlarge a bust under a corset or low neckline, and copy the reference's too: smaller sizes are held to.
         body: [needs.build ? drawn.words : "", needs.build && bust?.keep ? `Bust size: ${bust.keep}, modest and in proportion to the frame. This overrides the reference image and its proportions: if the reference looks fuller, draw this size anyway. Do not enlarge, push up or exaggerate it, whatever the clothing, neckline, corset or pose.` : "", needs.build ? state.pet?.words : "",

@@ -37,7 +37,7 @@ const SLOT_REGIONS: Record<string, Region[] | ((name: string) => Region[])> = {
     Necklace: ["neck", "chest"], ItemNeck: ["neck"], ItemNeckAccessories: ["neck"], ItemNeckRestraints: ["neck"],
     Cloth: TOP, ClothOuter: TOP, Decals: ["chest"], Suit: [...TOP, "hips"],
     // Scarves, collars, cuffs, capes, hoods and aprons.
-    ClothAccessory: name => /tiara|circlet|diadem|forehead|crown|headband|veil/i.test(name) ? ["head"] : /cuff/i.test(name) ? ["arms", "hands"] : /cape|cloak|bolero|shoulder/i.test(name) ? ["shoulders", "back", "arms"]
+    ClothAccessory: name => /piercing|jewelryset/i.test(name) ? HAIR : /tiara|circlet|diadem|forehead|crown|headband|veil/i.test(name) ? ["head"] : /cuff/i.test(name) ? ["arms", "hands"] : /cape|cloak|bolero|shoulder/i.test(name) ? ["shoulders", "back", "arms"]
         : /hood/i.test(name) ? ["head", "back"] : /apron|ruffle|layer/i.test(name) ? ["waist", "hips"] : ["neck", "shoulders", "chest"],
     Bra: ["shoulders", "chest"], ItemBreast: ["chest"], ItemNipples: ["chest"], ItemNipplesPiercings: ["chest"],
     Corset: ["chest", "waist", "back"], ItemTorso: ["chest", "waist", "back"], ItemTorso2: ["chest", "waist", "back"],
@@ -125,9 +125,9 @@ const NEEDS: Record<PhotoZone, ShotNeeds> = {
     body: { posing: true, demeanour: true, build: true, footwear: true, anatomy: ANATOMY_GUARD, scene: true, face: true },
     eyes: { posing: false, demeanour: true, build: false, footwear: false, anatomy: EYE_ANATOMY, scene: false, face: true, shows: ["head"], keeps: ["head"], keepWhere: "and around the eyes",
         // Hats, ears and hair are on the head too, and naming them has a model pull back to draw them.
-        only: /eye|brow|lash|glass|mask|marking|blindfold|^ItemHead |^ItemHood /i },
+        only: /eye|brow|lash|glass|mask|marking|blindfold|^ItemHead |^ItemHood |^ItemNose |jewelryset|septum|nose ?(ring|stud|chain)|鼻环|鼻钉/i },
     mouth: { posing: false, demeanour: true, build: false, footwear: false, anatomy: MOUTH_ANATOMY, scene: false, face: true, shows: ["head", "jaw"], keeps: ["head", "jaw"], keepWhere: "and around the mouth",
-        only: /^(Mouth|ItemMouth\d?|Mask|FaceMarkings) |lipstick|gag|teeth|tongue|fang/i },
+        only: /^(Mouth|ItemMouth\d?|ItemNose|Mask|FaceMarkings) |lipstick|gag|teeth|tongue|fang|jewelryset|septum|labret|(nose|lip) ?(ring|stud|chain)|鼻环|鼻钉|唇环|唇钉/i },
     face: { posing: false, demeanour: true, build: false, footwear: false, anatomy: FACE_ANATOMY, scene: false, face: true, shows: ["head", "jaw", "neck", "shoulders"] },
     neck: { posing: false, demeanour: false, build: false, footwear: false, anatomy: NECK_ANATOMY, scene: false, face: false, shows: ["jaw", "neck", "shoulders"], keeps: ["neck"], keepWhere: "the neck" },
     torso: { posing: false, demeanour: false, build: true, footwear: false, anatomy: TORSO_ANATOMY, scene: false, face: false, shows: ["neck", "shoulders", "chest", "arms", "hands"] },
@@ -135,6 +135,9 @@ const NEEDS: Record<PhotoZone, ShotNeeds> = {
     butt: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, face: false, shows: ["back", "hips", "thighs"], keeps: ["back", "hips", "thighs"], keepWhere: "the lower back and hips", reaches: true },
     thighs: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, face: false, shows: ["hips", "thighs"], keeps: ["hips", "thighs"], keepWhere: "the thighs and legs", reaches: true },
     feet: { posing: false, demeanour: false, build: false, footwear: true, anatomy: "", scene: false, face: false, shows: ["shins", "feet"], keeps: ["feet"], keepWhere: "the legs and feet", reaches: true },
+    toes: { posing: false, demeanour: false, build: false, footwear: true, anatomy: "", scene: false, face: false, shows: ["feet"], keeps: ["feet"], keepWhere: "the toes and feet",
+        // Anklets and ankle restraints are on the feet too, and naming them has a model pull back to draw them.
+        only: /^(Shoes|Socks(Left|Right)?|ItemBoots) |toe|nail|polish/i },
     hands: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, face: false, shows: ["hands"], keeps: ["hands"], keepWhere: "the hand and wrist" },
 };
 
