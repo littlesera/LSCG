@@ -705,7 +705,7 @@ export const STANCES: Record<Bearing, Stance[]> = {
         { words: "free hand held loosely at the opposite elbow, head slightly bowed", tags: "holding own arm, head down" },
         { words: "free hand twirling a lock of hair, a shy half smile", tags: "hand in hair, shy smile" },
         { words: "shoulders drawn in a little, glancing up through the lashes", tags: "looking up, shy" },
-        { words: "feet together, head tilted, a soft, gentle smile", tags: "feet together, head tilt, gentle smile" },
+        { words: "feet together, head tilted, a gentle smile", tags: "feet together, head tilt, gentle smile" },
         { words: "free hand tucked behind the back, glancing up and away", tags: "hand behind back, looking away" },
         { words: "weight on one foot, toe turned inward, eyes slipping aside", tags: "pigeon-toed, looking away" },
     ],
@@ -1137,7 +1137,7 @@ export function coveredFeatures(items: Item[]): Covered {
 }
 
 /** What asks for the eyes or the mouth, in a list such as "commanding, poised, direct gaze, knowing smile". */
-const EYE_WORDS = /\bgaze\b|\blook(s|ing)?\b|eye contact|\beyes?\b|wide-eyed/i;
+const EYE_WORDS = /\bgaze\b|\blook(s|ing)?\b|\bglanc|eye contact|\beyes?\b|wide-eyed/i;
 const MOUTH_WORDS = /smil|smirk|grin|laugh|\blips?\b|pout/i;
 const BROW_WORDS = /brow/i;
 /** Drops the parts of a list that ask for what's covered. */
@@ -1177,6 +1177,8 @@ export interface PromptValues {
     background: string;
     attitude: string;
     pronouns: string;
+    /** The expression they're wearing, as much as this shot says of it, and whether their mouth is set. */
+    wornFace?: { words: string; tags: string; mouth: boolean };
     /** For tag-based models: expression and gaze as tags. */
     mood: string;
     /** The part of the tags saying how they're held, to be weighted up. Empty if nothing holds them. */
@@ -1412,9 +1414,10 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     const facesOver = (item: Item) => FACE_COVER.test(nameOf(item)) && !PART_FACE.test(nameOf(item)) && regions(item).includes("head") && maskCoversFace(C, item);
     const expression = faceShown(face, zone, { eyes: covered.eyes, mouth: covered.mouth, mask: items.some(facesOver) });
     // What the face can't show: covered, or for a picture of the eyes alone, the mouth. Nor is anything asked of it that
-    // its own expression already settles.
+    // its own expression already settles: theirs decides over how their reputation would have them look. That goes for eyes
+    // that are set but left unsaid, too.
     const unseen = {
-        eyes: covered.eyes || closed || zone === "mouth" || !!expression.eyes?.rolled, mouth: covered.mouth || expression.mouth || zone === "eyes",
+        eyes: covered.eyes || zone === "mouth" || !!face.eyes, mouth: covered.mouth || expression.mouth || zone === "eyes",
         // Tears or drool alone leave their expression open.
         brows: expression.brows, expression: faceWords({ ...expression, tears: undefined, drool: undefined }),
     };
@@ -1509,7 +1512,7 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     ];
     const expressed = faceWords(expression);
     // Close on the face, its expression is part of the framing; for a whole body, part of how they carry themselves.
-    const expressionLine = expressed && zone !== "body" ? ` The expression they are wearing, which the picture keeps: ${expressed}.` : "";
+    const expressionLine = expressed && zone !== "body" ? ` The expression they are wearing, which the picture keeps: ${expressed}. It decides the face, whatever their demeanour suggests.` : "";
     return {
         mirror: mirrorShot,
         customRoom,
@@ -1533,13 +1536,15 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
         background,
         attitude: !needs.demeanour ? "" : [uncovered(self.demeanour ? demeanour : state.pet ? "playful, pet-like body language, looking up at the viewer" : state.gagged ? demeanour.replace(", knowing smile", "") : demeanour, unseen),
             stance ? `pose: ${uncovered(stance.words, unseen)}` : "",
-            expressed && zone === "body" ? `facial expression: ${expressed}` : ""].filter(v => !!v).join("; "),
+            // A demeanour is otherwise shown in the face too, and a model would smirk or blush over theirs.
+            expressed && zone === "body" ? `facial expression: ${expressed} (keep it: the demeanour is for body language, not the face)` : ""].filter(v => !!v).join("; "),
         pronouns: pronounsOf(C).words,
+        wornFace: expressed ? { words: expressed, tags: faceTags(expression), mouth: !!expression.mouth } : undefined,
         dominance,
         low: low.length > 0,
         stance: stance && { ...stance, words: uncovered(stance.words, unseen), tags: uncovered(stance.tags, unseen) },
         // A pose for the feet is given in the framing: weight, hips and "crossed over the other" here would only contradict it.
-        posing: (zone === "feet" || zone === "toes") && part ? (needs.footwear && !shod ? UNSHOD_NOT_TIPTOE : "") : [zone !== "body" ? CANDID_CLOSE : covered.eyes ? posingFor(zone).replace("with life in the face and gaze", "with life in the face and body language") : posingFor(zone), needs.footwear && !shod ? UNSHOD_STANCE : ""].filter(v => !!v).join(" "),
+        posing: (zone === "feet" || zone === "toes") && part ? (needs.footwear && !shod ? UNSHOD_NOT_TIPTOE : "") : [zone !== "body" ? CANDID_CLOSE : expressed ? posingFor(zone).replace("with life in the face and gaze", "with life in the body language, the face as they have it") : covered.eyes ? posingFor(zone).replace("with life in the face and gaze", "with life in the face and body language") : posingFor(zone), needs.footwear && !shod ? UNSHOD_STANCE : ""].filter(v => !!v).join(" "),
         guards: guardsFor(zone, { eyes: !!covered.eyes, mouth: !!covered.mouth, closed }),
         // Models enlarge a bust under a corset or low neckline, and copy the reference's too: smaller sizes are held to.
         body: [needs.build ? drawn.words : "", needs.build && bust?.keep ? `Bust size: ${bust.keep}, modest and in proportion to the frame. This overrides the reference image and its proportions: if the reference looks fuller, draw this size anyway. Do not enlarge, push up or exaggerate it, whatever the clothing, neckline, corset or pose.` : "", needs.build ? state.pet?.words : "",
@@ -1561,7 +1566,7 @@ function outlineOnly(items: Item[]): string {
 /** Fills a template's placeholders. A line that only had placeholders to give, and got nothing, goes: "Demeanour:" alone is noise. */
 export function fillPrompt(template: string, values: PromptValues): string {
     const holes = /\{\{(description|tags|pose|background|attitude|pronouns|body|scene|selfie|frame|view|posing|guards|fidelity)\}\}/g;
-    const given = (name: string) => values[name as Exclude<keyof PromptValues, "mirror" | "customRoom" | "faceless" | "poses" | "part" | "dominance" | "low" | "stance">];
+    const given = (name: string) => values[name as Exclude<keyof PromptValues, "mirror" | "customRoom" | "faceless" | "poses" | "part" | "dominance" | "low" | "stance" | "wornFace">];
     return template.split("\n").map(line => {
         const names = [...line.matchAll(holes)].map(match => match[1]);
         return names.length && names.every(name => !given(name)) ? undefined : line.replace(holes, (_, name: string) => given(name) ?? "");

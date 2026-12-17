@@ -66,11 +66,20 @@ function interruptedBy(theirs: PromptValues): { aware: string; mood: string } {
     };
 }
 
-export const awarenessOf = (distance: Distance, theirs: PromptValues): string =>
-    distance === "near" ? interruptedBy(theirs).aware : DISTANCES[distance].aware;
+export function awarenessOf(distance: Distance, theirs: PromptValues): string {
+    const aware = distance === "near" ? interruptedBy(theirs).aware : DISTANCES[distance].aware;
+    // How they take it is only their manner: the expression they're wearing stays.
+    return theirs.wornFace ? `${aware} Their face keeps the expression they are wearing: ${theirs.wornFace.words}.` : aware;
+}
 
-const moodOf = (distance: Distance, theirs: PromptValues): string =>
-    (distance === "near" ? interruptedBy(theirs).mood : DISTANCES[distance].mood) ?? theirs.mood;
+/** Their tags, with where they stand in place of their own mood: but their face is still theirs. */
+function moodOf(distance: Distance, theirs: PromptValues): string {
+    const mood = distance === "near" ? interruptedBy(theirs).mood : DISTANCES[distance].mood;
+    if (!mood) return theirs.mood;
+    const face = theirs.wornFace;
+    if (!face) return mood;
+    return [face.tags, ...mood.split(", ").filter(tag => !face.mouth || !/smil|smirk/.test(tag))].filter(tag => !!tag).join(", ");
+}
 
 export interface Duo {
     /** The one who isn't taking it. */
@@ -92,7 +101,7 @@ export function getDown(mine: PromptValues, theirs: PromptValues, distance: Dist
         mine: {
             ...mine,
             pose: "crouched or squatting down, or kneeling on one knee, to be at their level",
-            attitude: mine.attitude.replace(/; pose: .*$/, ""),
+            attitude: mine.attitude.replace(/; pose: [^;]*/, ""), // their expression, which follows it, stays
             mood: tidy(stanceTags ? mine.mood.replace(stanceTags, "") : mine.mood),
             tags: tidy(`crouching, ${mine.tags.split(", ").filter(tag => tag !== "standing" && !(stanceTags && stanceTags.split(", ").includes(tag))).join(", ")}`),
             avoid: tidy(`${mine.avoid}, standing`),

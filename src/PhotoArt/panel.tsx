@@ -62,7 +62,7 @@ export function handOffPrompt(options: HandOffPromptOptions, values: PromptValue
         referenceFirst(),
         // The notes' introduction already says what is under a garment shows only as far as the reference does.
         `${NOTES_LABEL}: ${values.description.replaceAll(ONLY_AS_SHOWN, "")}. Position: ${values.pose}. Setting: ${values.background}.`,
-        `The character's pronouns are ${values.pronouns}.${values.attitude ? ` Let the expression and body language show their demeanour: ${values.attitude}.` : ""}`,
+        `The character's pronouns are ${values.pronouns}.${values.attitude ? ` Let ${values.wornFace ? "their body language" : "the expression and body language"} show their demeanour: ${values.attitude}.` : ""}`,
     ].filter(line => !!line).join("\n\n");
 }
 
