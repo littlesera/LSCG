@@ -208,6 +208,15 @@ export function needsUnlock(): boolean {
     return !!accountVault() && !hasLocalSecrets();
 }
 
+const noAskKey = () => `LSCG_${Player.MemberNumber}_PhotoNoAsk`;
+
+/** Whether to ask for the passphrase on logging in: there's something to unlock, and they haven't said not to ask here. */
+export const asksToUnlock = (): boolean => needsUnlock() && !localStorage.getItem(noAskKey());
+
+export function stopAskingToUnlock(): void {
+    localStorage.setItem(noAskKey(), "1");
+}
+
 /** The sharing keys are saved with the account, and this browser has none yet: a passphrase unlocks them. */
 export function shareLocked(): boolean {
     const cfg = shareConfig();

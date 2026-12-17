@@ -43,13 +43,13 @@ describe("what counts as new", () => {
     it("someone updating hears about every release since the version they had, without a beep", () => {
         (player().LSCG as any).Version = "v0.9.20";
         core.CheckVersionUpdate();
-        expect(unannouncedReleases().map(r => r.version)).toEqual(["0.9.25", "0.9.24", "0.9.23", "0.9.22"]);
-        expect(unreadReleases()).toHaveLength(4);
+        expect(unannouncedReleases().map(r => r.version)).toEqual(["0.10.1"]);
+        expect(unreadReleases()).toHaveLength(1);
         expect(beeps).not.toHaveBeenCalled();
     });
 
     it("someone coming from the 0.9.21 stable hotfix still hears about what dev first noted under 0.9.21", () => {
-        // 0.9.21 went to stable as a hotfix of 0.9.20 alone, so its notes moved to 0.9.22, the first release that has them.
+        // 0.9.21 went to stable as a hotfix of 0.9.20 alone, so its notes moved to a later release that has them (now 0.10.1).
         (player().LSCG as any).Version = "v0.9.21";
         core.CheckVersionUpdate();
         const titles = unannouncedReleases().flatMap(r => r.items.map(i => i.title));

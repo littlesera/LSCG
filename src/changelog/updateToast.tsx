@@ -35,9 +35,10 @@ function show(releases: Release[]): void {
     });
 }
 
-function afterLogin(run: () => void): void {
-    if (CurrentScreen && CurrentScreen !== "Login") setTimeout(run, NOTICE_DELAY_MS);
-    else setTimeout(() => afterLogin(run), 500);
+/** Runs `run` once the player is past the login screen, `delay` later. */
+export function afterLogin(run: () => void, delay = NOTICE_DELAY_MS): void {
+    if (CurrentScreen && CurrentScreen !== "Login") setTimeout(run, delay);
+    else setTimeout(() => afterLogin(run, delay), 500);
 }
 
 /** The one notice LSCG shows on loading: what is new after an update that has something to announce, else that it loaded.

@@ -103,13 +103,19 @@ export interface ShotNeeds {
     reaches?: boolean;
     /** Whether the face is in the picture, so the reference's face, hair and eyes are kept, and there's someone to recognise. */
     face: boolean;
+    /** Of what is worn where the shot shows, the only slots and names worth saying (default: all). */
+    only?: RegExp;
 }
 
 const FACE_ANATOMY = "Anatomy for this shot: one face with two eyes, a nose and a mouth, natural symmetry and proportions, and ears or "
     + "other features only as described. Nothing is duplicated or merged. A hand in view has five fingers and is the character's own.";
 /** What the face's anatomy says of features that are covered: asked for "two eyes", a model draws them over a blindfold. */
-const faceParts = (covered: { eyes?: boolean; mouth?: boolean }): string =>
-    `${covered.eyes ? "its eyes covered as described" : "two eyes"}, a nose and ${covered.mouth ? "its mouth covered as described" : "a mouth"}`;
+const faceParts = (covered: { eyes?: boolean; mouth?: boolean; closed?: boolean }): string =>
+    `${covered.eyes ? "its eyes covered as described" : covered.closed ? "two closed eyes" : "two eyes"}, a nose and ${covered.mouth ? "its mouth covered as described" : "a mouth"}`;
+const EYE_ANATOMY = "Anatomy for this shot: two eyes of matching size set level with each other, with round irises and pupils and natural "
+    + "lids, lashes and brows. Nothing is duplicated or merged.";
+const MOUTH_ANATOMY = "Anatomy for this shot: one mouth with natural, even lips, and any teeth that show straight and correctly "
+    + "placed. Nothing is duplicated or merged.";
 const NECK_ANATOMY = "Anatomy for this shot: one neck of natural length and width, joined smoothly to the jaw and shoulders, the collarbones "
     + "symmetrical, and nothing stretched or doubled, with no extra folds or doubled chin. A hand in view has five fingers and is the character's own.";
 const TORSO_ANATOMY = "Anatomy for this shot: one torso with natural, symmetrical proportions and a believable waist and shoulders. "
@@ -117,6 +123,11 @@ const TORSO_ANATOMY = "Anatomy for this shot: one torso with natural, symmetrica
 
 const NEEDS: Record<PhotoZone, ShotNeeds> = {
     body: { posing: true, demeanour: true, build: true, footwear: true, anatomy: ANATOMY_GUARD, scene: true, face: true },
+    eyes: { posing: false, demeanour: true, build: false, footwear: false, anatomy: EYE_ANATOMY, scene: false, face: true, shows: ["head"], keeps: ["head"], keepWhere: "and around the eyes",
+        // Hats, ears and hair are on the head too, and naming them has a model pull back to draw them.
+        only: /eye|brow|lash|glass|mask|marking|blindfold|^ItemHead |^ItemHood /i },
+    mouth: { posing: false, demeanour: true, build: false, footwear: false, anatomy: MOUTH_ANATOMY, scene: false, face: true, shows: ["head", "jaw"], keeps: ["head", "jaw"], keepWhere: "and around the mouth",
+        only: /^(Mouth|ItemMouth\d?|Mask|FaceMarkings) |lipstick|gag|teeth|tongue|fang/i },
     face: { posing: false, demeanour: true, build: false, footwear: false, anatomy: FACE_ANATOMY, scene: false, face: true, shows: ["head", "jaw", "neck", "shoulders"] },
     neck: { posing: false, demeanour: false, build: false, footwear: false, anatomy: NECK_ANATOMY, scene: false, face: false, shows: ["jaw", "neck", "shoulders"], keeps: ["neck"], keepWhere: "the neck" },
     torso: { posing: false, demeanour: false, build: true, footwear: false, anatomy: TORSO_ANATOMY, scene: false, face: false, shows: ["neck", "shoulders", "chest", "arms", "hands"] },
@@ -139,14 +150,16 @@ export const shotNeeds = (zone: PhotoZone): ShotNeeds => NEEDS[zone];
 
 /** Whether a shot of `zone` shows what is worn in `regions`, and whether it must keep it. */
 export const zoneShows = (zone: PhotoZone, regions: Region[]): boolean => !NEEDS[zone].shows || regions.some(r => NEEDS[zone].shows!.includes(r));
+/** Whether a shot of `zone` says what is worn in `slot` at all, wherever it is worn. */
+export const zoneSays = (zone: PhotoZone, slot: string, name: string): boolean => !NEEDS[zone].only || NEEDS[zone].only!.test(`${slot} ${name}`);
 export const zoneKeeps = (zone: PhotoZone, regions: Region[]): boolean => regions.some(r => !!NEEDS[zone].keeps?.includes(r));
 
 /** The pose advice for the shot: the whole of it for a whole body, and the candid part for a close one, which its framing poses. */
 export const posingFor = (zone: PhotoZone): string => NEEDS[zone].posing ? NATURAL_POSE : CANDID;
 
 /** Perspective, anatomy and quality: the ones that matter for this shot, one to a line. */
-export const guardsFor = (zone: PhotoZone, covered: { eyes?: boolean; mouth?: boolean } = {}): string =>
-    [NEEDS[zone].scene ? PERSPECTIVE_GUARD : PERSPECTIVE_GUARD_CLOSE, NEEDS[zone].anatomy.replace("two eyes, a nose and a mouth", faceParts(covered)),
+export const guardsFor = (zone: PhotoZone, covered: { eyes?: boolean; mouth?: boolean; closed?: boolean } = {}): string =>
+    [NEEDS[zone].scene ? PERSPECTIVE_GUARD : PERSPECTIVE_GUARD_CLOSE, (zone === "eyes" && (covered.eyes || covered.closed)) || (zone === "mouth" && covered.mouth) ? "" : NEEDS[zone].anatomy.replace("two eyes, a nose and a mouth", faceParts(covered)),
         ONE_CHARACTER, QUALITY_GUARD].filter(line => !!line).join("\n");
 
 /** Which source wins, said the same way by every prompt: the picture is what the model sees, and the item list only names what's

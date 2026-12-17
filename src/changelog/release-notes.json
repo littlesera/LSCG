@@ -1,19 +1,7 @@
 [
     {
-        "version": "0.9.25",
-        "date": "2026-12-14",
-        "items": [
-            {
-                "kind": "new",
-                "title": "Paste a saved result",
-                "summary": "Finishing a rendering yourself? Copy the picture where you made it and paste it back under Make a rendering, or press Ctrl+V with that menu open, instead of saving it and uploading the file.",
-                "enabledBy": "PhotoArtModule.enabled"
-            }
-        ]
-    },
-    {
-        "version": "0.9.24",
-        "date": "2026-12-10",
+        "version": "0.10.1",
+        "date": "2026-12-15",
         "items": [
             {
                 "kind": "new",
@@ -26,10 +14,15 @@
                 "enabledBy": "PhotoArtModule.enabled"
             },
             {
-                "kind": "changed",
-                "title": "Photolab flyout redesigned",
-                "summary": "The photo flyout is now a column of icon buttons with menus that open only when you need them: Share, Make a rendering and More. Renderings sit in a strip beside the photo, and hovering one tells you where it came from. Show prompt, the reference image and Delete are under More.",
+                "kind": "new",
+                "title": "Photos of one part",
+                "summary": "Take Photo can be aimed at the eyes, mouth, portrait, neck, chest, tummy, booty, thighs, feet or hand, each framed and posed for that part. Tummy pics can include hands.",
                 "enabledBy": "PhotoArtModule.enabled"
+            },
+            {
+                "kind": "new",
+                "title": "Selfie together",
+                "summary": "A new activity that takes one photo of you with someone else."
             },
             {
                 "kind": "new",
@@ -42,32 +35,11 @@
                 "enabledBy": "PhotoArtModule.enabled"
             },
             {
-                "kind": "opt-in",
-                "title": "Several Photolab backends",
-                "summary": "Backends are now a list you can add to. Make a rendering asks which to send to, and can send to several at once. Each backend can also have its own picture style.",
-                "setting": {
-                    "screen": "Photolab",
-                    "reveal": "Backend"
-                },
-                "enabledBy": "PhotoArtModule.enabled"
-            },
-            {
                 "kind": "new",
-                "title": "Photos of one part",
-                "summary": "Take Photo can be aimed at a portrait, neck, chest, tummy, booty, thighs, feet or hand, each framed and posed for that part. Tummy pics can include hands.",
-                "enabledBy": "PhotoArtModule.enabled"
+                "title": "Guided tour",
+                "summary": "A short walk through LSCG's settings, from the Tour button on the main menu. Some updates have their own guide too.",
+                "tour": "welcome"
             },
-            {
-                "kind": "new",
-                "title": "Tickle toes",
-                "summary": "A new activity on the feet, with the shoes off."
-            }
-        ]
-    },
-    {
-        "version": "0.9.23",
-        "date": "2026-12-08",
-        "items": [
             {
                 "kind": "new",
                 "title": "What's New",
@@ -75,60 +47,13 @@
             },
             {
                 "kind": "new",
-                "title": "Guided tour",
-                "summary": "A short walk through LSCG's settings, from the Tour button on the main menu. Some updates have their own guide too.",
-                "tour": "welcome"
-            },
-            {
-                "kind": "changed",
-                "title": "Wake settings moved",
-                "summary": "What wakes you from sleep (cold water, true love's kiss, shocks) is now under General, in the Waking up tab. True love's kiss also works through a gag.",
-                "setting": {
-                    "screen": "General",
-                    "reveal": "Waking up"
-                },
-                "tour": "waking"
-            },
-            {
-                "kind": "opt-in",
-                "title": "Collar reminders can be private",
-                "summary": "The coughs and struggles a tight collar causes are now only shown to you, unless you let others see them.",
-                "setting": {
-                    "screen": "Breathplay",
-                    "reveal": "Show collar reminders to others"
-                },
-                "enabledBy": "CollarModule.publicReminders"
+                "title": "Ruffle hair",
+                "summary": "A new activity on the head."
             },
             {
                 "kind": "new",
-                "title": "Ruffle hair",
-                "summary": "A new activity on the head."
-            }
-        ]
-    },
-    {
-        "version": "0.9.22",
-        "date": "2026-12-08",
-        "items": [
-            {
-                "kind": "changed",
-                "title": "Breathplay has a breath bar",
-                "summary": "Air is now a bar that drains and recovers, with your own timings for how long you can hold your breath and how fast it comes back.",
-                "setting": {
-                    "screen": "Breathplay",
-                    "reveal": "Breath holding (seconds)"
-                },
-                "enabledBy": "CollarModule.breathplayEnabled"
-            },
-            {
-                "kind": "opt-in",
-                "title": "Mask restriction",
-                "summary": "People who may use items on you can close the air to a worn gas mask, snorkel or respirator.",
-                "setting": {
-                    "screen": "Breathplay",
-                    "reveal": "Enable mask restriction"
-                },
-                "enabledBy": "MiscModule.maskChokeEnabled"
+                "title": "Tickle toes",
+                "summary": "A new activity on the feet, with the shoes off."
             },
             {
                 "kind": "opt-in",
@@ -142,9 +67,44 @@
                 "tour": "photolab"
             },
             {
-                "kind": "new",
-                "title": "Selfie together",
-                "summary": "A new activity that takes one photo of you with someone else."
+                "kind": "opt-in",
+                "title": "Mask restriction",
+                "summary": "People who may use items on you can close the air to a worn gas mask, snorkel or respirator.",
+                "setting": {
+                    "screen": "Breathplay",
+                    "reveal": "Enable mask restriction"
+                },
+                "enabledBy": "MiscModule.maskChokeEnabled"
+            },
+            {
+                "kind": "opt-in",
+                "title": "Collar reminders can be private",
+                "summary": "The coughs and struggles a tight collar causes are now only shown to you, unless you let others see them.",
+                "setting": {
+                    "screen": "Breathplay",
+                    "reveal": "Show collar reminders to others"
+                },
+                "enabledBy": "CollarModule.publicReminders"
+            },
+            {
+                "kind": "changed",
+                "title": "Breathplay has a breath bar",
+                "summary": "Air is now a bar that drains and recovers, with your own timings for how long you can hold your breath and how fast it comes back.",
+                "setting": {
+                    "screen": "Breathplay",
+                    "reveal": "Breath holding (seconds)"
+                },
+                "enabledBy": "CollarModule.breathplayEnabled"
+            },
+            {
+                "kind": "changed",
+                "title": "Wake settings moved",
+                "summary": "What wakes you from sleep (cold water, true love's kiss, shocks) is now under General, in the Waking up tab. True love's kiss also works through a gag.",
+                "setting": {
+                    "screen": "General",
+                    "reveal": "Waking up"
+                },
+                "tour": "waking"
             }
         ]
     },

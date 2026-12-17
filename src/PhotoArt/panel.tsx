@@ -10,6 +10,7 @@ import { SELFIE_VIEWPOINT, styleHold } from "./quality";
 import { NATURAL_POSE, NOTES_LABEL, ONLY_AS_SHOWN, referenceFirst } from "./shot";
 import { icon, IconName } from "./icons";
 import { openStacks, Stack, StackHost, stacksFromHistory } from "./stacks";
+import { askPassphrase } from "./unlock";
 import { slug } from "./share";
 import { HistoryItem, newRef, ShareCheck, ShareLabels } from "./share";
 
@@ -680,28 +681,12 @@ class PhotoPanel {
     private askPassphrase(): void {
         const sharer = this.sharer;
         if (!sharer) return;
-        const dialog = <dialog class="lscg-photo-viewer lscg-photo-unlock" aria-label="Unlock sharing" /> as HTMLDialogElement;
-        const input = <input type="password" autocomplete="off" aria-label="Passphrase" placeholder="Passphrase" /> as HTMLInputElement;
-        const note = <div class="lscg-photo-note" role="status" /> as HTMLElement;
-        const go = <button type="button" class="lscg-photo-button" onClick={() => submit()}>Unlock</button> as HTMLButtonElement;
-        const submit = () => {
-            go.disabled = true;
-            note.textContent = "Unlocking…";
-            sharer.unlock(input.value).then(() => { dialog.close(); this.render(); }, (error: unknown) => {
-                note.textContent = error instanceof Error ? error.message : "Couldn't unlock it.";
-                go.disabled = false;
-            });
-        };
-        input.addEventListener("keydown", event => { if (event.key === "Enter") submit(); });
-        dialog.append(
-            <div class="lscg-photo-header"><b>Unlock sharing</b>{iconButton("Close", "Close", () => dialog.close(), "✕")}</div> as HTMLElement,
-            <p>Your keys are saved with your account, locked. Enter your passphrase to use them in this browser.</p> as HTMLElement,
-            input, go, note,
-        );
-        dialog.addEventListener("close", () => dialog.remove());
-        document.body.append(dialog);
-        dialog.showModal();
-        input.focus();
+        askPassphrase({
+            title: "Unlock sharing",
+            message: "Your keys are saved with your account, locked. Enter your passphrase to use them in this browser.",
+            unlock: passphrase => sharer.unlock(passphrase),
+            unlocked: () => this.render(),
+        });
     }
 
     /** Comes up from below like a print out of an instant camera. */
@@ -720,7 +705,7 @@ class PhotoPanel {
     }
 
     /** Redraws the flyout if it's up, and tells the watchers. */
-    private refresh(): void {
+    refresh(): void {
         if (this._root) this.render(); // render tells them
         else this._watchers.forEach(callback => callback());
     }

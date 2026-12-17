@@ -5,7 +5,7 @@ import { canSendPhotoOf, choosePhotoLevel, DEFAULT_PHOTO_PROMPT, photoAccessPend
 import { ASK_TIMEOUT_MS, forgetPhotoAccess } from "PhotoArt/access";
 import { cleanOwnText, colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, selfOf, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf } from "PhotoArt/describe";
 import { ANATOMY_AVOID } from "PhotoArt/anatomy";
-import { FOOT_POSES, framingFor, partPoolFor, poseLabel, HAND_POSES, HAND_VIEWS, NECK_POSES, partPoseFor, PHOTO_ZONES, PhotoZone, REFERENCE_BAND, THIGH_POSES, TUMMY_POSES, viewFor, ZONE_ACTIVITIES } from "PhotoArt/framing";
+import { FOOT_POSES, framingFor, MOUTH_POSES, partPoolFor, poseLabel, HAND_POSES, HAND_VIEWS, NECK_POSES, partPoseFor, PHOTO_ZONES, PhotoZone, REFERENCE_BAND, THIGH_POSES, TUMMY_POSES, viewFor, ZONE_ACTIVITIES } from "PhotoArt/framing";
 import { ONE_CHARACTER, ONE_CHARACTER_AVOID, PERSPECTIVE_AVOID, QUALITY_AVOID } from "PhotoArt/quality";
 import { guardsFor, posingFor } from "PhotoArt/shot";
 import { cuddleWith, distanceInRoom, distanceTo, duoCaptions } from "PhotoArt/duo";
@@ -19,7 +19,7 @@ import { addBackend, backendList, makeMain, removeBackend, reorderBackends, unli
 import { GuiPhotoArt } from "Settings/photoArt";
 import { handOffPrompt, handOffUrl, PhotoSharer, photoPanel, shortForLink, whenTaken } from "PhotoArt/panel";
 import { PhotoStore, SavedPhoto } from "PhotoArt/store";
-import { BACKENDS, blobToDataUrl, dataUrlToBlob, fillTemplate, PhotoRequest, safeUrl, cameraAngle } from "PhotoArt/providers";
+import { BACKENDS, blobToDataUrl, dataUrlToBlob, fillTemplate, PhotoRequest, safeUrl, cameraAngle, shapeFor } from "PhotoArt/providers";
 import { deflateRawSync } from "node:zlib";
 import { boot, resetWorld, player, addToRoom } from "../harness/world";
 import { FixtureCharacter, makeAsset, makeCharacter, makeGroup, makeItem, wear } from "../harness/fixtures";
@@ -161,6 +161,8 @@ describe("content level", () => {
 		expect(selfieBody.avoid).toContain("full body");
 		// Each part, by someone else and by themselves.
 		const zones: [PhotoZone, RegExp, string][] = [
+			["eyes", /eyes alone, as a wide landscape/, "eye focus"],
+			["mouth", /mouth alone, as a wide landscape/, "mouth focus"],
 			["face", /Head and shoulders only/, "portrait"],
 			["neck", /The neck and collarbone fill the frame|neck and collarbone fill/, "neck focus"],
 			["torso", /Centred on the bust, from the collarbone to the ribs/, "breast focus"],
@@ -261,6 +263,13 @@ describe("content level", () => {
 			vi.restoreAllMocks();
 		}
 		expect(partPoolFor("neck", false, false, true, false, false).some(pose => /hair/.test(pose.words))).toBe(false);
+		// The mouth's too.
+		for (let i = 0; i < MOUTH_POSES.length; i++) {
+			vi.spyOn(Math, "random").mockReturnValue(i / MOUTH_POSES.length);
+			const v = promptValues(longHaired(), false, "mouth");
+			expect(v.frame).toContain(`Pose the mouth: ${MOUTH_POSES[i].words}`);
+			vi.restoreAllMocks();
+		}
 		for (let i = 0; i < HAND_POSES.length; i++) {
 			vi.spyOn(Math, "random").mockReturnValue(i / HAND_POSES.length);
 			const v = promptValues(me(), false, "hands");
@@ -337,10 +346,13 @@ describe("content level", () => {
 
 	it("offers a portrait, chest, tummy, thigh, foot pic and hand pic photo, each on its own part, besides Take Photo on the arms", () => {
 		const byZone = Object.fromEntries(ZONE_ACTIVITIES.map(z => [z.zone, z]));
-		expect(Object.keys(byZone).sort()).toEqual(["butt", "face", "feet", "hands", "neck", "thighs", "torso", "tummy"]);
+		expect(Object.keys(byZone).sort()).toEqual(["butt", "eyes", "face", "feet", "hands", "mouth", "neck", "thighs", "torso", "tummy"]);
+		expect(byZone.mouth.groups).toEqual(["ItemMouth"]);
+		expect(byZone.mouth.label).toBe("Take Mouth Photo");
 		expect(byZone.hands.groups).toContain("ItemHands");
 		expect(byZone.hands.label).toBe("Take Hand Pic");
-		expect(byZone.face.groups).toEqual(expect.arrayContaining(["ItemNose", "ItemMouth", "ItemHead"]));
+		expect(byZone.face.groups).toEqual(["ItemNose", "ItemHood"]);
+		expect(byZone.eyes.groups).toEqual(["ItemHead"]);
 		expect(byZone.neck.groups).toEqual(["ItemNeck"]);
 		expect(byZone.neck.label).toBe("Take Neck Photo");
 		expect(byZone.torso.groups).toEqual(["ItemBreast", "ItemTorso", "ItemTorso2", "ItemNipples", "ItemNipplesPiercings"]);
@@ -368,6 +380,89 @@ describe("content level", () => {
 		expect(new Set(ZONE_ACTIVITIES.map(z => z.name)).size).toBe(ZONE_ACTIVITIES.length);
 	});
 
+	it("frames an eye photo on the eyes alone, wide, naming only what is on or around them", () => {
+		const C = put(put(put(makeCharacter(), "Glasses", "Glasses1"), "HairAccessory2", "Ears1"), "ClothLower", "Skirt") as unknown as Character;
+		const v = promptValues(C, false, "eyes");
+		expect(v.description).toContain("Glasses1");
+		expect(v.description).not.toMatch(/Ears1|Skirt/);
+		put(put(C as unknown as FixtureCharacter, "EyeShadow", "Eyeshadow1"), "FaceMarkings", "Whiskers");
+		for (const item of C.Appearance) if (/EyeShadow|FaceMarkings/.test(item.Asset.Group.Name)) item.Color = "#800080";
+		const made = promptValues(C, false, "eyes");
+		expect(made.frame).toMatch(/On and around the eyes the reference shows:[^.]*Eyeshadow \([^)]*#800080/);
+		expect(made.frame).toMatch(/On and around the eyes the reference shows:.*Whiskers \([^)]*#800080/);
+		expect(made.frame).toContain("Eyeshadow, eyeliner and any face paint");
+
+		const crying = promptValues(put(makeCharacter(), "EyeShadow", "Running") as unknown as Character, false, "eyes");
+		expect(crying.description).toContain("Running mascara");
+		expect(crying.description).not.toMatch(/eyeshadow/i);
+		expect(crying.tags).toContain("running mascara");
+		expect(v.frame).toContain("Pose the eyes:");
+		expect(v.attitude).not.toMatch(/smile/);
+		expect(v.view).toBe("");
+		expect(shapeFor("1024x1536", "eyes")).toBe("1536x1024");
+		expect(shapeFor("9:16", "eyes")).toBe("16:9");
+		expect(shapeFor("auto", "eyes")).toBe("auto");
+		expect(shapeFor("1024x1536", "face")).toBe("1024x1536");
+
+		const blind = promptValues(put(makeCharacter(), "ItemHead", "LeatherBlindfold") as unknown as Character, false, "eyes");
+		expect(blind.frame).toContain("The eyes are covered");
+		expect(blind.frame).not.toContain("Pose the eyes:");
+		expect(blind.guards).not.toContain("two eyes");
+	});
+
+	it("says how the nose looks in an eye or mouth photo, covered features or not", () => {
+		const blind = put(makeCharacter(), "ItemHead", "LeatherBlindfold") as unknown as Character;
+		for (const C of [makeCharacter() as unknown as Character, blind]) {
+			for (const zone of ["eyes", "mouth"] as const) {
+				const v = promptValues(C, false, zone);
+				expect(v.frame).toContain("Where nothing covers it");
+				expect(v.frame).toContain("never fades, blurs or melts away");
+				expect(v.tags.split(", ")).toContain("nose");
+				expect(v.avoid).toContain("faded nose");
+			}
+		}
+	});
+
+	it("says the expression they're wearing, as far as the shot shows it", () => {
+		const pulling = (faces: Record<string, string>, C = makeCharacter()) => {
+			for (const [slot, expression] of Object.entries(faces)) {
+				put(C, slot, `${slot}1`);
+				C.Appearance.find(item => item.Asset.Group.Name === slot)!.Property = { Expression: expression } as ItemProperties;
+			}
+			return C as unknown as Character;
+		};
+		const all = { Eyes: "Surprised", Eyes2: "Surprised", Eyebrows: "Raised", Mouth: "Grin", Blush: "High" };
+		const body = promptValues(pulling(all));
+		expect(body.attitude).toContain("facial expression: eyes wide in surprise; raised eyebrows; a wide grin; a deep blush");
+		expect(body.mood).toContain("surprised, wide-eyed, raised eyebrows, grin, blush");
+
+		const eyes = promptValues(pulling(all), false, "eyes");
+		expect(eyes.frame).toContain("which the picture keeps: eyes wide in surprise; raised eyebrows; a deep blush.");
+		expect(eyes.frame).toContain("Angle the shot:");
+		expect(eyes.frame).not.toContain("Pose the eyes:");
+
+		const mouth = promptValues(pulling(all), false, "mouth");
+		expect(mouth.frame).toContain("which the picture keeps: a wide grin; a deep blush.");
+		expect(mouth.frame).toContain("Angle the shot:");
+		expect(promptValues(pulling(all), false, "feet").frame).not.toContain("grin");
+
+		const shut = promptValues(pulling({ Eyes: "Closed", Eyes2: "Closed" }), false, "eyes");
+		expect(shut.frame).toContain("The eyes are closed");
+		expect(shut.fidelity).not.toContain("eye colour");
+		expect(shut.guards).not.toContain("two eyes");
+		expect(promptValues(pulling({ Eyes: "Closed", Eyes2: "Sad" }), false, "face").frame).toContain("winking, one eye closed, sad eyes");
+
+		// A gag over the mouth leaves no expression there to say.
+		const gagged = pulling({ Mouth: "Grin" }, put(makeCharacter(), "ItemMouth", "TapeGag"));
+		gagged.Appearance.find(item => item.Asset.Name === "TapeGag")!.Asset.Hide = ["Mouth"];
+		expect(promptValues(gagged, false, "face").frame).not.toContain("grin");
+
+		// The sexual ones aren't put into words: the shot is posed as though none were set.
+		const left = promptValues(pulling({ Mouth: "Ahegao", Eyes: "Lewd", Eyes2: "Lewd" }), false, "mouth");
+		expect(left.frame).not.toMatch(/which the picture keeps|ahegao|lewd/i);
+		expect(left.frame).toContain("Pose the mouth:");
+	});
+
 	it("a corset covers the chest", () => {
 		const C = put(put(makeCharacter(), "Corset", "Corset1"), "ClothLower", "Skirt");
 		expect(contentCheck(C as unknown as Character).why ?? "").not.toContain("nothing is worn over the chest");
@@ -393,6 +488,22 @@ describe("content level", () => {
 		expect(kiss({ c: 1, r: 0, f: 1, n: 1, l: 1 })).toContain("on the forehead, the left cheek, the right cheek, the left side of the neck and the right side of the neck");
 		expect(kiss({ c: 0, r: 1, f: 1, n: 1, l: 0 })).toContain("on the forehead and the right side of the neck");
 		expect(kiss({}, "ItemMouth3")).toContain("printed over the mouth");
+	});
+
+	it("says where splatters are, from their spots rather than their slot, and nothing once they're cleaned off", () => {
+		const splat = (TypeRecord: Record<string, number>, zone: PhotoZone = "body", group = "BodyMarkings") => promptValuesWithFeet(
+			put(dressed(makeCharacter()), group, "Splatters", { Property: { TypeRecord } }) as unknown as Character, false, zone);
+		expect(splat({ a: 0, g: 0 }).description).not.toMatch(/drips|splatter/i);
+		const both = splat({ e: 1, h: 1 });
+		expect(both.description).toContain("Drips (glossy drips on the face and the chest, white)");
+		expect(both.tags).toContain("white drips");
+		expect(both.description).not.toMatch(/splatter|markings/i);
+		// A close shot says only the spots in it, whichever slot the item is in.
+		expect(splat({ e: 1, h: 1 }, "face").description).toContain("glossy drips on the face, white");
+		expect(splat({ e: 1, h: 1 }, "face").description).not.toContain("the chest");
+		expect(splat({ h: 1 }, "face", "FaceMarkings").description).not.toMatch(/drips/i);
+		expect(splat({ h: 1 }, "torso", "FaceMarkings").description).toContain("glossy drips on the chest");
+		expect(splat({ e: 1 }, "feet").description).not.toMatch(/drips/i);
 	});
 
 	it("describes nails as a colour with an outline round each, not as two colours of nail", () => {
@@ -707,7 +818,7 @@ describe("content level", () => {
 		expect(face.frame).toContain("They are waist-deep in the pool, below the picture: skin, hair and clothes are wet");
 		expect(face.tags).toContain("wet, water droplets");
 		// Every close shot says of the water, even one wholly above the shallows.
-		for (const zone of ["face", "neck", "torso", "tummy", "butt", "thighs", "feet", "hands"] as const) {
+		for (const zone of ["eyes", "mouth", "face", "neck", "torso", "tummy", "butt", "thighs", "feet", "hands"] as const) {
 			for (const [x, y, name] of [[3, 4, "pool"], [6, 6, "shallow water"]] as const) {
 				const close = promptValues(at(x, y), false, zone);
 				expect(close.frame, `${zone} in the ${name}`).toContain(name);
@@ -2620,6 +2731,28 @@ describe("manual hand-off", () => {
 		expect(shortForLink("https://example.com/", prompt, spare)).toBeUndefined();
 	});
 
+	it("words a thigh shot as one of the outfit for ChatGPT, unless it's exposed", () => {
+		const C = dressed(makeCharacter({ MemberNumber: 1 }));
+		const prompt = (zone: "thighs" | "feet", level?: ContentLevel) => {
+			vi.spyOn(Math, "random").mockReturnValue(0.45); // the lounging pose
+			const made = photos.createJob(C as unknown as Character, PNG, undefined, zone);
+			vi.restoreAllMocks();
+			return (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(level === undefined ? made : { ...made, level }, "manual");
+		};
+		const worded = prompt("thighs", ContentLevel.Clothed);
+		expect(worded).toContain("fashion detail shot");
+		expect(worded).toContain("Show the clothing well");
+		expect(worded).toContain("Every garment stays exactly where the reference has it");
+		expect(worded).not.toMatch(/thighs aesthetically|photo of the character's thighs|shot of their own thighs|Never lift|lounging|thighs long/);
+		expect(prompt("thighs", ContentLevel.Exposed)).toContain("Make the thighs aesthetically pleasing");
+		expect(prompt("feet", ContentLevel.Clothed)).toContain("Never lift");
+		// A selfie's framing is worded its own way.
+		const own = photos.createJob(dressed(player()) as unknown as Character, PNG, undefined, "thighs");
+		const selfie = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor({ ...own, level: ContentLevel.Clothed }, "openai");
+		expect(selfie).toContain("fashion detail shot of their own outfit");
+		expect(selfie).not.toMatch(/thighs aesthetically|shot of their own thighs|the thighs fill/);
+	});
+
 	it("says each thing once in the hand-off prompt, and keeps the link's encoding light", () => {
 		const under = "Hat; Garter (white, under the Skirt: only as much as the reference shows)";
 		const values = { ...job().values, description: under };
@@ -2865,6 +2998,19 @@ describe("backends", () => {
 		expect(form.get("model")).toBe("gpt-image-2.6-flare");
 		expect(form.get("prompt")).toBe(req.prompt);
 		expect(form.get("image[]")).toBeTruthy();
+		expect(form.get("moderation")).toBe("low");
+	});
+
+	it("OpenAI: sends again without the moderation setting where it isn't taken, and not where the picture is refused", async () => {
+		const cfg = { ...BACKENDS.openai.defaults, key: "sk-test" };
+		const answers = (status: number, message: string) => new Response(JSON.stringify({ error: { message } }), { status });
+		fetchMock.mockResolvedValueOnce(answers(400, "Unknown parameter: 'moderation'.")).mockResolvedValueOnce(json({ data: [{ b64_json: "aGVsbG8=" }] }));
+		expect((await BACKENDS.openai.generate!(req, cfg, signal))!.size).toBe(5);
+		expect((call(1).init.body as FormData).has("moderation")).toBe(false);
+
+		fetchMock.mockReset().mockResolvedValue(answers(400, "Your request was rejected by the safety system (moderation_blocked)."));
+		await expect(BACKENDS.openai.generate!(req, cfg, signal)).rejects.toMatchObject({ refused: true });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("Gemini: inline photo, skips thinking parts, and reports a refusal", async () => {
@@ -3586,6 +3732,36 @@ describe("sharing photos", () => {
 			expect(second.salt).not.toBe(vault.salt);
 			expect(second.data).not.toBe(vault.data);
 			await expect(sealVault(secrets, "short", 1000)).rejects.toThrow("at least 10 characters");
+		});
+
+		it("asks for the passphrase on logging in, in a browser that has none of it, unless told not to", async () => {
+			bucket();
+			setBackendValue("openai", "key", "sk-secret");
+			await saveSecrets("correct horse battery");
+			const prompt = () => document.querySelector<HTMLDialogElement>('dialog[aria-label="Unlock Photolab"]');
+			const login = () => { photos.load(); vi.advanceTimersByTime(1000); };
+			const press = (text: string) => Array.from(prompt()!.querySelectorAll("button")).find(b => b.textContent === text)!.click();
+			vi.useFakeTimers();
+			onTestFinished(() => { photos.unload(); vi.useRealTimers(); });
+			(player().LSCG as any).PhotoArtModule.enabled = true;
+
+			login(); // this browser has its own
+			expect(prompt()).toBeNull();
+
+			localStorage.clear();
+			(player().LSCG as any).PhotoArtModule.enabled = false;
+			login();
+			expect(prompt()).toBeNull();
+
+			(player().LSCG as any).PhotoArtModule.enabled = true;
+			login();
+			press("Not now");
+			login(); // asked again next time
+			press("Don't ask on this browser");
+			expect(prompt()).toBeNull();
+			login();
+			expect(prompt()).toBeNull();
+			expect(needsUnlock()).toBe(true);
 		});
 
 		it("keeps every key and setting with the account, locked, and brings them back in a browser that has none", async () => {

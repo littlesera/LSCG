@@ -6,9 +6,11 @@ import { PhotoAllowance, PhotoArtSettingsModel, PhotoBackend } from "Settings/Mo
 import { answeredPhotoAccess, askPhotoAccess, forgetPhotoAccess, knownPhotoAccess } from "PhotoArt/access";
 import { GuiPhotoArt } from "Settings/photoArt";
 import { getCharacter, GetDelimitedList, hasRemotePermission, LSCG_SendLocal, REMOTE_LEVEL_LABELS, type RemoteAccessLevel, SendChat, sendLSCGCommand, settingsSave } from "../utils";
-import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, forModeration, isRestrained, PromptValues, promptValues, youthWord, frameSelfie, DescribeOptions } from "PhotoArt/describe";
+import { asOutfitShot, CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, forModeration, isRestrained, PromptValues, promptValues, youthWord, frameSelfie, DescribeOptions } from "PhotoArt/describe";
 import { BACKENDS, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
-import { backendConfig, backendDisabled, contentLimit, migrateShare, onSettingsChange, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
+import { asksToUnlock, backendConfig, backendDisabled, contentLimit, migrateShare, onSettingsChange, shareConfig, shareLocked, stopAskingToUnlock, unlockSecrets } from "PhotoArt/localConfig";
+import { askPassphrase } from "PhotoArt/unlock";
+import { afterLogin } from "changelog/updateToast";
 import { backendList } from "PhotoArt/backendList";
 import { fetchHistory, historyAvailable, removalAvailable, removeUpload, ShareLabels, shareConfigured, uploadPhoto } from "PhotoArt/share";
 import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, MakeOption, PhotoAbout, PhotoEntry, photoPanel, PhotoSharer, shortForLink } from "PhotoArt/panel";
@@ -81,7 +83,8 @@ const fullName = (C: Character) => {
 const savedJob = ({ memberNumber, level, why, barred, values, zone, duo }: PhotoJob): SavedJob =>
     ({ memberNumber, level, why, barred, values: { ...values }, zone, duo });
 
-const barredReason = (what: string) => `Photolab doesn't send photos with age-play or school themes (${what}).`;
+/** `what` is the themed thing found, or for another reason a whole sentence of its own. */
+const barredReason = (what: string) => what.startsWith("Photolab ") ? what : `Photolab doesn't send photos with age-play or school themes (${what}).`;
 
 const DEFAULT_TIMEOUT_MINUTES = 3;
 /** After this many refusals in a row, a backend is left alone until reload, to spare the account. */
@@ -234,6 +237,30 @@ export class PhotoArtModule extends BaseModule {
         migrateShare();
         photoPanel.sharer = this.sharer;
         photoPanel.openSettings = () => this.openSettings();
+        this.offerUnlock();
+    }
+
+    /** The passphrase prompt shown on logging in, while it's up or on its way. */
+    private _unlock: { dialog?: HTMLDialogElement } | null = null;
+
+    /** In a browser that has none of the Photolab setup kept with the account, asks for the passphrase straight after logging
+     *  in, so it's ready before the first photo. */
+    private offerUnlock(): void {
+        // Not Enabled, which is false on the login screen this loads on.
+        const on = () => !!Player.LSCG?.GlobalModule?.enabled && !!this.settings.enabled;
+        if (!on() || !asksToUnlock()) return;
+        const prompt: { dialog?: HTMLDialogElement } = this._unlock = {};
+        afterLogin(() => {
+            if (this._unlock !== prompt || !on() || !asksToUnlock()) return;
+            prompt.dialog = askPassphrase({
+                title: "Unlock Photolab",
+                message: "Your Photolab keys and settings are saved with your account, locked. Enter your passphrase to use them in this browser.",
+                unlock: passphrase => unlockSecrets(passphrase),
+                unlocked: () => photoPanel.refresh(),
+                // Closing it any other way asks again next time.
+                other: [{ label: "Not now", run: () => undefined }, { label: "Don't ask on this browser", run: stopAskingToUnlock }],
+            });
+        }, 1000);
     }
 
     /** Photos brought back from storage: those that kept what they were taken as can have more made from them again. Nothing is
@@ -298,6 +325,8 @@ export class PhotoArtModule extends BaseModule {
         this._askedAt.clear();
         photoPanel.sharer = null;
         photoPanel.openSettings = null;
+        this._unlock?.dialog?.close();
+        this._unlock = null;
         photoPanel.close();
         this.safeword();
     }
@@ -313,7 +342,7 @@ export class PhotoArtModule extends BaseModule {
         return {
             repose: pose => promptValues(C, this.describeOptions, zone, dominance, pose),
             memberNumber: C.MemberNumber!,
-            ...contentCheck(C),
+            ...contentCheck(C, zone),
             values,
             photo: dataUrlToBlob(photoDataUrl),
             character: characterDataUrl ? dataUrlToBlob(characterDataUrl) : undefined,
@@ -361,7 +390,9 @@ export class PhotoArtModule extends BaseModule {
      *  a prompt with words for a child is never sent. */
     private promptFor(job: PhotoJob, backend: PhotoBackend, angle = ""): string {
         const prompt = this.buildPrompt(job, backend, angle);
-        return forModeration(prompt);
+        // For OpenAI, by its API or in ChatGPT. Never for an exposed photo: that is not a picture of an outfit.
+        const openAi = backend === "openai" || (backend === "manual" && isChatGpt(backendConfig("manual").url ?? ""));
+        return forModeration(openAi && job.zone === "thighs" && job.level < ContentLevel.Exposed ? asOutfitShot(prompt) : prompt);
     }
 
     private buildPrompt(job: PhotoJob, backend: PhotoBackend, angle = ""): string {
@@ -459,7 +490,7 @@ export class PhotoArtModule extends BaseModule {
 
     /** What a photo of one person is, kept with it for uploading. */
     private about(C: Character, zone: PhotoZone, title: string, job: PhotoJob): PhotoAbout {
-        const { level, why, barred } = contentCheck(C);
+        const { level, why, barred } = contentCheck(C, zone);
         return { check: { level, why, barred, who: [C.MemberNumber!] }, labels: this.labelsOf(title, [fullName(C)], ZONE_NOUN[zone]), job: savedJob(job) };
     }
 

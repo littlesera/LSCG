@@ -13,10 +13,26 @@ const TRUE_TO_THEM = "keeping them recognisably the character from the reference
 
 /** The look of each part, for each kind of character. Feet differ with footwear, so they are asked for with `shod`. */
 const LOOKS: Record<Exclude<CloseZone, "feet">, Record<Look, Framing>> = {
+    eyes: {
+        female: look(`Make the eyes aesthetically pleasing, ${TRUE_TO_THEM}: bright, clear and expressive, with layered iris detail, crisp catchlights, fine separate lashes and smooth skin.`,
+            "beautiful detailed eyes, detailed iris, long eyelashes", "uneven eyes, dull eyes"),
+        male: look(`Make the eyes aesthetically pleasing, ${TRUE_TO_THEM}: clear and intent, with layered iris detail, crisp catchlights, defined lashes and brows and clear skin.`,
+            "detailed eyes, detailed iris, eyelashes", "uneven eyes, dull eyes"),
+        neutral: look(`Make the eyes aesthetically pleasing, ${TRUE_TO_THEM}: clear and expressive, with layered iris detail, crisp catchlights, clean lashes and brows and clear skin.`,
+            "detailed eyes, detailed iris, eyelashes", "uneven eyes, dull eyes"),
+    },
+    mouth: {
+        female: look(`Make the lips aesthetically pleasing, ${TRUE_TO_THEM}: well-defined lips with their colour true to the reference, fine texture, soft highlights and clear skin, like a cosmetics advert.`,
+            "detailed lips, soft lighting", "cracked lips, uneven teeth"),
+        male: look(`Make the lips aesthetically pleasing, ${TRUE_TO_THEM}: naturally defined lips with their colour true to the reference, fine texture and clear skin in flattering light.`,
+            "detailed lips", "cracked lips, uneven teeth"),
+        neutral: look(`Make the lips aesthetically pleasing, ${TRUE_TO_THEM}: clearly defined lips with their colour true to the reference, fine texture and clear skin in soft light.`,
+            "detailed lips, soft lighting", "cracked lips, uneven teeth"),
+    },
     face: {
         female: look(`Make the face aesthetically pleasing, ${TRUE_TO_THEM}: soft, balanced, harmonious features, bright expressive eyes, smooth clear skin and flattering soft light.`,
             "beautiful face, detailed eyes, smooth skin, soft lighting", "ugly, asymmetrical face, harsh shadows"),
-        male: look(`Make the face aesthetically pleasing, ${TRUE_TO_THEM}: strong, balanced features, a defined jaw, clear skin, a confident expression and flattering light.`,
+        male: look(`Make the face aesthetically pleasing, ${TRUE_TO_THEM}: strong, balanced features, a defined jaw, clear skin, a confident bearing and flattering light.`,
             "handsome, defined jawline, strong features, detailed eyes", "ugly, asymmetrical face, soft jaw"),
         neutral: look(`Make the face aesthetically pleasing, ${TRUE_TO_THEM}: balanced, harmonious features, bright expressive eyes, clear skin and flattering light.`,
             "detailed face, detailed eyes, clear skin, soft lighting", "ugly, asymmetrical face, harsh shadows"),
@@ -108,6 +124,7 @@ const FEET: Record<Look, { bare: Framing; shod: Framing }> = {
  *  isn't flattered with bright eyes: asked for, they're drawn over the blindfold. */
 export function aestheticFor(zone: CloseZone, who: Look, shod = false, waist: Waist = "bare", blind = false): Framing {
     if (zone === "tummy" && waist !== "bare") return COVERED_TUMMY[who];
+    if ((zone === "eyes" || zone === "mouth") && blind) return { words: "", tags: "", avoid: "" };
     const chosen = zone === "feet" ? FEET[who][shod ? "shod" : "bare"] : LOOKS[zone][who];
     return blind ? { ...chosen, words: chosen.words.replace(", bright expressive eyes", ""), tags: chosen.tags.replace(", detailed eyes", "") } : chosen;
 }
