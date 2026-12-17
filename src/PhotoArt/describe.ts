@@ -421,9 +421,13 @@ const sideOf = (item: Item): "left" | "right" | undefined =>
 /** The eyeshadow slot's running style, an asset or one of its options, is mascara run down from crying. */
 const isRunningMascara = (item: Item): boolean => baseGroup(item) === "EyeShadow" && /running/i.test(`${item.Asset.Name} ${item.Asset.Description ?? ""} ${typeName(item)}`);
 
+/** BC's "Mistress Gloves" are not gloves but sleeves held on by a finger loop, and calling them gloves draws gloves. */
+const isGauntletSleeves = (item: Item): boolean => item.Asset.Name === "MistressGloves";
+
 /** Names that mean something else without their slot: eyeshadow styles are called things like "Wings" and "Tanuki". */
 function slotName(item: Item, name: string): string {
     const slot = baseGroup(item);
+    if (isGauntletSleeves(item)) return "Finger-loop gauntlet sleeves";
     if (isRunningMascara(item)) return "Running mascara";
     if (slot === "EyeShadow") return /^wings$/i.test(name) ? "Winged eyeshadow" : /^cat eye/i.test(name) ? "Cat-eye eyeshadow" : "Eyeshadow";
     if (slot === "Eyes") return "Eyes"; // BC calls it "Left eye"
@@ -459,7 +463,7 @@ const isSock = (item: Item) => SOCK_SLOTS.includes(slotOf(item)) && !isFootless(
  *  says ("Mary Jane Shoes"), and for items, which are listed with where they are. */
 function withSlot(item: Item, name: string): string {
     const group = item.Asset.Group;
-    if (group.Category === "Item") return name;
+    if (group.Category === "Item" || isGauntletSleeves(item)) return name; // "Gloves:" would undo the name
     // What is worn on the feet but isn't a shoe is "Feet", so it isn't taken for footwear.
     const label = grownUp(slotLabel(overless(group.Description)));
     const onFoot = (/^shoes$/i.test(label) && !isFootwear(item))
