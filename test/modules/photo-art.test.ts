@@ -9,7 +9,7 @@ import { faceOf, faceShown, faceWords } from "PhotoArt/expression";
 import { FOOT_POSES, framingFor, MOUTH_POSES, partPoolFor, poseLabel, HAND_POSES, HAND_VIEWS, NECK_POSES, partPoseFor, PHOTO_ZONES, PhotoZone, REFERENCE_BAND, THIGH_POSES, TUMMY_POSES, viewFor, ZONE_ACTIVITIES } from "PhotoArt/framing";
 import { ONE_CHARACTER, ONE_CHARACTER_AVOID, PERSPECTIVE_AVOID, QUALITY_AVOID } from "PhotoArt/quality";
 import { guardsFor, posingFor } from "PhotoArt/shot";
-import { cuddleWith, distanceInRoom, distanceTo, duoCaptions } from "PhotoArt/duo";
+import { awarenessOf, cuddleWith, distanceInRoom, distanceTo, duoCaptions } from "PhotoArt/duo";
 import { accountVault, backendConfig, contentLimit, forgetSecrets, keepsLocal, keyStatus, migrateShare, needsUnlock, saveSecrets, setBackendValue, setKeepLocal, setShareValue, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
 import { openVault, sealVault } from "PhotoArt/vault";
 import { fetchHistory, historyAvailable, historyItem, objectName, removeUpload, ShareLabels, shareConfigured, slug, uploadPhoto } from "PhotoArt/share";
@@ -529,6 +529,38 @@ describe("content level", () => {
 		const left = promptValues(pulling({ Eyes: "Horny", Eyes2: "Horny" }), false, "eyes");
 		expect(left.frame).not.toMatch(/which the picture keeps|horny/i);
 		expect(left.frame).toContain("Pose the eyes:");
+	});
+
+	it("has the expression they're wearing decide the face, and their reputation only the body", () => {
+		const reputed = (Value: number, faces: Record<string, string>) => {
+			const C = makeCharacter({ Reputation: [{ Type: "Dominant", Value }] } as never);
+			for (const [slot, expression] of Object.entries(faces)) {
+				put(C, slot, `${slot}1`);
+				C.Appearance.find(item => item.Asset.Group.Name === slot)!.Property = { Expression: expression } as ItemProperties;
+			}
+			return C as unknown as Character;
+		};
+		const random = vi.spyOn(Math, "random").mockReturnValue(0);
+		onTestFinished(() => random.mockRestore());
+		expect(promptValues(reputed(80, {})).attitude).toContain("direct gaze, knowing smile");
+
+		for (const rank of [-80, -30, 0, 30, 80]) {
+			const v = promptValues(reputed(rank, { Eyes: "Sad", Eyes2: "Sad", Mouth: "Frown" }));
+			const [manner] = v.attitude.split("; facial expression:");
+			expect(manner, String(rank)).not.toMatch(/gaze|look|glanc|eyes|smil|smirk|natural expression/i);
+			expect(v.mood, String(rank)).toContain("sad, frown");
+			expect(v.mood, String(rank)).not.toMatch(/looking|smil|smirk/);
+			expect(v.posing).not.toContain("face and gaze");
+		}
+		// The body still says which they are.
+		expect(promptValues(reputed(80, { Mouth: "Frown" })).attitude).toContain("commanding, poised, direct gaze; pose: weight on one hip");
+
+		// Beside someone taking the selfie, their own face stays too.
+		const theirs = promptValues(reputed(80, { Mouth: "Frown" }));
+		expect(awarenessOf("near", theirs)).toContain("Their face keeps the expression they are wearing: a frown.");
+		const [, other] = duoCaptions(promptValues(reputed(0, {})), { values: theirs, distance: "near" });
+		expect(other.prompt).toContain("frown");
+		expect(other.prompt).not.toContain("smirk");
 	});
 
 	it("a corset covers the chest", () => {
