@@ -297,6 +297,9 @@ export function openStacks(host: StackHost): void {
     const picks = host.picks ?? new Map<string, StackItem>(); // picked for a gallery, by address, in the order they were picked
     const tray = <div class="lscg-photo-row lscg-photo-gallery-tray" hidden /> as HTMLElement;
     let sending = false;
+    // Outside the tray of what's picked, which is short and clips what hangs out of it.
+    const menu = <div class="lscg-photo-delete-menu" role="menu" aria-label="Delete" hidden /> as HTMLElement;
+    let opener: HTMLElement | undefined; // the button the menu came from
 
     const button = (label: string, onClick: () => void, glyph?: Parameters<typeof icon>[0]) =>
         <button type="button" class="lscg-photo-button" onClick={onClick}>{glyph ? icon(glyph) : null}{label}</button> as HTMLButtonElement;
@@ -342,23 +345,48 @@ export function openStacks(host: StackHost): void {
     const drawTray = () => {
         tray.hidden = !picks.size;
         tray.replaceChildren(...(picks.size ? [
-            <span>{`${picks.size} in the gallery`}</span> as HTMLElement,
+            <span>{`${picks.size} picked`}</span> as HTMLElement,
             sendMenu("Send gallery to…", (to, name) => { void sendGallery(to, name); }),
             button("Clear", () => { picks.clear(); drawTray(); markChosen(); drawDetail(); }),
         ] : []));
     };
 
-    const togglePick = (item: StackItem) => {
-        if (!picks.delete(item.url) && !addPick(picks, item)) {
-            note.textContent = `A gallery holds up to ${MAX_GALLERY}.`;
-            return;
-        }
-        drawTray();
-        markChosen();
-        drawDetail();
+    /** The box in a picture's corner to take it in or out of the gallery. Nothing else is redrawn, so a strip stays scrolled. */
+    const pickBox = (item: StackItem) => {
+        const box = <input type="checkbox" class="lscg-photo-pick" aria-label={`${item.label} in the gallery`} title="Add to the gallery" /> as HTMLInputElement;
+        box.checked = picks.has(item.url);
+        box.addEventListener("change", () => {
+            if (!picks.delete(item.url) && !addPick(picks, item)) note.textContent = `A gallery holds up to ${MAX_GALLERY}.`;
+            box.checked = picks.has(item.url);
+            drawTray();
+            markChosen();
+        });
+        return box;
+    };
+
+    const closeMenu = () => {
+        menu.hidden = true;
+        menu.replaceChildren();
+        opener?.setAttribute("aria-expanded", "false");
+        opener = undefined;
+    };
+
+    /** Opens the menu just above the button for it, or shuts it if it's already open. */
+    const toggleMenu = (from: HTMLElement, rows: HTMLElement[]) => {
+        if (opener === from) return closeMenu();
+        closeMenu();
+        opener = from;
+        from.setAttribute("aria-expanded", "true");
+        rows.forEach(row => row.setAttribute("role", "menuitem"));
+        menu.replaceChildren(...rows);
+        menu.hidden = false;
+        const at = from.getBoundingClientRect();
+        menu.style.left = `${Math.max(0, Math.min(at.left, window.innerWidth - menu.offsetWidth))}px`;
+        menu.style.bottom = `${window.innerHeight - at.top}px`;
     };
 
     const drawDetail = () => {
+        closeMenu(); // its button is about to be replaced
         if (!chosen || !stacks.includes(chosen)) {
             chosen = undefined;
             side.hidden = true;
@@ -411,10 +439,23 @@ export function openStacks(host: StackHost): void {
             </div> as HTMLElement,
             make,
         ] : []));
+        const deleteOne = button("Delete rendering", () => { asking = "item"; drawDetail(); }, "delete");
+        const deleteAll = button(whole ? "Delete photo" : "Delete stack", () => { asking = "stack"; drawDetail(); }, "delete");
+        // Two ways to delete share one button, so the row fits.
+        let remover: HTMLButtonElement | null = deletableItem ? deleteOne : deletable ? deleteAll : null;
+        if (deletableItem && deletable) {
+            const more = button("Delete…", () => toggleMenu(more, [deleteOne, deleteAll]), "delete");
+            more.setAttribute("aria-haspopup", "menu");
+            more.setAttribute("aria-expanded", "false");
+            remover = more;
+        }
         detail.replaceChildren(
             <div class="lscg-photo-strip">{stack.items.map((it, i) =>
-                <button type="button" class="lscg-photo-thumb" aria-label={it.label} aria-pressed={String(i === at)} title={it.label} data-picked={String(picks.has(it.url))}
-                    onClick={() => { at = i; asking = undefined; drawDetail(); }}><img src={it.url} alt="" /></button>)}
+                <span class="lscg-photo-pickable">
+                    <button type="button" class="lscg-photo-thumb" aria-label={it.label} aria-pressed={String(i === at)} title={it.label}
+                        onClick={() => { at = i; asking = undefined; drawDetail(); }}><img src={it.url} alt="" /></button>
+                    {pickBox(it)}
+                </span>)}
             </div> as HTMLElement,
             <div class="lscg-photo-stack-info"><b>{stack.title}</b><br />{[stack.subjects.join(", "), stackCaption(stack), dayOf(stack.date)].filter(v => !!v).join(" · ")}</div> as HTMLElement,
             <div class="lscg-photo-row">
@@ -429,10 +470,8 @@ export function openStacks(host: StackHost): void {
                     }
                 }, "link")}
                 {sendTo(item)}
-                {button(picks.has(item.url) ? "Take out of gallery" : "Add to gallery", () => togglePick(item))}
                 {make ? button(makeOpen ? "Hide making" : "Make a rendering", () => { makeOpen = !makeOpen; drawDetail(); }, "add") : null}
-                {deletableItem ? button("Delete rendering", () => { asking = "item"; drawDetail(); }, "delete") : null}
-                {deletable ? button(whole ? "Delete photo" : "Delete stack", () => { asking = "stack"; drawDetail(); }, "delete") : null}
+                {remover}
             </div> as HTMLElement,
         );
     };
@@ -519,7 +558,7 @@ export function openStacks(host: StackHost): void {
     const markChosen = () => drawn.forEach(markCard);
 
     grid.addEventListener("scroll", mount);
-    const resizing = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (columnsFor() !== columns) relayout(); else mount(); }) : undefined;
+    const resizing = typeof ResizeObserver === "function" ? new ResizeObserver(() => { closeMenu(); if (columnsFor() !== columns) relayout(); else mount(); }) : undefined;
     resizing?.observe(grid);
 
     const draw = () => {
@@ -588,10 +627,21 @@ export function openStacks(host: StackHost): void {
             <div class="lscg-photo-stack-main">{grid}{tray}{detail}</div>
             {side}
         </div> as HTMLElement,
+        menu,
     );
     // What's made from the roll comes back here, so follow it.
     const unwatch = host.watch?.(() => { if (loading >= 0) { rebuild(); draw(); } });
     dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+    // A click off the menu shuts it, and so does Esc, which leaves the roll open.
+    dialog.addEventListener("click", event => {
+        const target = event.target as Node;
+        if (opener && !menu.contains(target) && !opener.contains(target)) closeMenu();
+    }, true);
+    dialog.addEventListener("cancel", event => {
+        if (menu.hidden) return;
+        event.preventDefault();
+        closeMenu();
+    });
     dialog.addEventListener("close", () => { loading = -1; unwatch?.(); host.closed?.(); resizing?.disconnect(); dialog.remove(); });
     document.body.append(dialog);
     dialog.showModal();

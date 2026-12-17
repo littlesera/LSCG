@@ -16,6 +16,8 @@ export interface GlobalSettingsModel extends GlobalPublicSettingsModel {
     blockSettingsWhileRestrained: boolean;
     seeSharedCrafts: boolean;
     hideResizing: boolean;
+    /** Show a picture link on its own in LSCG's gallery too, rather than leaving it to another add-on. */
+    gallerySingle?: boolean;
     erectionDetection: boolean;
     tamperproofEnabled: boolean;
     tamperproofElectricityEnabled: boolean;

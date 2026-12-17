@@ -93,6 +93,7 @@ export class GUI extends BaseModule {
 			sharePublicCrafting: false,
 			seeSharedCrafts: true,
 			hideResizing: false,
+			gallerySingle: false,
 			erectionDetection: true,
 			tamperproofEnabled: true,
 			tamperproofElectricityEnabled: true,

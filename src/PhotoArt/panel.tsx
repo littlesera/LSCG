@@ -537,7 +537,8 @@ class PhotoPanel {
         if (!viewer && document.querySelector("dialog[open]")) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (viewer) viewer.close();
+        // As the browser would: a dialog with something open on top of it closes that instead.
+        if (viewer) { if (viewer.dispatchEvent(new Event("cancel", { cancelable: true }))) viewer.close(); }
         else if (entry?.menu) { entry.menu = undefined; this.render(); }
         else this.minimize();
     };
@@ -982,7 +983,7 @@ class PhotoPanel {
         }
         if (this._picks.size) {
             parts.push(<div class="lscg-photo-gallery-tray">
-                <span>{`${this._picks.size} in the gallery`}</span>
+                <span>{`${this._picks.size} picked`}</span>
                 {sendList(this.stackHost(), "Send gallery to…", (to, name) => { void this.shareGallery(to, name); })}
                 <button type="button" class="lscg-photo-button" onClick={() => { this._picks.clear(); this.render(); }}>Clear</button>
             </div> as HTMLElement);

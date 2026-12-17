@@ -1,4 +1,5 @@
-// Image links in chat, shown as a slider: whoever posted them, and however they were typed. The messages themselves are
+// Image links in chat, two or more of them shown as a slider: whoever posted them, and however they were typed. A link on its
+// own is left to whatever else shows pictures in chat, unless the player asks for those here too. The messages themselves are
 // ordinary links, so players without LSCG still get them. Nothing is loaded until Show is clicked, and then only the
 // picture on screen.
 import { h } from "tsx-dom";
@@ -73,9 +74,10 @@ interface Gallery {
 /** The gallery each line of the chat is part of. */
 const galleries = new WeakMap<Element, Gallery>();
 
-/** Adds a gallery to a chat line with picture links in it. Where the message is nothing but links they're put away behind
- *  "Links", so a long run of them doesn't fill the chat, and one right after another of the same sender's joins its gallery. */
-export function attachGallery(line: HTMLElement, message: string, from: GalleryFrom): void {
+/** Adds a gallery to a chat line with more than one picture link in it, or with one if `single`. Where the message is nothing
+ *  but links they're put away behind "Links", so a long run of them doesn't fill the chat, and one right after another of the
+ *  same sender's joins its gallery, even with only one link: a long run is split over several messages. */
+export function attachGallery(line: HTMLElement, message: string, from: GalleryFrom, single = false): void {
     const { links, only } = galleryLinks(message);
     if (!links.length) return;
     const key = `${from.Type}:${from.Sender}:${from.Target ?? ""}`;
@@ -85,6 +87,7 @@ export function attachGallery(line: HTMLElement, message: string, from: GalleryF
         galleries.set(line, last);
         return;
     }
+    if (links.length < 2 && !single) return;
 
     const all = [...links];
     const hidden: HTMLElement[] = []; // what "Links" brings back: this line's text, and the lines that joined

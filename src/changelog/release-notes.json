@@ -5,45 +5,39 @@
         "items": [
             {
                 "kind": "new",
-                "title": "Photolab camera roll",
-                "summary": "A photo and its renderings are kept together as a stack. Browse the ones this browser kept, or everything on your storage host, find them by person or search, share one, or delete it.",
+                "priority": 1,
+                "title": "Photolab",
+                "summary": "Turn a photo into artwork, of all of someone or one part of them, using an image service or person you choose. Keep what you make in a camera roll, upload it to your own storage and share it. It's off until you turn it on, and nobody can send photos of you until you allow it.",
                 "setting": {
                     "screen": "Photolab",
-                    "reveal": "Sharing"
+                    "reveal": "Enable external image processing"
                 },
-                "enabledBy": "PhotoArtModule.enabled"
+                "enabledBy": "PhotoArtModule.enabled",
+                "tour": "photolab"
             },
             {
                 "kind": "new",
                 "title": "Photo galleries in chat",
-                "summary": "Picture links in chat or a whisper can be flipped through in a slider, however they were posted. Nothing loads until you click Show. To send up to 50 together, use Add to gallery in the camera roll, or tick the boxes on pictures in the Photos panel."
-            },
-            {
-                "kind": "new",
-                "title": "Photos of one part",
-                "summary": "Take Photo can be aimed at the eyes, mouth, portrait, neck, chest, tummy, booty, thighs, feet, toes or hand, each framed and posed for that part. Tummy pics can include hands. Eyes, mouth and portrait photos name your piercings and face jewelry.",
-                "enabledBy": "PhotoArtModule.enabled"
-            },
-            {
-                "kind": "new",
-                "title": "Photo suite",
-                "summary": "Take Photo Suite, on the arms, takes one photo and sends it to a backend once for each part you tick, keeping the results together.",
-                "enabledBy": "PhotoArtModule.enabled"
-            },
-            {
-                "kind": "new",
-                "title": "Selfie together",
-                "summary": "A new activity that takes one photo of you with someone else."
-            },
-            {
-                "kind": "new",
-                "title": "Photolab storage",
-                "summary": "Photos and renderings can be uploaded to your own bucket (Cloudflare R2 or any S3-style storage), labelled with who is in them and where. Keys can be saved with your account, locked with a passphrase.",
+                "summary": "Two or more picture links posted in chat or a whisper can be flipped through in a slider. Nothing loads until you click Show. A link on its own is left as it is, unless you choose otherwise under General, in the Display tab.",
                 "setting": {
-                    "screen": "Photolab",
-                    "reveal": "Sharing"
+                    "screen": "General",
+                    "reveal": "Gallery for single picture links"
+                }
+            },
+            {
+                "kind": "new",
+                "title": "New activities",
+                "summary": "Take a selfie together with someone, ruffle their hair, or tickle their toes with their shoes off."
+            },
+            {
+                "kind": "new",
+                "title": "New ways to wake up",
+                "summary": "A splash of cold water or an electric shock can wake a sleeper, and so can true love's kiss, even through a gag. Choose which under General, in the Waking up tab.",
+                "setting": {
+                    "screen": "General",
+                    "reveal": "Waking up"
                 },
-                "enabledBy": "PhotoArtModule.enabled"
+                "tour": "waking"
             },
             {
                 "kind": "new",
@@ -57,50 +51,9 @@
                 "summary": "Updates are now listed here, with shortcuts to the settings they add. The old update message in your beep log is gone."
             },
             {
-                "kind": "new",
-                "title": "Ruffle hair",
-                "summary": "A new activity on the head."
-            },
-            {
-                "kind": "new",
-                "title": "Tickle toes",
-                "summary": "A new activity on the feet, with the shoes off."
-            },
-            {
-                "kind": "opt-in",
-                "title": "Turn photos into pictures",
-                "summary": "After Take Photo, send the picture to an outside service or person to be made into artwork. Nobody can send photos of you until you allow it.",
-                "setting": {
-                    "screen": "Photolab",
-                    "reveal": "Enable external image processing"
-                },
-                "enabledBy": "PhotoArtModule.enabled",
-                "tour": "photolab"
-            },
-            {
-                "kind": "opt-in",
-                "title": "Mask restriction",
-                "summary": "People who may use items on you can close the air to a worn gas mask, snorkel or respirator.",
-                "setting": {
-                    "screen": "Breathplay",
-                    "reveal": "Enable mask restriction"
-                },
-                "enabledBy": "MiscModule.maskChokeEnabled"
-            },
-            {
-                "kind": "opt-in",
-                "title": "Collar reminders can be private",
-                "summary": "The coughs and struggles a tight collar causes are now only shown to you, unless you let others see them.",
-                "setting": {
-                    "screen": "Breathplay",
-                    "reveal": "Show collar reminders to others"
-                },
-                "enabledBy": "CollarModule.publicReminders"
-            },
-            {
                 "kind": "changed",
                 "title": "Breathplay has a breath bar",
-                "summary": "Air is now a bar that drains and recovers, with your own timings for how long you can hold your breath and how fast it comes back.",
+                "summary": "Air is now a bar that drains and recovers, with your own timings for holding your breath and getting it back. A tight collar's coughs and struggles are only shown to you unless you let others see, and you can let people close the air to a worn gas mask, snorkel or respirator.",
                 "setting": {
                     "screen": "Breathplay",
                     "reveal": "Breath holding (seconds)"
@@ -108,14 +61,9 @@
                 "enabledBy": "CollarModule.breathplayEnabled"
             },
             {
-                "kind": "changed",
-                "title": "Wake settings moved",
-                "summary": "What wakes you from sleep (cold water, true love's kiss, shocks) is now under General, in the Waking up tab. True love's kiss also works through a gag.",
-                "setting": {
-                    "screen": "General",
-                    "reveal": "Waking up"
-                },
-                "tour": "waking"
+                "kind": "fix",
+                "title": "Sleepers stay put",
+                "summary": "While asleep you can no longer walk, move on a map, or kneel and stand with the game's button."
             }
         ]
     },

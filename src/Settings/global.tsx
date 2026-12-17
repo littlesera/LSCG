@@ -120,6 +120,8 @@ export class GuiGlobal extends GuiSubscreen {
 			{
 				label: "Display",
 				render: () => [
+					row("Gallery for single picture links", "Show a lone picture link in chat in LSCG's gallery too. Off, it's left to another add-on or the game, and the gallery is only for two or more.",
+						() => s.gallerySingle ?? false, v => s.gallerySingle = v),
 					row("Blur while edged", "Apply extra blurring to the screen while edging.",
 						() => s.edgeBlur ?? false, v => s.edgeBlur = v),
 					row("Hide resizing effects", "If checked, you will not see any LSCG resizing effects. (eg. from magic)",

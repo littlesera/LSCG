@@ -4629,20 +4629,33 @@ describe("sharing photos", () => {
 					const [first, second] = entry.renders;
 					photoPanel.showStacks();
 					cards()[0].click();
-					expect(inRoll("Delete rendering")).toBeTruthy(); // the cover is a picture
+					const menu = () => roll().querySelector<HTMLElement>(".lscg-photo-delete-menu")!;
+					expect(inRoll("Delete rendering")).toBeUndefined(); // both are behind one button
+					inRoll("Delete…").click();
+					expect(Array.from(menu().querySelectorAll("button"), x => x.textContent)).toEqual(["Delete rendering", "Delete stack"]); // the cover is a picture
+					// Esc and a click elsewhere shut the menu, not the roll.
+					expect(roll().dispatchEvent(new Event("cancel", { cancelable: true }))).toBe(false);
+					expect(menu().hidden).toBe(true);
+					inRoll("Delete…").click();
+					roll().querySelector<HTMLElement>(".lscg-photo-stack-info")!.click();
+					expect(menu().hidden).toBe(true);
 					inRoll("Photo").click();
-					expect(inRoll("Delete rendering")).toBeUndefined(); // the photo goes with its stack
+					expect(inRoll("Delete…")).toBeUndefined(); // the photo goes with its stack
+					expect(inRoll("Delete stack")).toBeTruthy();
 					inRoll("Rendering 1").click();
+					inRoll("Delete…").click();
 					inRoll("Delete rendering").click();
 					expect(roll().textContent).toContain("Delete this rendering?");
 					inRoll("Keep").click();
 					expect(entry.renders).toHaveLength(2);
+					inRoll("Delete…").click();
 					inRoll("Delete rendering").click();
 					inRoll("Delete").click();
 					await vi.waitFor(() => expect(entry.renders).toEqual([second]));
 					await vi.waitFor(() => expect(s.remove).toHaveBeenCalledWith(first.link));
 					await vi.waitFor(() => expect(roll().textContent).toContain("Deleted."));
 					expect(cards()).toHaveLength(1);
+					inRoll("Delete…").click();
 					inRoll("Delete stack").click();
 					expect(roll().textContent).toContain("this photo and its renderings");
 					inRoll("Delete").click();
@@ -4661,6 +4674,7 @@ describe("sharing photos", () => {
 					photoPanel.showStacks();
 					await vi.waitFor(() => expect(cards()).toHaveLength(2));
 					cards()[0].click();
+					inRoll("Delete…").click();
 					inRoll("Delete stack").click();
 					expect(roll().textContent).toContain("taken off your host");
 					inRoll("Delete").click();
@@ -4901,6 +4915,7 @@ describe("sharing photos", () => {
 				inRoll("Rendering 2").click();
 				expect(inRoll("Open")).toBeTruthy();
 				// Deleting the stack takes this browser's and the host's, whether or not this browser has them.
+				inRoll("Delete…").click();
 				inRoll("Delete stack").click();
 				expect(roll().textContent).toContain("also taken off your host");
 				inRoll("Delete").click();
@@ -5037,9 +5052,9 @@ describe("picture links in chat", () => {
 		document.getElementById("log")!.append(div);
 		return div;
 	};
-	const post = (message: string, sender = from) => {
+	const post = (message: string, sender = from, single = false) => {
 		const div = line(message);
-		attachGallery(div, message, sender);
+		attachGallery(div, message, sender, single);
 		return div;
 	};
 	const press = (within: Element, text: string) =>
@@ -5081,31 +5096,51 @@ describe("picture links in chat", () => {
 		expect(message.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(false);
 	});
 
+	it("leaves a link on its own to something else, unless asked for those too", () => {
+		for (const message of [link(1), `look at this ${link(2)}`, `${link(3)} ${link(3)}`]) {
+			const left = post(message);
+			expect(left.querySelector(".lscg-chat-gallery")).toBeNull();
+			expect(left.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(false);
+		}
+		expect(post(link(4), from, true).querySelector(".lscg-chat-gallery")).not.toBeNull();
+	});
+
+	it("takes a link on its own into the gallery it follows, as the end of a long run", () => {
+		const first = post(`${link(1)}\n${link(2)}`);
+		const last = post(link(3));
+		expect(first.textContent).toContain("3 photos");
+		expect(last.hidden || last.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(true);
+	});
+
 	it("leaves a message with words in it as it is", () => {
-		const message = post(`look at this ${link(1)}`);
+		const message = post(`look at this ${link(1)}`, from, true);
 		expect(message.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(false);
 		expect(message.querySelector(".lscg-chat-gallery")).not.toBeNull();
 	});
 
 	it("joins one sender's messages of links that follow each other, and no one else's", () => {
-		const first = post(link(1));
-		const second = post(link(2));
+		const first = post(link(1), from, true);
+		const second = post(link(2), from, true);
 		expect(first.textContent).toContain("2 photos");
 		expect(second.hidden).toBe(true);
 		expect(second.querySelector(".lscg-chat-gallery")).toBeNull();
-		const third = post(link(3));
+		const third = post(link(3), from, true);
 		expect(first.textContent).toContain("3 photos");
 		press(first, "Links");
 		expect([second.hidden, third.hidden]).toEqual([false, false]);
 
-		expect(post(link(4), { Type: "Chat", Sender: 3 }).querySelector(".lscg-chat-gallery")).not.toBeNull();
+		expect(post(link(4), { Type: "Chat", Sender: 3 }, true).querySelector(".lscg-chat-gallery")).not.toBeNull();
 		line("something said in between");
-		expect(post(link(5)).querySelector(".lscg-chat-gallery")).not.toBeNull();
+		expect(post(link(5), from, true).querySelector(".lscg-chat-gallery")).not.toBeNull();
 	});
 
 	it("is added to chat by the module with Photolab off, and not with LSCG off", () => {
-		const show = () => (globalThis as any).ChatRoomMessageDisplay({ Type: "Chat", Content: link(1), Sender: 2 }, link(1), player(), {}) as HTMLElement;
+		const two = `${link(1)}\n${link(2)}`;
+		const show = (message = two) => (globalThis as any).ChatRoomMessageDisplay({ Type: "Chat", Content: message, Sender: 2 }, message, player(), {}) as HTMLElement;
 		expect(photos.settings.enabled).toBe(false);
+		expect(show(link(1)).querySelector(".lscg-chat-gallery")).toBeNull();
+		player().LSCG.GlobalModule.gallerySingle = true;
+		expect(show(link(1)).querySelector(".lscg-chat-gallery")).not.toBeNull();
 		expect(show().querySelector(".lscg-chat-gallery")).not.toBeNull();
 		player().LSCG.GlobalModule.enabled = false;
 		expect(show().querySelector(".lscg-chat-gallery")).toBeNull();
@@ -5144,7 +5179,7 @@ describe("picture links in chat", () => {
 		openStacks(host);
 		const roll = document.querySelector(".lscg-photo-stacks")!;
 		roll.querySelector<HTMLButtonElement>(".lscg-photo-stack")!.click();
-		press(roll, "Add to gallery");
+		roll.querySelector<HTMLInputElement>(`input[aria-label="Photo in the gallery"]`)!.click();
 		for (const label of ["Send to…", "Send gallery to…"]) {
 			const send = roll.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
 			expect(send.querySelector<HTMLOptionElement>('option[value="room"]')!.disabled).toBe(true);
@@ -5211,9 +5246,10 @@ describe("picture links in chat", () => {
 		openStacks(host);
 		const roll = document.querySelector(".lscg-photo-stacks")!;
 		roll.querySelector<HTMLButtonElement>(".lscg-photo-stack")!.click();
-		press(roll, "Add to gallery");
-		press(roll, "Photo");
-		press(roll, "Add to gallery");
+		// The cover is the rendering, and it's picked first. Ticking a box doesn't change which picture is showing.
+		roll.querySelector<HTMLInputElement>(`input[aria-label="Rendering 1 in the gallery"]`)!.click();
+		roll.querySelector<HTMLInputElement>(`input[aria-label="Photo in the gallery"]`)!.click();
+		expect(roll.querySelector('.lscg-photo-thumb[aria-pressed="true"]')!.getAttribute("aria-label")).toBe("Rendering 1");
 		const send = roll.querySelector<HTMLSelectElement>('select[aria-label="Send gallery to…"]')!;
 		send.value = "room";
 		send.dispatchEvent(new Event("change"));

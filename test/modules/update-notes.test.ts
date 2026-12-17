@@ -53,8 +53,8 @@ describe("what counts as new", () => {
         (player().LSCG as any).Version = "v0.9.21";
         core.CheckVersionUpdate();
         const titles = unannouncedReleases().flatMap(r => r.items.map(i => i.title));
-        expect(titles).toContain("Turn photos into pictures");
-        expect(titles).toContain("Selfie together");
+        expect(titles).toContain("Photolab");
+        expect(titles).toContain("New activities");
     });
 
     it("leaves out releases with nothing to announce, and releases newer than the one running", () => {

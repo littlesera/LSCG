@@ -102,6 +102,7 @@ export class CoreModule extends BaseModule {
             enabled: false,
             blockSettingsWhileRestrained: false,
             edgeBlur: false,
+            gallerySingle: false,
             seeSharedCrafts: true,
             sharePublicCrafting: false,
             showCheckRolls: true,

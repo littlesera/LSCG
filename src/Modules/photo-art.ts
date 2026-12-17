@@ -272,14 +272,14 @@ export class PhotoArtModule extends BaseModule {
         }, ModuleCategory.PhotoArt);
     }
 
-    /** Picture links in chat get a gallery under them. Seeing them doesn't need Photolab to be on: only LSCG. */
+    /** Several picture links in chat get a gallery under them. Seeing them doesn't need Photolab to be on: only LSCG. */
     private showGalleries(): void {
         hookFunction("ChatRoomMessageDisplay", 1, (args, next) => {
             const line = next(args);
             const [data, msg] = args;
             if (line && Player.LSCG?.GlobalModule?.enabled && (data.Type === "Chat" || data.Type === "Whisper")) {
                 try {
-                    attachGallery(line, msg, data);
+                    attachGallery(line, msg, data, Player.LSCG.GlobalModule.gallerySingle);
                 } catch (e) {
                     console.error("LSCG: photo gallery failed", e);
                 }
