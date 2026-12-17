@@ -1525,17 +1525,19 @@
 		}
 	}
 
-	// A fixed height, so picking a stack doesn't take room from the grid above it and make its cards reflow.
+	// At least as tall as a picked stack needs, so picking one doesn't move the grid above it. It grows for more (buttons that
+	// wrap, say), and only scrolls where that would take over the window.
 	.lscg-photo-stack-detail {
 		box-sizing: border-box;
 		display: flex;
 		flex-wrap: wrap;
-		align-content: center;
-		height: 9em;
+		align-content: safe center; // never off the top, where it couldn't be scrolled to
+		min-height: 12em;
+		max-height: 60%;
 		overflow: hidden auto;
 		align-items: center;
 		gap: var(--lscg-photo-gap);
-		padding: var(--lscg-photo-gap);
+		padding: 0.5em 0.7em;
 		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
 		text-align: left;
 
