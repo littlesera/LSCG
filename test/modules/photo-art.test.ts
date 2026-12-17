@@ -1,10 +1,12 @@
 // Photolab: who may be photographed, what may be sent where, what each backend is sent, and where keys are kept.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CoreModule } from "Modules/core";
-import { canSendPhotoOf, DEFAULT_PHOTO_PROMPT, PhotoArtModule, PhotoJob } from "Modules/photo-art";
-import { colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf } from "PhotoArt/describe";
+import { canSendPhotoOf, choosePhotoLevel, DEFAULT_PHOTO_PROMPT, photoAccessPending, PhotoArtModule, PhotoJob, photoLevelChosen, settlePhotoAccess } from "Modules/photo-art";
+import { ASK_TIMEOUT_MS, forgetPhotoAccess } from "PhotoArt/access";
+import { cleanOwnText, colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, selfOf, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf } from "PhotoArt/describe";
 import { ANATOMY_AVOID } from "PhotoArt/anatomy";
-import { FOOT_POSES, framingFor, partPoolFor, poseLabel, HAND_POSES, HAND_VIEWS, NECK_POSES, partPoseFor, PHOTO_ZONES, PhotoZone, REFERENCE_BAND, THIGH_POSES, TUMMY_POSES, viewFor, ZONE_ACTIVITIES } from "PhotoArt/framing";
+import { faceOf, faceShown, faceWords } from "PhotoArt/expression";
+import { FOOT_POSES, framingFor, MOUTH_POSES, partPoolFor, poseLabel, HAND_POSES, HAND_VIEWS, NECK_POSES, partPoseFor, PHOTO_ZONES, PhotoZone, REFERENCE_BAND, THIGH_POSES, TUMMY_POSES, viewFor, ZONE_ACTIVITIES } from "PhotoArt/framing";
 import { ONE_CHARACTER, ONE_CHARACTER_AVOID, PERSPECTIVE_AVOID, QUALITY_AVOID } from "PhotoArt/quality";
 import { guardsFor, posingFor } from "PhotoArt/shot";
 import { cuddleWith, distanceInRoom, distanceTo, duoCaptions } from "PhotoArt/duo";
@@ -13,12 +15,13 @@ import { openVault, sealVault } from "PhotoArt/vault";
 import { fetchHistory, historyAvailable, historyItem, objectName, removeUpload, ShareLabels, shareConfigured, slug, uploadPhoto } from "PhotoArt/share";
 import { itemFromKey, signRequest } from "PhotoArt/s3";
 import { captionOf, filterHistory } from "PhotoArt/history";
-import { dayOf, filterStacks, layoutStacks, mergeStacks, stackCaption, stacksFromHistory } from "PhotoArt/stacks";
+import { dayOf, filterStacks, layoutStacks, mergeStacks, openStacks, stackCaption, StackHost, stacksFromHistory } from "PhotoArt/stacks";
+import { attachGallery, galleryLink, galleryLinks, linkMessages } from "PhotoArt/gallery";
 import { addBackend, backendList, makeMain, removeBackend, reorderBackends, unlisted } from "PhotoArt/backendList";
 import { GuiPhotoArt } from "Settings/photoArt";
-import { handOffPrompt, handOffUrl, PhotoSharer, photoPanel, whenTaken } from "PhotoArt/panel";
+import { handOffPrompt, handOffUrl, PhotoSharer, photoPanel, shortForLink, whenTaken } from "PhotoArt/panel";
 import { PhotoStore, SavedPhoto } from "PhotoArt/store";
-import { BACKENDS, blobToDataUrl, dataUrlToBlob, fillTemplate, PhotoRequest, safeUrl, cameraAngle } from "PhotoArt/providers";
+import { BACKENDS, blobToDataUrl, dataUrlToBlob, fillTemplate, PhotoRequest, safeUrl, cameraAngle, shapeFor } from "PhotoArt/providers";
 import { deflateRawSync } from "node:zlib";
 import { boot, resetWorld, player, addToRoom } from "../harness/world";
 import { FixtureCharacter, makeAsset, makeCharacter, makeGroup, makeItem, wear } from "../harness/fixtures";
@@ -70,6 +73,14 @@ let photos: PhotoArtModule;
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 
 beforeAll(() => {
+	// The game's function hands back the line it made, which the module adds galleries to.
+	(globalThis as any).ChatRoomMessageDisplay = (_data: unknown, msg: string) => {
+		const line = document.createElement("div");
+		line.append(msg);
+		return line;
+	};
+	// A gag, which the module keeps off links.
+	(globalThis as any).SpeechTransformProcess = () => ({ text: "mmph", effects: ["gagGarble"] });
 	[core, photos] = boot(new CoreModule(), new PhotoArtModule());
 	URL.createObjectURL = vi.fn(() => "blob:photo");
 	URL.revokeObjectURL = vi.fn();
@@ -160,11 +171,14 @@ describe("content level", () => {
 		expect(selfieBody.avoid).toContain("full body");
 		// Each part, by someone else and by themselves.
 		const zones: [PhotoZone, RegExp, string][] = [
+			["eyes", /eyes alone, as a wide landscape/, "eye focus"],
+			["mouth", /mouth alone, as a wide landscape/, "mouth focus"],
 			["face", /Head and shoulders only/, "portrait"],
 			["neck", /The neck and collarbone fill the frame|neck and collarbone fill/, "neck focus"],
 			["torso", /Centred on the bust, from the collarbone to the ribs/, "breast focus"],
 			["thighs", /thighs/, "thigh focus"],
 			["feet", /feet/, "foot focus"],
+			["toes", /pedicure advert, as a wide landscape/, "toe focus"],
 			["hands", /One hand fills the frame|own hand/, "hand focus"],
 		];
 		for (const [zone, words, tag] of zones) {
@@ -260,6 +274,13 @@ describe("content level", () => {
 			vi.restoreAllMocks();
 		}
 		expect(partPoolFor("neck", false, false, true, false, false).some(pose => /hair/.test(pose.words))).toBe(false);
+		// The mouth's too.
+		for (let i = 0; i < MOUTH_POSES.length; i++) {
+			vi.spyOn(Math, "random").mockReturnValue(i / MOUTH_POSES.length);
+			const v = promptValues(longHaired(), false, "mouth");
+			expect(v.frame).toContain(`Pose the mouth: ${MOUTH_POSES[i].words}`);
+			vi.restoreAllMocks();
+		}
 		for (let i = 0; i < HAND_POSES.length; i++) {
 			vi.spyOn(Math, "random").mockReturnValue(i / HAND_POSES.length);
 			const v = promptValues(me(), false, "hands");
@@ -336,10 +357,13 @@ describe("content level", () => {
 
 	it("offers a portrait, chest, tummy, thigh, foot pic and hand pic photo, each on its own part, besides Take Photo on the arms", () => {
 		const byZone = Object.fromEntries(ZONE_ACTIVITIES.map(z => [z.zone, z]));
-		expect(Object.keys(byZone).sort()).toEqual(["butt", "face", "feet", "hands", "neck", "thighs", "torso", "tummy"]);
+		expect(Object.keys(byZone).sort()).toEqual(["butt", "eyes", "face", "feet", "hands", "mouth", "neck", "thighs", "toes", "torso", "tummy"]);
+		expect(byZone.mouth.groups).toEqual(["ItemMouth"]);
+		expect(byZone.mouth.label).toBe("Take Mouth Photo");
 		expect(byZone.hands.groups).toContain("ItemHands");
 		expect(byZone.hands.label).toBe("Take Hand Pic");
-		expect(byZone.face.groups).toEqual(expect.arrayContaining(["ItemNose", "ItemMouth", "ItemHead"]));
+		expect(byZone.face.groups).toEqual(["ItemNose", "ItemHood"]);
+		expect(byZone.eyes.groups).toEqual(["ItemHead"]);
 		expect(byZone.neck.groups).toEqual(["ItemNeck"]);
 		expect(byZone.neck.label).toBe("Take Neck Photo");
 		expect(byZone.torso.groups).toEqual(["ItemBreast", "ItemTorso", "ItemTorso2", "ItemNipples", "ItemNipplesPiercings"]);
@@ -353,11 +377,158 @@ describe("content level", () => {
 		expect(byZone.thighs.label).toBe("Take Thigh Photo");
 		expect(byZone.feet.groups).toEqual(expect.arrayContaining(["ItemFeet", "ItemBoots"]));
 		expect(byZone.feet.label).toBe("Take Foot Pic");
-		// No two share a place to click, nor take Take Photo's (the arms), nor a name.
-		const groups = ZONE_ACTIVITIES.flatMap(z => z.groups);
+		// Every emote is said one way, only the part differs.
+		expect(byZone.tummy.action).toBe("SourceCharacter snaps a photo of TargetCharacter's tummy.");
+		expect(byZone.tummy.selfAction).toBe("SourceCharacter snaps a photo of PronounPossessive own tummy.");
+		for (const z of ZONE_ACTIVITIES) {
+			expect(z.action).toMatch(/^SourceCharacter snaps a photo of TargetCharacter's \w+\.$/);
+			expect(z.selfAction).toMatch(/^SourceCharacter snaps a photo of PronounPossessive own \w+\.$/);
+		}
+		expect(byZone.toes.groups).toEqual(["ItemBoots"]);
+		expect(byZone.toes.label).toBe("Take Toe Pic");
+		// No two share a place to click (but for the toes, which are on the feet), nor take Take Photo's (the arms), nor a name.
+		const groups = ZONE_ACTIVITIES.filter(z => z.zone !== "toes").flatMap(z => z.groups);
 		expect(new Set(groups).size).toBe(groups.length);
 		expect(groups).not.toContain("ItemArms");
 		expect(new Set(ZONE_ACTIVITIES.map(z => z.name)).size).toBe(ZONE_ACTIVITIES.length);
+	});
+
+	it("frames an eye photo on the eyes alone, wide, naming only what is on or around them", () => {
+		const C = put(put(put(makeCharacter(), "Glasses", "Glasses1"), "HairAccessory2", "Ears1"), "ClothLower", "Skirt") as unknown as Character;
+		const v = promptValues(C, false, "eyes");
+		expect(v.description).toContain("Glasses1");
+		expect(v.description).not.toMatch(/Ears1|Skirt/);
+		put(put(C as unknown as FixtureCharacter, "EyeShadow", "Eyeshadow1"), "FaceMarkings", "Whiskers");
+		for (const item of C.Appearance) if (/EyeShadow|FaceMarkings/.test(item.Asset.Group.Name)) item.Color = "#800080";
+		const made = promptValues(C, false, "eyes");
+		expect(made.frame).toMatch(/On and around the eyes the reference shows:[^.]*Eyeshadow \([^)]*#800080/);
+		expect(made.frame).toMatch(/On and around the eyes the reference shows:.*Whiskers \([^)]*#800080/);
+		expect(made.frame).toContain("Eyeshadow, eyeliner and any face paint");
+
+		const crying = promptValues(put(makeCharacter(), "EyeShadow", "Running") as unknown as Character, false, "eyes");
+		expect(crying.description).toContain("Running mascara");
+		expect(crying.description).not.toMatch(/eyeshadow/i);
+		expect(crying.tags).toContain("running mascara");
+		expect(v.frame).toContain("Pose the eyes:");
+		expect(v.attitude).not.toMatch(/smile/);
+		expect(v.view).toBe("");
+		expect(shapeFor("1024x1536", "eyes")).toBe("1536x1024");
+		expect(shapeFor("9:16", "eyes")).toBe("16:9");
+		expect(shapeFor("auto", "eyes")).toBe("auto");
+		expect(shapeFor("1024x1536", "face")).toBe("1024x1536");
+
+		const blind = promptValues(put(makeCharacter(), "ItemHead", "LeatherBlindfold") as unknown as Character, false, "eyes");
+		expect(blind.frame).toContain("The eyes are covered");
+		expect(blind.frame).not.toContain("Pose the eyes:");
+		expect(blind.guards).not.toContain("two eyes");
+	});
+
+	it("frames a toe pic on the toes alone, wide, as bare as the feet are", () => {
+		const bare = promptValues(put(makeCharacter(), "ItemFeet", "LeatherDeluxeAnkleCuffs") as unknown as Character, false, "toes");
+		expect(bare.frame).toContain("Pose the toes:");
+		expect(bare.frame).toContain("each with five toes");
+		expect(bare.description).not.toContain("AnkleCuffs");
+		expect(bare.tags.split(", ")).toContain("toe focus");
+		expect(bare.view).toBe("");
+		expect(shapeFor("1024x1536", "toes")).toBe("1536x1024");
+
+		for (const [slot, name] of [["Socks", "Socks1"], ["Shoes", "Heels1"]]) {
+			const covered = promptValues(put(makeCharacter(), slot, name) as unknown as Character, false, "toes");
+			expect(covered.description).toContain(name);
+			expect(covered.frame).not.toContain("five toes");
+			expect(covered.tags.split(", ")).not.toContain("toe focus");
+			expect(covered.avoid).toContain("toes through shoes");
+			// A shoe may be open, which its name doesn't always say: only socks rule out bare toes.
+			expect(covered.avoid.includes("bare toes")).toBe(slot === "Socks");
+			expect(covered.part?.tags).not.toMatch(/curled|spread|wiggling/);
+		}
+	});
+
+	it("takes the toes as bare in sandals and in toe restraints", () => {
+		const wearing = (slot: string, name: string) => put(makeCharacter(), slot, name) as unknown as Character;
+		for (const [slot, name] of [["Shoes", "Sandals"], ["Shoes", "PeeptoeHeels"], ["ItemBoots", "ToeTie"], ["ItemBoots", "Zipties"]]) {
+			const v = promptValues(wearing(slot, name), false, "toes");
+			expect(v.frame).toContain("five toes");
+			expect(v.tags.split(", ")).toContain("toe focus");
+			expect(v.avoid).not.toContain("bare toes");
+		}
+	});
+
+	it("draws bare toes where what's in a sock slot is no sock, or leaves the toes out", () => {
+		for (const [slot, name] of [["Socks", "ToeRing"], ["SocksLeft", "脚趾环"], ["SocksRight", "ToenailPolish"], ["Socks", "KneePads"], ["Socks", "FootstepSocks"], ["Socks", "StirrupThighHighSocks"]]) {
+			const C = put(makeCharacter(), slot, name);
+			// Open-toe socks go by the name players see.
+			if (name === "FootstepSocks") C.Appearance.at(-1)!.Asset.Description = "Open Toe Socks";
+			const v = promptValues(C as unknown as Character, false, "toes");
+			expect(v.frame, name).toContain("The subject is the pedicure");
+			expect(v.frame, name).not.toContain("inside their socks");
+			expect(v.avoid, name).not.toContain("bare toes");
+		}
+		const socked = promptValues(put(makeCharacter(), "SocksLeft", "Stockings1") as unknown as Character, false, "toes");
+		expect(socked.frame).toContain("inside their socks");
+	});
+
+	it("sends a tag model nothing of the rest of them for a toe pic", () => {
+		const me = player() as unknown as Character;
+		const sent = photos.PreviewPrompt("toes", "novelai").split("=== Avoid")[0];
+		expect(me.IsPlayer()).toBe(true);
+		expect(sent).toContain("1.3::toes, toe focus, foot focus, extreme close-up ::");
+		expect(sent).not.toMatch(/outstretched arm|standing|setting is|detailed background/);
+		expect(sent).toContain("mature female"); // and "adult" goes in front of it as it's sent
+		expect(photos.PreviewPrompt("eyes", "novelai").split("=== Avoid")[0]).not.toContain("outstretched arm");
+	});
+
+	it("says how the nose looks in an eye or mouth photo, covered features or not", () => {
+		const blind = put(makeCharacter(), "ItemHead", "LeatherBlindfold") as unknown as Character;
+		for (const C of [makeCharacter() as unknown as Character, blind]) {
+			for (const zone of ["eyes", "mouth"] as const) {
+				const v = promptValues(C, false, zone);
+				expect(v.frame).toContain("Where nothing covers it");
+				expect(v.frame).toContain("never fades, blurs or melts away");
+				expect(v.tags.split(", ")).toContain("nose");
+				expect(v.avoid).toContain("faded nose");
+			}
+		}
+	});
+
+	it("says the expression they're wearing, as far as the shot shows it", () => {
+		const pulling = (faces: Record<string, string>, C = makeCharacter()) => {
+			for (const [slot, expression] of Object.entries(faces)) {
+				put(C, slot, `${slot}1`);
+				C.Appearance.find(item => item.Asset.Group.Name === slot)!.Property = { Expression: expression } as ItemProperties;
+			}
+			return C as unknown as Character;
+		};
+		const all = { Eyes: "Surprised", Eyes2: "Surprised", Eyebrows: "Raised", Mouth: "Grin", Blush: "High" };
+		const body = promptValues(pulling(all));
+		expect(body.attitude).toContain("facial expression: eyes wide in surprise; raised eyebrows; a wide grin; a deep blush");
+		expect(body.mood).toContain("surprised, wide-eyed, raised eyebrows, grin, blush");
+
+		const eyes = promptValues(pulling(all), false, "eyes");
+		expect(eyes.frame).toContain("which the picture keeps: eyes wide in surprise; raised eyebrows; a deep blush.");
+		expect(eyes.frame).toContain("Angle the shot:");
+		expect(eyes.frame).not.toContain("Pose the eyes:");
+
+		const mouth = promptValues(pulling(all), false, "mouth");
+		expect(mouth.frame).toContain("which the picture keeps: a wide grin; a deep blush.");
+		expect(mouth.frame).toContain("Angle the shot:");
+		expect(promptValues(pulling(all), false, "feet").frame).not.toContain("grin");
+
+		const shut = promptValues(pulling({ Eyes: "Closed", Eyes2: "Closed" }), false, "eyes");
+		expect(shut.frame).toContain("The eyes are closed");
+		expect(shut.fidelity).not.toContain("eye colour");
+		expect(shut.guards).not.toContain("two eyes");
+		expect(promptValues(pulling({ Eyes: "Closed", Eyes2: "Sad" }), false, "face").frame).toContain("winking, one eye closed, sad eyes");
+
+		// A gag over the mouth leaves no expression there to say.
+		const gagged = pulling({ Mouth: "Grin" }, put(makeCharacter(), "ItemMouth", "TapeGag"));
+		gagged.Appearance.find(item => item.Asset.Name === "TapeGag")!.Asset.Hide = ["Mouth"];
+		expect(promptValues(gagged, false, "face").frame).not.toContain("grin");
+
+		// The sexual ones aren't put into words: the shot is posed as though none were set.
+		const left = promptValues(pulling({ Eyes: "Horny", Eyes2: "Horny" }), false, "eyes");
+		expect(left.frame).not.toMatch(/which the picture keeps|horny/i);
+		expect(left.frame).toContain("Pose the eyes:");
 	});
 
 	it("a corset covers the chest", () => {
@@ -385,6 +556,22 @@ describe("content level", () => {
 		expect(kiss({ c: 1, r: 0, f: 1, n: 1, l: 1 })).toContain("on the forehead, the left cheek, the right cheek, the left side of the neck and the right side of the neck");
 		expect(kiss({ c: 0, r: 1, f: 1, n: 1, l: 0 })).toContain("on the forehead and the right side of the neck");
 		expect(kiss({}, "ItemMouth3")).toContain("printed over the mouth");
+	});
+
+	it("says where splatters are, from their spots rather than their slot, and nothing once they're cleaned off", () => {
+		const splat = (TypeRecord: Record<string, number>, zone: PhotoZone = "body", group = "BodyMarkings") => promptValuesWithFeet(
+			put(dressed(makeCharacter()), group, "Splatters", { Property: { TypeRecord } }) as unknown as Character, false, zone);
+		expect(splat({ a: 0, g: 0 }).description).not.toMatch(/drips|splatter/i);
+		const both = splat({ e: 1, h: 1 });
+		expect(both.description).toContain("Drips (glossy drips on the face and the chest, white)");
+		expect(both.tags).toContain("white drips");
+		expect(both.description).not.toMatch(/splatter|markings/i);
+		// A close shot says only the spots in it, whichever slot the item is in.
+		expect(splat({ e: 1, h: 1 }, "face").description).toContain("glossy drips on the face, white");
+		expect(splat({ e: 1, h: 1 }, "face").description).not.toContain("the chest");
+		expect(splat({ h: 1 }, "face", "FaceMarkings").description).not.toMatch(/drips/i);
+		expect(splat({ h: 1 }, "torso", "FaceMarkings").description).toContain("glossy drips on the chest");
+		expect(splat({ e: 1 }, "feet").description).not.toMatch(/drips/i);
 	});
 
 	it("describes nails as a colour with an outline round each, not as two colours of nail", () => {
@@ -493,6 +680,230 @@ describe("content level", () => {
 		expect(values.background).toBe("padded cell");
 	});
 
+	it("leaves out items moved, turned or resized far, or faded nearly away, where asked, but keeps small changes", () => {
+		const layered = (group: string, Name: string, Property: Record<string, unknown>, layers: Record<string, unknown>[] = [{ Name: "Base" }]) => (C: FixtureCharacter) => {
+			wear(C, makeItem(makeAsset(makeGroup({ Name: group, Category: "Appearance", AllowNone: true, Description: group } as never),
+				{ Name, Description: Name, Layer: layers.map(layer => ({ Priority: 20, ...layer })) as never }), { Property }));
+			return C;
+		};
+		const C = makeCharacter();
+		layered("Hat", "Bandana", {})(C);
+		layered("ClothAccessory", "Tiara", { TranslationY: 6, LayerScaleY: { Base: 0.7 } })(C); // fitted: still a tiara
+		layered("HairAccessory3", "Flower", { TranslationX: 3, ScaleX: 1.06, Opacity: 0.69 })(C);
+		layered("Glasses", "Glasses1", { TranslationY: -60 })(C); // moved off the face
+		layered("Necklace", "Crown", { Rotation: 180 })(C); // turned upside down: something else now
+		layered("Bracelet", "Bangle", { ScaleX: 1.5 })(C);
+		layered("ItemEars", "EarMuffs", { LayerScaleX: { Base: 3 } })(C);
+		layered("Cloth", "LongDress", { Opacity: [0.5] })(C);
+		layered("Shoes", "BarefootSandals", { Opacity: 0.3 })(C);
+		// Faded to its shine: what shows isn't the leotard.
+		layered("Suit", "Leotard", { Opacity: [0.08, 0.75] }, [{ Name: "Latex" }, { Name: "Shine" }])(C);
+		const all = promptValues(C as unknown as Character).description;
+		expect(all).toMatch(/Glasses1/);
+		const kept = promptValues(C as unknown as Character, { skipAdjusted: true });
+		expect(kept.description).toMatch(/Bandana/);
+		expect(kept.description).toMatch(/Tiara/);
+		expect(kept.description).toMatch(/Flower/);
+		expect(kept.description).toMatch(/LongDress \(see-through\)/);
+		expect(`${kept.description} ${kept.tags}`).not.toMatch(/Glasses1|Crown|Bangle|EarMuffs|BarefootSandals|Leotard|sandals/i);
+		// What's left out isn't worn as far as the prompt goes: with the sandals faded away, the feet are bare.
+		expect(promptValuesWithFeet(C as unknown as Character, { skipAdjusted: true }).tags).toContain("barefoot");
+	});
+
+	it("reads which layers are drawn from the options as BC loads them, not only as an asset defines them", () => {
+		// BC turns { e: [0, 3] } into ids per option: "e0" and "e3" each name combination 0, which needs only the "e" option.
+		const loaded = (values: number[]) => ({ TypeToID: Object.fromEntries(values.map(v => [`e${v}`, new Set([0])])), IDToTypeKey: { 0: ["e"] }, AllTypes: { e: new Set(values) } });
+		const C = makeCharacter();
+		wear(C, makeItem(makeAsset(makeGroup({ Name: "Jewelry", Category: "Appearance", AllowNone: true, Description: "Jewelry" } as never), {
+			Name: "PiercingSet", Description: "Piercing Set",
+			Layer: [{ Name: "EarHoop", Priority: 33, ColorIndex: 0, AllowTypes: loaded([3]) }, { Name: "Stud", Priority: 33, ColorIndex: 1, AllowTypes: loaded([1]) }] as never,
+		}), { Property: { TypeRecord: { e: 3 } } }));
+		(C.Appearance.at(-1) as { Color?: string[] }).Color = ["#FFD700", "#FF0000"];
+		const v = promptValues(C as unknown as Character);
+		expect(v.description).toMatch(/Piercing Set \(yellow|Piercing Set \(gold/);
+		expect(v.description).not.toMatch(/red/);
+	});
+
+	it("doesn't count a garment as covering where only its decoration is solid", () => {
+		const C = makeCharacter();
+		wear(C, makeItem(makeAsset(makeGroup({ Name: "Necklace", Category: "Appearance", AllowNone: true, Description: "Necklace" } as never),
+			{ Name: "RosePendant", Description: "Rose Pendant", Layer: [{ Name: "Metal", Priority: 10 }] as never })));
+		wear(C, makeItem(makeAsset(makeGroup({ Name: "ClothOuter", Category: "Appearance", AllowNone: true, Description: "Outerwear" } as never),
+			{ Name: "WhiteDress", Description: "White Dress", Layer: [{ Name: "Main", Priority: 26 }, { Name: "Pattern", Priority: 26 }] as never }), { Property: { Opacity: [0, 1] } }));
+		expect(promptValues(C as unknown as Character).description).not.toMatch(/Rose Pendant \(under/);
+		// With the dress itself solid, it is over the pendant.
+		(C.Appearance.at(-1)!.Property as Record<string, unknown>).Opacity = [1, 1];
+		expect(promptValues(C as unknown as Character).description).toMatch(/Rose Pendant \(under the White Dress/);
+		// A tiara is on the head, which the dress doesn't reach.
+		put(C, "ClothAccessory", "Gemmed Tiara");
+		expect(promptValues(C as unknown as Character).description).not.toMatch(/Gemmed Tiara \(under/);
+	});
+
+	it("notes what's under a garment as only as much as the reference shows, and doesn't tag or insist on what it hides", () => {
+		const layered = (C: FixtureCharacter, group: string, Name: string, Priority: number) => {
+			wear(C, makeItem(makeAsset(makeGroup({ Name: group, Category: "Appearance", AllowNone: true, Description: group } as never),
+				{ Name, Description: Name, Layer: [{ Name: "Base", Priority }] as never }), {}));
+			return C;
+		};
+		const C = layered(layered(layered(makeCharacter(), "ClothLower", "Skirt", 30), "Garters", "Garter", 20), "Cloth", "Shirt", 32);
+		const body = promptValues(C as unknown as Character);
+		expect(body.description).toMatch(/Garter \(under the Skirt: only as much as the reference shows/);
+		expect(body.description).not.toMatch(/Shirt \(under/); // nothing is over it
+		expect(body.tags).not.toMatch(/garter/i);
+		expect(body.tags).toMatch(/skirt/i);
+		// A close shot of the thighs names it, as covered, but doesn't ask for it kept.
+		const thighs = promptValues(C as unknown as Character, false, "thighs");
+		expect(thighs.frame).not.toMatch(/the reference shows: [^.]*Garter/);
+		// Drawn over the skirt instead, it's in plain view.
+		const over = layered(layered(makeCharacter(), "ClothLower", "Skirt", 20), "Garters", "Garter", 30);
+		expect(promptValues(over as unknown as Character).description).not.toMatch(/Garter \(under/);
+		expect(promptValues(over as unknown as Character).tags).toMatch(/garter/i);
+	});
+
+	it("counts what's painted on the face under a full mask as under it, unless the mask is faded", () => {
+		const layered = (C: FixtureCharacter, group: string, Name: string, Priority: number, Property: Record<string, unknown> = {}, layer: Record<string, unknown> = {}) => {
+			wear(C, makeItem(makeAsset(makeGroup({ Name: group, Category: "Appearance", AllowNone: true, Description: group } as never),
+				{ Name, Description: Name, Layer: [{ Name: "Base", Priority, ...layer }] as never }), { Property }));
+			return C;
+		};
+		const masked = (Property: Record<string, unknown> = {}) =>
+			layered(layered(makeCharacter(), "FaceMarkings", "Face Paint", 10), "Mask", "Rubber Mask", 40, Property);
+		const v = promptValues(masked() as unknown as Character);
+		expect(v.description).toMatch(/Face Paint \(under the Rubber Mask: only as much as the reference shows/);
+		expect(v.tags).not.toMatch(/face paint/i);
+		// An eye mask or half mask leaves the rest of the face showing.
+		const eyeMask = layered(layered(makeCharacter(), "FaceMarkings", "Face Paint", 10), "Mask", "Eye Mask", 40);
+		expect(promptValues(eyeMask as unknown as Character).tags).toMatch(/face paint/i);
+		// Faded, even below the asset's own minimum as LSCG allows, the mask is see-through: it hides nothing, and is left out itself.
+		const faint = layered(layered(makeCharacter(), "FaceMarkings", "Face Paint", 10), "Mask", "Rubber Mask", 40, { Opacity: [0.2] }, { MinOpacity: 1 });
+		const seen = promptValues(faint as unknown as Character, { skipAdjusted: true });
+		expect(seen.description).not.toMatch(/Rubber Mask/);
+		expect(seen.tags).toMatch(/face paint/i);
+		expect(promptValues(faint as unknown as Character).description).not.toMatch(/Face Paint \(under/);
+	});
+
+	it("leaves out what's on the skin but put below it in the layer order, as the game draws it hidden, but not what's beside the body", () => {
+		const wearing = (C: FixtureCharacter, group: string, Name: string, layers: { Name?: string; Priority: number }[], Property: Record<string, unknown> = {}) => {
+			wear(C, makeItem(makeAsset(makeGroup({ Name: group, Category: "Appearance", AllowNone: group !== "BodyUpper", Description: group } as never),
+				{ Name, Description: Name, Layer: layers as never }), { Property }));
+			return C;
+		};
+		// As one player had them: the face paint put at 6 under skin drawn at 7, and a rubber mask's face put down at 0 to 3 with
+		// only its wig above the skin.
+		const C = wearing(makeCharacter(), "BodyUpper", "Normal", [{ Priority: 7 }]);
+		wearing(C, "FaceMarkings", "Face Paint", [{ Priority: 7 }], { OverridePriority: 6 });
+		wearing(C, "Mask", "Rubber Mask", [{ Name: "Main", Priority: 25 }, { Name: "Lips", Priority: 26 }, { Name: "Wig", Priority: 52 }],
+			{ OverridePriority: { Main: 3, Lips: 0, Wig: 10 } });
+		wearing(C, "EyeShadow", "Eyeshadow", [{ Priority: 9 }]);
+		wearing(C, "Wings", "Bat Wings", [{ Priority: 2 }]); // behind the body on purpose: it shows around it
+		const v = promptValues(C as unknown as Character);
+		expect(`${v.description} ${v.tags}`).not.toMatch(/face paint|rubber mask/i);
+		expect(v.description).toMatch(/Eyeshadow/);
+		expect(v.description).toMatch(/Bat Wings/);
+		// One layer of the mask's face left above the skin, and it shows.
+		const shown = wearing(wearing(makeCharacter(), "BodyUpper", "Normal", [{ Priority: 7 }]), "Mask", "Rubber Mask",
+			[{ Name: "Main", Priority: 25 }, { Name: "Cheeks", Priority: 25 }], { OverridePriority: { Main: 3 } });
+		expect(promptValues(shown as unknown as Character).description).toMatch(/Rubber Mask/);
+	});
+
+	it("names a mask whose face is under the skin as the wig it shows, and doesn't count makeup as under it", () => {
+		const wearing = (C: FixtureCharacter, group: string, Name: string, layers: { Name?: string; Priority: number }[], Property: Record<string, unknown> = {}) => {
+			wear(C, makeItem(makeAsset(makeGroup({ Name: group, Category: "Appearance", AllowNone: group !== "BodyUpper", Description: group } as never),
+				{ Name, Description: Name, Layer: layers.map((layer, i) => ({ ColorIndex: i, ...layer })) as never }), { Property }));
+			return C;
+		};
+		// As one player has it: the mask's face put at 0, its painted cheeks left at 25 and its wig at 32, over skin at 6.
+		const C = wearing(makeCharacter(), "BodyUpper", "Small", [{ Priority: 6 }]);
+		wearing(C, "Mouth", "Full", [{ Name: "Lips", Priority: 10 }]);
+		(C.Appearance.at(-1) as { Color?: string[] }).Color = ["#742d2d"];
+		wearing(C, "Mask", "RubberMask", [{ Name: "Main", Priority: 25 }, { Name: "Cheeks", Priority: 25 }, { Name: "Wig", Priority: 52 }],
+			{ OverridePriority: { Main: 0, Wig: 32 } });
+		(C.Appearance.at(-1) as { Color?: string[] }).Color = ["#A49488", "#E9A7A7", "#F0E68C"];
+		const v = promptValues(C as unknown as Character);
+		expect(v.description).toMatch(/Wig \(blonde/);
+		expect(`${v.description} ${v.tags}`).not.toMatch(/rubber ?mask|under the/i);
+		// With its face over the skin, it is a mask, and the lips are under it.
+		(C.Appearance.at(-1)!.Property as { OverridePriority: Record<string, number> }).OverridePriority.Main = 25;
+		expect(promptValues(C as unknown as Character).description).toMatch(/Lips \(red #742d2d, under the RubberMask/);
+	});
+
+	it("settles which of two layers at the same priority is on top by the order BC drew them in", () => {
+		const layer = (group: string, Name: string, Priority: number) => {
+			const asset = makeAsset(makeGroup({ Name: group, Category: "Appearance", AllowNone: group !== "BodyUpper", Description: group } as never),
+				{ Name, Description: Name, Layer: [{ Name: null, Priority }] as never });
+			((asset as { Layer: { Asset?: unknown }[] }).Layer[0]).Asset = asset;
+			return asset;
+		};
+		const body = layer("BodyUpper", "Small", 6);
+		const paint = layer("FaceMarkings", "FacePaint", 6);
+		const C = makeCharacter();
+		wear(C, makeItem(body));
+		wear(C, makeItem(paint));
+		const drawn = (...assets: typeof body[]) => { (C as { AppearanceLayers?: unknown[] }).AppearanceLayers = assets.map(a => (a as { Layer: unknown[] }).Layer[0]); };
+		drawn(paint, body); // the body drawn over the paint
+		expect(promptValues(C as unknown as Character).description).not.toMatch(/FacePaint/);
+		drawn(body, paint);
+		expect(promptValues(C as unknown as Character).description).toMatch(/FacePaint/);
+	});
+
+	it("never lists parts of the body, even ones a mod lets be taken off, and keeps a bunny costume's name sensible", () => {
+		const C = makeCharacter();
+		put(C, "ArmsLeft", "Default");
+		put(C, "HandsRight", "Default");
+		put(C, "Bra", "Latex Bunny Girl Bodysuit");
+		const v = promptValues(C as unknown as Character);
+		expect(v.description).not.toMatch(/Default/);
+		expect(v.description).toMatch(/Latex Bunny Bodysuit/);
+		expect(v.description).not.toMatch(/woman/i);
+	});
+
+	it("says they're in the water when they stand on a map's water tile, how deep, and what of it each shot shows", () => {
+		vi.stubGlobal("ChatRoomData", { Background: "CastleHall" });
+		let active = true;
+		const tiles: Record<string, { Type: string; Style: string }> = {
+			"3,4": { Type: "Water", Style: "Pool" }, "5,5": { Type: "Floor", Style: "Stone" }, "6,6": { Type: "Water", Style: "Shallow" },
+			"7,7": { Type: "Water", Style: "Lava" }, "8,8": { Type: "Water", Style: "Swamp" },
+		};
+		vi.stubGlobal("ChatRoomMapViewIsActive", () => active);
+		vi.stubGlobal("ChatRoomMapViewGetTileAtPos", (x: number, y: number) => tiles[`${x},${y}`] ?? null);
+		onTestFinished(() => { vi.stubGlobal("ChatRoomMapViewIsActive", undefined); vi.stubGlobal("ChatRoomMapViewGetTileAtPos", undefined); });
+		const at = (X: number, Y: number, ActivePose: string[] = []) => Object.assign(makeCharacter(), { MapData: { Pos: { X, Y } }, ActivePose }) as unknown as Character;
+		// The whole of them: how deep, standing or kneeling.
+		const wet = promptValues(at(3, 4));
+		expect(wet.background).toBe("castle hall, with the character waist-deep in the pool, its surface at the waist");
+		expect(wet.scene).toContain("waist-deep in the pool");
+		expect(wet.tags).toContain("partially submerged, waist-deep water");
+		expect(promptValues(at(3, 4, ["Kneel"])).background).toContain("chest-deep in the pool, its surface at the chest");
+		expect(promptValues(at(6, 6)).background).toContain("ankle-deep in the shallow water");
+		// Close shots: the feet under it, the waist crossed by it, the face above it and wet.
+		const feet = promptValues(at(3, 4), false, "feet");
+		expect(feet.background).toContain("waist-deep in the pool");
+		expect(feet.frame).toContain("All of this picture is under the pool's surface: drawn through the water");
+		expect(feet.tags).toContain("underwater");
+		const tummy = promptValues(at(3, 4), false, "tummy");
+		expect(tummy.frame).toContain("The pool's surface crosses the picture at the waist");
+		const face = promptValues(at(3, 4), false, "face");
+		expect(face.frame).toContain("They are waist-deep in the pool, below the picture: skin, hair and clothes are wet");
+		expect(face.tags).toContain("wet, water droplets");
+		// Every close shot says of the water, even one wholly above the shallows.
+		for (const zone of ["eyes", "mouth", "face", "neck", "torso", "tummy", "butt", "thighs", "feet", "hands"] as const) {
+			for (const [x, y, name] of [[3, 4, "pool"], [6, 6, "shallow water"]] as const) {
+				const close = promptValues(at(x, y), false, zone);
+				expect(close.frame, `${zone} in the ${name}`).toContain(name);
+				expect(close.tags, `${zone} in the ${name}`).toContain("water");
+			}
+		}
+		expect(promptValues(at(6, 6), false, "face").frame).toContain("any ground or surroundings in view are water");
+		// The feet are crossed by it. Murky water hides what's under it.
+		expect(promptValues(at(6, 6), false, "feet").frame).toContain("surface crosses the picture at the ankles");
+		expect(promptValues(at(8, 8), false, "feet").frame).toContain("the murky water hiding much of it");
+		// Lava is a water tile nobody stands in; off the map or on the floor, there's no water.
+		expect(promptValues(at(7, 7)).background).toBe("castle hall");
+		expect(promptValues(at(5, 5)).background).toBe("castle hall");
+		active = false;
+		expect(promptValues(at(3, 4)).background).toBe("castle hall");
+	});
+
 	it("gives the pronouns in words, and as a tag where they say one", () => {
 		const values = (pronouns: string) => promptValues(Object.assign(makeCharacter(), { GetPronouns: () => pronouns }) as unknown as Character);
 		expect(["SheHer", "HeHim", "TheyThem"].map(p => values(p).pronouns)).toEqual(["she/her", "he/him", "they/them"]);
@@ -507,11 +918,87 @@ describe("content level", () => {
 		expect(values("HeHim", true).avoid).toContain("breasts");
 		expect(values("HeHim", false).body).toContain("the chest as the reference shows it");
 		expect(values("HeHim", false).avoid).not.toContain("breasts");
-		expect(values("TheyThem", true).body).toContain("adult man");
+		expect(values("TheyThem", true).body).toContain("androgynous");
+		expect(values("TheyThem", true).body).not.toMatch(/\b(man|male)\b/);
+		expect(values("TheyThem", false).body).toBe("");
 		expect(values("SheHer", true).body).not.toContain("man.");
 		expect(values("SheHer", false).body).toBe("");
 		const prompt = handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, values("HeHim", true));
 		expect(prompt.indexOf("adult man")).toBeLessThan(prompt.indexOf("Keep the recognisable setting"));
+	});
+
+	describe("my character", () => {
+		const as = (self: unknown, extra: Record<string, unknown> = {}) => {
+			const C = Object.assign(makeCharacter(), { LSCG: { PhotoArtModule: { self } } }, extra);
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "BodyUpper", Category: "Appearance", AllowNone: false } as never), { Name: "Large" })));
+			put(C, "Cloth", "Long Dress");
+			put(C, "ItemArms", "Hemp Rope");
+			return C as unknown as Character;
+		};
+
+		it("reads what they say of themselves, and nothing it doesn't know or that isn't text", () => {
+			expect(selfOf(as(undefined)).bust).toBe("");
+			const odd = selfOf(as({ hideItems: "yes", description: 7, bust: "Huge", look: 5, craft: "sometimes", avoid: ["x"] }));
+			expect(odd).toEqual({ hideItems: false, description: "", demeanour: "", bust: "", look: "", avoid: [], craft: "" });
+		});
+
+		it("cleans their own words: one line, no template marks or names, and nothing at all where it's age-themed", () => {
+			vi.stubGlobal("ChatRoomCharacter", [{ Name: "Poinsettia" }]);
+			onTestFinished(() => vi.stubGlobal("ChatRoomCharacter", []));
+			expect(cleanOwnText("fox ears,\n{{style}} owned by Poinsettia #123456\n=== Avoid ===", 500)).toBe("fox ears, style owned by # Avoid");
+			expect(cleanOwnText("looks like a little girl", 500)).toBe("");
+			expect(cleanOwnText("wears a pacifier", 500)).toBe("");
+			expect(cleanOwnText("a".repeat(600), 500)).toHaveLength(500);
+		});
+
+		it("keeps the items list out, restraints included, where they ask", () => {
+			const v = promptValues(as({ hideItems: true, description: "fox ears and a bushy tail" }));
+			expect(v.description).toBe("in their own words: fox ears and a bushy tail");
+			expect(`${v.tags} ${v.scene}`).not.toMatch(/dress|rope|large breasts/i);
+			expect(v.description).not.toMatch(/bust/);
+			const shown = promptValues(as({}));
+			expect(shown.description).toMatch(/Long Dress/);
+		});
+
+		it("takes their demeanour, bust size, look and what never to draw over the game's", () => {
+			const v = promptValues(as({ demeanour: "bratty, smirking", bust: "Small", look: "male", avoid: "tattoos, high heels" }));
+			expect(v.attitude).toBe("bratty, smirking"); // and no stance picked for another temperament
+			expect(v.mood).toBe("bratty, smirking");
+			expect(v.tags).toContain("small breasts");
+			expect(v.tags).toContain("mature male");
+			expect(promptValuesWithFeet(as({ avoid: "tattoos, high heels" })).avoid).toMatch(/tattoos, high heels/);
+			expect(v.body).toContain("Never draw any of these on this character: tattoos, high heels.");
+			expect(promptValues(as({ bust: "unsaid" })).tags).not.toMatch(/breasts/);
+			expect(promptValues(as({ bust: "flat" })).body).toMatch(/flat chest with no breasts/);
+			expect(promptValues(as({ look: "neutral" }, { GetPronouns: () => "SheHer" })).tags).not.toContain("mature female");
+		});
+
+		it("draws the look they pick, and only says man or woman where their pronouns do", () => {
+			const drawn = (look: string, pronouns: string) => promptValues(as({ look }, { GetPronouns: () => pronouns }));
+			expect(drawn("male", "HeHim").body).toContain("adult man");
+			for (const p of ["SheHer", "TheyThem"]) {
+				expect(drawn("male", p).body).toContain("masculine appearance");
+				expect(`${drawn("male", p).body} ${drawn("male", p).scene}`).not.toMatch(/\b(man|woman)\b/);
+				expect(drawn("male", p).tags).toContain("male focus");
+			}
+			expect(drawn("female", "SheHer").body).toContain("adult woman");
+			expect(drawn("female", "HeHim").body).toContain("feminine appearance");
+			expect(drawn("female", "HeHim").scene).not.toMatch(/\b(man|woman)\b/);
+			expect(drawn("female", "HeHim").tags).toContain("mature female");
+			expect(drawn("neutral", "HeHim").body).toContain("androgynous");
+			expect(drawn("neutral", "HeHim").tags).toContain("androgynous");
+		});
+
+		it("lets them keep their crafted item text in or out, whatever the photographer chose", () => {
+			const crafted = (self: unknown) => {
+				const C = as(self);
+				put(C as unknown as FixtureCharacter, "Hat", "Bandana", { Craft: { Name: "Lucky Bandana" } });
+				return C;
+			};
+			expect(promptValues(crafted({}), true).description).toContain("Lucky Bandana");
+			expect(promptValues(crafted({ craft: "never" }), true).description).not.toContain("Lucky Bandana");
+			expect(promptValues(crafted({ craft: "always" }), false).description).toContain("Lucky Bandana");
+		});
 	});
 
 	it("sends the bust size from the upper body, but not for a man or a flat chest", () => {
@@ -847,7 +1334,7 @@ describe("content level", () => {
 			// A slot BC doesn't have is placed by its name.
 			wear(C, makeItem(makeAsset(makeGroup({ Name: "AnkletMod", Category: "Appearance", AllowNone: true, Description: "Anklet" } as never), { Name: "ChainAnklet" })));
 			const at = (zone: PhotoZone) => promptValuesWithFeet(C as unknown as Character, false, zone);
-			const kept = (zone: PhotoZone) => /wears exactly: ([^.]*)\./.exec(at(zone).frame)?.[1] ?? "";
+			const kept = (zone: PhotoZone) => /the reference shows: ([^.]*)\./.exec(at(zone).frame)?.[1] ?? "";
 
 			const hands = at("hands");
 			expect(hands.description).toMatch(/LaceGloves/);
@@ -970,8 +1457,8 @@ describe("content level", () => {
 			expect(v.description).toMatch(/anklet/i);
 			expect(v.description).toMatch(/cuffs/i);
 			expect(v.description).not.toMatch(/shirt/i);
-			expect(v.frame).toMatch(/On the legs and feet the character wears exactly: .*Socks.*Anklet|On the legs and feet the character wears exactly: .*Anklet.*Socks/is);
-			expect(v.frame).toContain("Draw every one of these as shown, on the correct side, and leave none out");
+			expect(v.frame).toMatch(/On the legs and feet the reference shows: .*Socks.*Anklet|On the legs and feet the reference shows: .*Anklet.*Socks/is);
+			expect(v.frame).toContain("draw every one as it looks there, on the correct side, and leave none out");
 			expect(v.frame).toContain("Add no decoration of your own: no faces, charms");
 			expect(v.frame).not.toMatch(/exactly: [^.]*Shorts/);
 			// The socks are the footwear: nothing is said of bare toes or shoes to draw over them.
@@ -979,7 +1466,7 @@ describe("content level", () => {
 			expect(v.avoid).toContain("barefoot");
 			// An anklet is on the feet: a picture of a hand has nothing listed on it.
 			expect(promptValuesWithFeet(C as unknown as Character, false, "hands").frame).toContain("Nothing is listed as worn on the hand and wrist");
-			expect(promptValuesWithFeet(C as unknown as Character, false, "face").frame).not.toContain("wears exactly");
+			expect(promptValuesWithFeet(C as unknown as Character, false, "face").frame).not.toContain("the reference shows:");
 		});
 
 		it("doesn't give a hand the same pose twice running", () => {
@@ -1016,9 +1503,9 @@ describe("content level", () => {
 			};
 			const gown = as("Cloth", "Gown1", "Evening Gown", "feet");
 			expect(gown.description).toContain("Evening Gown");
-			expect(gown.frame).toMatch(/wears exactly: .*Evening Gown/);
+			expect(gown.frame).toMatch(/the reference shows: .*Evening Gown/);
 			expect(as("Cloth", "Gown1", "Evening Gown", "thighs").description).toContain("Evening Gown");
-			expect(as("ClothLower", "Skirt9", "Long Skirt", "feet").frame).toMatch(/wears exactly: .*Long Skirt/);
+			expect(as("ClothLower", "Skirt9", "Long Skirt", "feet").frame).toMatch(/the reference shows: .*Long Skirt/);
 			// A short top still isn't part of a picture of the feet, nor is a gown part of a hand.
 			expect(as("Cloth", "Shirt1", "Shirt", "feet").description).not.toMatch(/shirt/i);
 			expect(as("Cloth", "Gown1", "Evening Gown", "hands").description).not.toContain("Gown");
@@ -1508,8 +1995,8 @@ describe("content level", () => {
 });
 
 describe("whose photo may be sent", () => {
-	const alice = (allowance?: string, extra: Record<string, unknown> = {}) => addToRoom(makeCharacter({
-		MemberNumber: 2, Nickname: "Alice", LSCG: { PhotoArtModule: allowance ? { enabled: false, allowance } : undefined }, ...extra,
+	const alice = (allowance?: string, extra: Record<string, unknown> = {}, lists: Record<string, unknown> = {}) => addToRoom(makeCharacter({
+		MemberNumber: 2, Nickname: "Alice", LSCG: { PhotoArtModule: allowance ? { enabled: false, allowance, ...lists } : undefined }, ...extra,
 	} as never)) as unknown as Character;
 
 	it("yourself, always", () => {
@@ -1522,6 +2009,14 @@ describe("whose photo may be sent", () => {
 		expect(canSendPhotoOf(alice("Nobody"))).toBe(false);
 	});
 
+	it("anyone, without asking, from a local development build", () => {
+		vi.stubGlobal("LSCG_DEV", true); // undone after each test
+		const friendsOnly = alice("Whitelist", {}, { friends: true });
+		for (const C of [addToRoom(makeCharacter({ MemberNumber: 3 })) as unknown as Character, alice(), alice("Nobody"), friendsOnly])
+			expect(canSendPhotoOf(C)).toBe(true);
+		expect(photoAccessPending(friendsOnly)).toBe(false);
+	});
+
 	it("follows their level and their item permission", () => {
 		expect(canSendPhotoOf(alice("Public"))).toBe(true);
 		expect(canSendPhotoOf(alice("Whitelist"))).toBe(false);
@@ -1532,10 +2027,108 @@ describe("whose photo may be sent", () => {
 		expect(canSendPhotoOf(alice("Public"))).toBe(false);
 	});
 
-	it("shares only the permission with the room", () => {
+	it("takes the other remote access levels", () => {
+		expect(canSendPhotoOf(alice("Owner"))).toBe(false);
+		expect(canSendPhotoOf(alice("Owner", { OwnerMemberNumber: 1 }))).toBe(true);
+		expect(canSendPhotoOf(alice("PublicExceptBlacklist"))).toBe(true);
+		expect(canSendPhotoOf(alice("PublicExceptBlacklist", { BlackList: [1] }))).toBe(false);
+		// Unknown to this version: nobody. "Friends" is never stored as a level (see below), so sent that way it's unknown too.
+		expect(canSendPhotoOf(alice("Friends"))).toBe(false);
+		expect(canSendPhotoOf(alice("Everyone"))).toBe(false);
+	});
+
+	it("lets in their allowed members whatever the level, and never their blocked ones, their owner included", () => {
+		expect(canSendPhotoOf(alice("Nobody", {}, { allowMembers: "5, 1" }))).toBe(true);
+		vi.mocked(ServerChatRoomGetAllowItem).mockReturnValueOnce(false);
+		expect(canSendPhotoOf(alice("Nobody", {}, { allowMembers: "1" }))).toBe(true);
+		expect(canSendPhotoOf(alice("Public", {}, { blockMembers: "1" }))).toBe(false);
+		expect(canSendPhotoOf(alice("Owner", { OwnerMemberNumber: 1 }, { blockMembers: "1" }))).toBe(false);
+		expect(canSendPhotoOf(alice("Public", {}, { allowMembers: "1", blockMembers: "1" }))).toBe(false);
+		// What came from their client is read as numbers only.
+		expect(canSendPhotoOf(alice("Nobody", {}, { allowMembers: ["1"] }))).toBe(false);
+		expect(canSendPhotoOf(alice("Nobody", {}, { allowMembers: "abc, 10" }))).toBe(false);
+	});
+
+	describe("friends, which only their own game can check", () => {
+		const answer = (allowed: unknown) => ({ command: { name: "photo-access-response", args: [{ name: "allowed", value: allowed }] } }) as unknown as LSCGMessageModel;
+		const asked = () => sent.hidden().filter(m => m.command?.name === "photo-access");
+		const replies = () => sent.hidden().filter(m => m.command?.name === "photo-access-response");
+		afterEach(() => forgetPhotoAccess());
+
+		it("is stored so that older versions, which can't ask, let in only the owner, lovers and whitelist", () => {
+			const s: { allowance?: never; friends?: boolean } = {};
+			choosePhotoLevel(s, "Friends");
+			expect(s).toEqual({ allowance: "Whitelist", friends: true });
+			expect(photoLevelChosen(s)).toBe("Friends");
+			choosePhotoLevel(s, "Lovers");
+			expect(s).toEqual({ allowance: "Lovers", friends: undefined });
+			// The flag means nothing with any other level.
+			expect(photoLevelChosen({ allowance: "Lovers", friends: true })).toBe("Lovers");
+		});
+
+		it("asks their game once, and goes by its answer until what they've shared changes", async () => {
+			const A = alice("Whitelist", {}, { friends: true });
+			expect(canSendPhotoOf(A)).toBe(false);
+			expect(photoAccessPending(A)).toBe(true);
+			const first = settlePhotoAccess(A);
+			const again = settlePhotoAccess(A);
+			expect(asked().map(m => m.target)).toEqual([2]);
+			// An answer from someone who wasn't asked, or that isn't a yes or no, changes nothing.
+			photos.IncomingAccessAnswer(3, answer(true));
+			photos.IncomingAccessAnswer(2, answer("yes"));
+			expect(photoAccessPending(A)).toBe(true);
+			photos.IncomingAccessAnswer(2, answer(true));
+			expect(await first).toBe(true);
+			expect(await again).toBe(true);
+			expect(canSendPhotoOf(A)).toBe(true);
+			expect(photoAccessPending(A)).toBe(false);
+			(A as unknown as { LSCG: { PhotoArtModule: Record<string, unknown> } }).LSCG.PhotoArtModule.blockMembers = "9";
+			expect(photoAccessPending(A)).toBe(true);
+			expect(canSendPhotoOf(A)).toBe(false);
+		});
+
+		it("takes no answer in time as no, for a while", async () => {
+			vi.useFakeTimers();
+			onTestFinished(() => { vi.useRealTimers(); });
+			const A = alice("Whitelist", {}, { friends: true });
+			const waiting = settlePhotoAccess(A);
+			vi.advanceTimersByTime(ASK_TIMEOUT_MS + 1);
+			expect(await waiting).toBe(false);
+			expect(photoAccessPending(A)).toBe(false);
+			expect(canSendPhotoOf(A)).toBe(false);
+			photos.IncomingAccessAnswer(2, answer(true)); // too late
+			expect(canSendPhotoOf(A)).toBe(false);
+		});
+
+		it("doesn't ask where their lists, level or item permission already say", () => {
+			expect(canSendPhotoOf(alice("Whitelist", { WhiteList: [1] }, { friends: true }))).toBe(true);
+			expect(photoAccessPending(alice("Whitelist", {}, { friends: true, blockMembers: "1" }))).toBe(false);
+			vi.mocked(ServerChatRoomGetAllowItem).mockReturnValueOnce(false);
+			expect(photoAccessPending(alice("Whitelist", {}, { friends: true }))).toBe(false);
+			expect(asked()).toEqual([]);
+		});
+
+		it("answers for you by your own settings, your friend list included, once a second to each", () => {
+			choosePhotoLevel(photos.settings, "Friends");
+			player().FriendList = [2];
+			addToRoom(makeCharacter({ MemberNumber: 2 }));
+			addToRoom(makeCharacter({ MemberNumber: 3 }));
+			photos.IncomingAccessRequest(2);
+			photos.IncomingAccessRequest(3);
+			photos.IncomingAccessRequest(2); // straight away again: not answered
+			expect(replies().map(m => [m.target, m.command!.args[0].value])).toEqual([[2, true], [3, false]]);
+			photos.settings.blockMembers = "2";
+			vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2000);
+			photos.IncomingAccessRequest(2);
+			expect(replies().at(-1)!.command!.args[0].value).toBe(false);
+		});
+	});
+
+	it("shares only the permission and your lists with the room", () => {
 		photos.settings.allowance = "Lovers";
+		photos.settings.allowMembers = "5";
 		photos.settings.promptTemplate = "private words";
-		expect(core.publicSettings.PhotoArtModule).toEqual({ enabled: false, allowance: "Lovers" });
+		expect(core.publicSettings.PhotoArtModule).toEqual({ enabled: false, allowance: "Lovers", allowMembers: "5" });
 	});
 });
 
@@ -1909,7 +2502,7 @@ describe("sending", () => {
 			await photos.send(job(), "openai");
 			return (fetchMock.mock.lastCall![1]!.body as FormData).get("prompt") as string;
 		};
-		expect(await sentPrompt("run my workflow")).toContain("From this photo:\nCharacter: shirt\nPosition: standing\nDemeanour: relaxed\nSetting: plain");
+		expect(await sentPrompt("run my workflow")).toContain("\nCharacter, as seen in the reference (notes only: where they differ, the picture is right): shirt\nPosition: standing\nDemeanour: relaxed\nSetting: plain");
 		expect(await sentPrompt("{{description}} {{pose}} {{attitude}} {{background}} {{pronouns}}")).not.toContain("From this photo");
 		photos.settings.addDetails = false;
 		expect(await sentPrompt("run my workflow")).toBe(`run my workflow\n${ONE_CHARACTER}\nThe character is an adult.`);
@@ -1973,6 +2566,175 @@ describe("sending", () => {
 	});
 });
 
+describe("face and ear piercings", () => {
+	const pierced = () => {
+		const C = dressed(makeCharacter());
+		put(C, "Jewelry", "JewelrySet", { Property: { TypeRecord: { e: 3, a: 3, n: 1, f: 4 } } });
+		put(C, "Mouth", "Regular", { Property: { TypeRecord: { l: 4, t: 1 }, Expression: "Open" } });
+		put(C, "Eyebrows", "Eyebrows2", { Property: { TypeRecord: { p: 3 } } });
+		put(C, "ItemNose", "NoseRing");
+		return C as unknown as Character;
+	};
+	const kept = (frame: string) => /the reference shows: (.*?)\. Each of these/.exec(frame)?.[1] ?? "";
+	const everything = [/a hoop in each ear/, /a septum ring/, /a bridge piercing/, /a lip ring on each side/, /a tongue stud/, /a ring through one eyebrow/, /NoseRing/];
+
+	it.each(["eyes", "mouth", "face"] as const)("lists all of them in a %s photo", zone => {
+		const { description } = promptValues(pierced(), false, zone);
+		for (const found of everything) expect(description).toMatch(found);
+	});
+
+	it.each(["eyes", "mouth"] as const)("doesn't insist on any piercing in a %s photo", zone => {
+		expect(kept(promptValues(pierced(), false, zone).frame)).not.toMatch(/septum|bridge|lip ring|tongue|eyebrow piercing|through|hoop/);
+	});
+
+	it.each([["LipBite", false], [undefined, false], ["Happy", false], ["TonguePinch", false], ["Open", true], ["Laughing", true]] as const)(
+		"names a tongue stud with a %s mouth: %s", (Expression, named) => {
+			const C = put(dressed(makeCharacter()), "Mouth", "Regular", { Property: { TypeRecord: { l: 1, t: 1 }, Expression } }) as unknown as Character;
+			for (const zone of ["eyes", "mouth", "face", "body"] as const) {
+				const { description, frame } = promptValues(C, false, zone);
+				expect(frame).not.toContain("tongue stud");
+				if (zone !== "eyes") expect(description).toContain("a lip ring in the middle");
+				expect(description.includes("tongue stud")).toBe(named);
+			}
+		});
+
+	it("tags only those in the frame", () => {
+		const eyes = promptValues(pierced(), false, "eyes").tags;
+		expect(eyes).toContain("eyebrow piercing");
+		expect(eyes).not.toMatch(/earrings|ear piercing|lip piercing/);
+		expect(promptValues(pierced(), false, "face").tags).toContain("hoop earrings");
+	});
+
+	it("says which ear is which without naming a side", () => {
+		const C = put(dressed(makeCharacter()), "Jewelry", "JewelrySet", { Property: { TypeRecord: { e: 1, a: 6 } } });
+		const { description } = promptValues(C as unknown as Character, false, "face");
+		expect(description).toContain("a stud in one ear, two studs in the other ear");
+	});
+
+	it("names a piercing set in the clothing accessory slot in a mouth photo", () => {
+		const C = put(dressed(makeCharacter()), "ClothAccessory", "JewelrySet", { Property: { TypeRecord: { f: 5 } } });
+		expect(promptValues(C as unknown as Character, false, "mouth").description).toContain("a stud above the lip");
+	});
+
+	it("says nothing of a set with nothing chosen", () => {
+		const C = put(dressed(makeCharacter()), "Jewelry", "JewelrySet", { Property: { TypeRecord: { e: 0, a: 0, n: 0, f: 0 } } });
+		expect(promptValues(C as unknown as Character, false, "face").description).not.toContain("JewelrySet");
+	});
+
+	it("lists an add-on's earrings in eye and mouth photos without insisting on them", () => {
+		const C = put(dressed(makeCharacter()), "ItemEars", "Gold Earrings") as unknown as Character;
+		for (const zone of ["eyes", "mouth"] as const) {
+			const v = promptValues(C, false, zone);
+			expect(v.description).toContain("Gold Earrings");
+			expect(kept(v.frame)).not.toContain("Earrings");
+		}
+	});
+});
+
+describe("photo suite", () => {
+	const answered = () => json({ data: [{ b64_json: "aGVsbG8=" }] });
+	const take = () => photos.OnPhotoSuite(player() as unknown as Character, PNG);
+	const menu = () => openMenu("Make a rendering");
+	const tick = (part: string) => Array.from(menu().querySelectorAll<HTMLElement>(".lscg-photo-check"))
+		.find(l => l.querySelector("b")?.textContent === part)!.querySelector("input")!;
+	const send = () => menu().querySelector<HTMLButtonElement>(".lscg-photo-send")!;
+	const renders = () => photoPanel.current!.renders;
+
+	beforeEach(() => {
+		setBackendValue("openai", "key", "sk-test");
+		photos.settings.enabled = true;
+		photos.settings.backend = "openai";
+		photos.settings.suiteZones = undefined;
+		photos.settings.suiteBackend = undefined;
+		fetchMock.mockImplementation(async () => answered());
+	});
+
+	it("sends nothing until parts are picked, then one request for each, kept with the one photo", async () => {
+		take();
+		expect(photoPanel.current!.title).toBe("Your photo suite");
+		expect(menuOf()).toBeTruthy(); // opened for you
+		expect(send().disabled).toBe(true);
+		tick("Toes").click();
+		tick("Eyes").click();
+		expect(send().textContent).toBe("Send 2 requests to OpenAI");
+		expect(fetchMock).not.toHaveBeenCalled();
+		send().click();
+		await vi.waitFor(() => expect(renders()).toHaveLength(2));
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(photoPanel.count).toBe(1);
+		expect(renders().map(r => [r.title, r.type])).toEqual([["Your eye photo", "eye photo"], ["Your toe pic", "toe pic"]]);
+		expect(photos.settings.suiteZones).toEqual(["eyes", "toes"]);
+		// Done ones are unticked, so another press doesn't pay for them again.
+		await vi.waitFor(() => expect(send().textContent).toBe("Pick a part"));
+		expect(photoPanel.current!.note).toBe("");
+		// The next one starts with what was ticked last.
+		take();
+		expect(send().textContent).toBe("Send 2 requests to OpenAI");
+	});
+
+	it("carries on past a part that fails, and leaves it ticked", async () => {
+		fetchMock.mockImplementationOnce(async () => json({}, 500));
+		take();
+		tick("Eyes").click();
+		tick("Toes").click();
+		send().click();
+		await vi.waitFor(() => expect(photoPanel.current!.note).toContain("Sent 1 of 2. Eyes: Photolab:"));
+		expect(renders().map(r => r.type)).toEqual(["toe pic"]);
+		expect(send().textContent).toBe("Send 1 request to OpenAI");
+		expect(tick("Eyes").checked).toBe(true);
+	});
+
+	it("can be stopped after the one on its way", async () => {
+		let answer!: (response: Response) => void;
+		fetchMock.mockImplementation(() => new Promise<Response>(resolve => { answer = resolve; }));
+		take();
+		menu().querySelectorAll<HTMLButtonElement>(".lscg-photo-row > button")[0].click(); // All
+		send().click();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+		expect(menu().textContent).toContain(`Making 1 of ${PHOTO_ZONES.length}: Whole body`);
+		send().click(); // now the stop button
+		answer(answered());
+		await vi.waitFor(() => expect(photoPanel.current!.note).toBe(`Sent 1 of ${PHOTO_ZONES.length}.`));
+		expect(fetchMock).toHaveBeenCalledOnce();
+		expect(renders()).toHaveLength(1);
+	});
+
+	it("greys the parts over the backend's limit, and sends none of them", () => {
+		put(player(), "ItemArms", "HempRope");
+		take();
+		expect(tick("Whole body").disabled).toBe(true);
+		menu().querySelectorAll<HTMLButtonElement>(".lscg-photo-row > button")[0].click(); // All
+		expect(tick("Whole body").checked).toBe(false);
+	});
+
+	it("says so where no backend would send a picture back", () => {
+		setBackendValue("openai", "key", "");
+		photos.settings.backend = "manual";
+		take();
+		expect(photoPanel.current!.note).toContain("needs a backend that sends pictures back");
+		expect(photoPanel.current!.suite).toBeUndefined();
+	});
+
+	it("can still be sent after a reload", async () => {
+		const rows = new Map<number, SavedPhoto>();
+		const store: PhotoStore = { load: async () => [...rows.values()], put: async p => { rows.set(p.id, p); }, remove: async id => { rows.delete(id); }, clear: async () => { rows.clear(); } };
+		await photoPanel.keep(store);
+		take();
+		tick("Eyes").click();
+		send().click();
+		await vi.waitFor(() => expect(renders()).toHaveLength(1));
+		photoPanel.close();
+		photos.load();
+		await photoPanel.keep(store);
+		expect(renders().map(r => r.title)).toEqual(["Your eye photo"]);
+		photoPanel.show();
+		tick("Toes").click();
+		send().click();
+		await vi.waitFor(() => expect(renders()).toHaveLength(2));
+		await photoPanel.keep(null);
+	});
+});
+
 describe("manual hand-off", () => {
 	const panel = () => document.querySelector<HTMLElement>('[aria-label="Photos"]')!;
 	const button = (label: string) => Array.from(panel().querySelectorAll("button")).find(b => b.textContent === label || b.getAttribute("aria-label") === label)!;
@@ -2017,7 +2779,7 @@ describe("manual hand-off", () => {
 		expect(url.pathname).toBe("/g/g-abc-redraw");
 		const filled = url.searchParams.get("prompt")!;
 		expect(filled).toContain("run my workflow for an adult character: standing");
-		expect(filled).toContain("Character: Shirt; Skirt");
+		expect(filled).toContain("as seen in the reference (notes only: where they differ, the picture is right): Shirt; Skirt");
 	});
 
 	it("puts the prompt in the link only for ChatGPT, and only if asked to", () => {
@@ -2174,6 +2936,76 @@ describe("manual hand-off", () => {
 		expect(photoPanel.current!.sent).toBeUndefined();
 		expect(photoPanel.current!.renders[0].sent).toBe("old prompt");
 		await photoPanel.keep(null);
+	});
+
+	it("can still make from a photo after a reload, from the prompt kept with it", async () => {
+		const rows = new Map<number, SavedPhoto>();
+		const store: PhotoStore = { load: async () => [...rows.values()], put: async p => { rows.set(p.id, p); }, remove: async id => { rows.delete(id); }, clear: async () => { rows.clear(); } };
+		await photoPanel.keep(store);
+		take();
+		const saved = rows.get(photoPanel.current!.id)!.job!;
+		expect(saved.values.description).toBeTruthy();
+		expect(Object.keys(saved)).not.toContain("photo");
+		photoPanel.close();
+		photos.load(); // which asks for what was brought back
+		await photoPanel.keep(store);
+		expect(photoPanel.current!.handOff).toBeTruthy();
+		photoPanel.show();
+		openMenu("Make a rendering");
+		expect(menuOf()!.textContent).toContain("Save prompt as text");
+		await photoPanel.keep(null);
+	});
+
+	it("leaves general advice out of a ChatGPT link only where the whole prompt won't fit in it", () => {
+		const link = "https://chatgpt.com/";
+		const prompt = ["Who they are.", "a".repeat(3000), "b".repeat(3000), "c".repeat(3000)].join("\n\n");
+		const spare = ["a".repeat(3000), "b".repeat(3000), "c".repeat(3000)];
+		const short = shortForLink(link, prompt, spare)!;
+		expect(short).toBe(["Who they are.", "b".repeat(3000), "c".repeat(3000)].join("\n\n"));
+		const url = handOffUrl({ link, fill: true, prompt, linkPrompt: short, blocked: () => null });
+		expect(new URL(url).searchParams.get("prompt")).toBe(short);
+		expect(shortForLink(link, "Short.", spare)).toBeUndefined();
+		expect(shortForLink("https://example.com/", prompt, spare)).toBeUndefined();
+	});
+
+	it("words a thigh shot as one of the outfit for ChatGPT, unless it's exposed", () => {
+		const C = dressed(makeCharacter({ MemberNumber: 1 }));
+		const prompt = (zone: "thighs" | "feet", level?: ContentLevel) => {
+			vi.spyOn(Math, "random").mockReturnValue(0.45); // the lounging pose
+			const made = photos.createJob(C as unknown as Character, PNG, undefined, zone);
+			vi.restoreAllMocks();
+			return (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(level === undefined ? made : { ...made, level }, "manual");
+		};
+		const worded = prompt("thighs", ContentLevel.Clothed);
+		expect(worded).toContain("fashion detail shot");
+		expect(worded).toContain("Show the clothing well");
+		expect(worded).toContain("Every garment stays exactly where the reference has it");
+		expect(worded).not.toMatch(/thighs aesthetically|photo of the character's thighs|shot of their own thighs|Never lift|lounging|thighs long/);
+		expect(prompt("thighs", ContentLevel.Exposed)).toContain("Make the thighs aesthetically pleasing");
+		expect(prompt("feet", ContentLevel.Clothed)).toContain("Never lift");
+		// A selfie's framing is worded its own way.
+		const own = photos.createJob(dressed(player()) as unknown as Character, PNG, undefined, "thighs");
+		const selfie = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor({ ...own, level: ContentLevel.Clothed }, "openai");
+		expect(selfie).toContain("fashion detail shot of their own outfit");
+		expect(selfie).not.toMatch(/thighs aesthetically|shot of their own thighs|the thighs fill/);
+	});
+
+	it("says each thing once in the hand-off prompt, and keeps the link's encoding light", () => {
+		const under = "Hat; Garter (white, under the Skirt: only as much as the reference shows)";
+		const values = { ...job().values, description: under };
+		const prompt = handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, values);
+		expect(prompt).toContain("Garter (white, under the Skirt).");
+		expect(prompt).not.toContain("selfie's");
+		expect(prompt).not.toContain("same number of characters");
+		expect(prompt.match(/watermarks/g)).toHaveLength(1);
+		expect(prompt).toContain(ONE_CHARACTER);
+		expect(handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, { ...values, selfie: "A selfie." })).toContain("selfie's");
+
+		const text = "Notes: a (b); c, d? e/f & g=h #1 + 50%\nnext 'line' é";
+		const url = handOffUrl({ link: "https://chatgpt.com/?model=x", fill: true, prompt: text, blocked: () => null });
+		expect(new URL(url).searchParams.get("prompt")).toBe(text);
+		expect(new URL(url).searchParams.get("model")).toBe("x");
+		expect(url).toContain("Notes:+a+(b);+c,+d?+e/f+%26+g%3Dh+%231+%2B+50%25%0A");
 	});
 
 	it("keeps the hand-off's buttons in a menu, and copies the prompt from it", async () => {
@@ -2382,7 +3214,8 @@ describe("manual hand-off", () => {
 		photos.settings.promptTemplate = "my adult brief";
 		const own = await copied();
 		expect(own).toContain("my adult brief\n\nThis is a selfie");
-		expect(own).toContain("\n\nFrom this photo:\nCharacter: ");
+		expect(own).toContain("\n\nFrom this photo:\nThe reference image is the primary source");
+		expect(own).toContain("\nCharacter, as seen in the reference");
 	});
 });
 
@@ -2402,6 +3235,19 @@ describe("backends", () => {
 		expect(form.get("model")).toBe("gpt-image-2.6-flare");
 		expect(form.get("prompt")).toBe(req.prompt);
 		expect(form.get("image[]")).toBeTruthy();
+		expect(form.get("moderation")).toBe("low");
+	});
+
+	it("OpenAI: sends again without the moderation setting where it isn't taken, and not where the picture is refused", async () => {
+		const cfg = { ...BACKENDS.openai.defaults, key: "sk-test" };
+		const answers = (status: number, message: string) => new Response(JSON.stringify({ error: { message } }), { status });
+		fetchMock.mockResolvedValueOnce(answers(400, "Unknown parameter: 'moderation'.")).mockResolvedValueOnce(json({ data: [{ b64_json: "aGVsbG8=" }] }));
+		expect((await BACKENDS.openai.generate!(req, cfg, signal))!.size).toBe(5);
+		expect((call(1).init.body as FormData).has("moderation")).toBe(false);
+
+		fetchMock.mockReset().mockResolvedValue(answers(400, "Your request was rejected by the safety system (moderation_blocked)."));
+		await expect(BACKENDS.openai.generate!(req, cfg, signal)).rejects.toMatchObject({ refused: true });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("Gemini: inline photo, skips thinking parts, and reports a refusal", async () => {
@@ -3125,6 +3971,36 @@ describe("sharing photos", () => {
 			await expect(sealVault(secrets, "short", 1000)).rejects.toThrow("at least 10 characters");
 		});
 
+		it("asks for the passphrase on logging in, in a browser that has none of it, unless told not to", async () => {
+			bucket();
+			setBackendValue("openai", "key", "sk-secret");
+			await saveSecrets("correct horse battery");
+			const prompt = () => document.querySelector<HTMLDialogElement>('dialog[aria-label="Unlock Photolab"]');
+			const login = () => { photos.load(); vi.advanceTimersByTime(1000); };
+			const press = (text: string) => Array.from(prompt()!.querySelectorAll("button")).find(b => b.textContent === text)!.click();
+			vi.useFakeTimers();
+			onTestFinished(() => { photos.unload(); vi.useRealTimers(); });
+			(player().LSCG as any).PhotoArtModule.enabled = true;
+
+			login(); // this browser has its own
+			expect(prompt()).toBeNull();
+
+			localStorage.clear();
+			(player().LSCG as any).PhotoArtModule.enabled = false;
+			login();
+			expect(prompt()).toBeNull();
+
+			(player().LSCG as any).PhotoArtModule.enabled = true;
+			login();
+			press("Not now");
+			login(); // asked again next time
+			press("Don't ask on this browser");
+			expect(prompt()).toBeNull();
+			login();
+			expect(prompt()).toBeNull();
+			expect(needsUnlock()).toBe(true);
+		});
+
 		it("keeps every key and setting with the account, locked, and brings them back in a browser that has none", async () => {
 			bucket();
 			setShareValue("endpoint", "https://s3.example.com");
@@ -3753,20 +4629,33 @@ describe("sharing photos", () => {
 					const [first, second] = entry.renders;
 					photoPanel.showStacks();
 					cards()[0].click();
-					expect(inRoll("Delete rendering")).toBeTruthy(); // the cover is a picture
+					const menu = () => roll().querySelector<HTMLElement>(".lscg-photo-delete-menu")!;
+					expect(inRoll("Delete rendering")).toBeUndefined(); // both are behind one button
+					inRoll("Delete…").click();
+					expect(Array.from(menu().querySelectorAll("button"), x => x.textContent)).toEqual(["Delete rendering", "Delete stack"]); // the cover is a picture
+					// Esc and a click elsewhere shut the menu, not the roll.
+					expect(roll().dispatchEvent(new Event("cancel", { cancelable: true }))).toBe(false);
+					expect(menu().hidden).toBe(true);
+					inRoll("Delete…").click();
+					roll().querySelector<HTMLElement>(".lscg-photo-stack-info")!.click();
+					expect(menu().hidden).toBe(true);
 					inRoll("Photo").click();
-					expect(inRoll("Delete rendering")).toBeUndefined(); // the photo goes with its stack
+					expect(inRoll("Delete…")).toBeUndefined(); // the photo goes with its stack
+					expect(inRoll("Delete stack")).toBeTruthy();
 					inRoll("Rendering 1").click();
+					inRoll("Delete…").click();
 					inRoll("Delete rendering").click();
 					expect(roll().textContent).toContain("Delete this rendering?");
 					inRoll("Keep").click();
 					expect(entry.renders).toHaveLength(2);
+					inRoll("Delete…").click();
 					inRoll("Delete rendering").click();
 					inRoll("Delete").click();
 					await vi.waitFor(() => expect(entry.renders).toEqual([second]));
 					await vi.waitFor(() => expect(s.remove).toHaveBeenCalledWith(first.link));
 					await vi.waitFor(() => expect(roll().textContent).toContain("Deleted."));
 					expect(cards()).toHaveLength(1);
+					inRoll("Delete…").click();
 					inRoll("Delete stack").click();
 					expect(roll().textContent).toContain("this photo and its renderings");
 					inRoll("Delete").click();
@@ -3785,6 +4674,7 @@ describe("sharing photos", () => {
 					photoPanel.showStacks();
 					await vi.waitFor(() => expect(cards()).toHaveLength(2));
 					cards()[0].click();
+					inRoll("Delete…").click();
 					inRoll("Delete stack").click();
 					expect(roll().textContent).toContain("taken off your host");
 					inRoll("Delete").click();
@@ -3885,6 +4775,12 @@ describe("sharing photos", () => {
 				photoPanel.add(photo(), "Your picture", entry);
 				expect(document.querySelector(".lscg-photo-panel .lscg-photo-picture")).toBeNull();
 				expect(roll().querySelector(".lscg-photo-stack")!.getAttribute("aria-label")).toContain("1 rendering");
+				// The sidebar closes from its own ✕, as well as from the button that opened it.
+				const side = roll().querySelector<HTMLElement>(".lscg-photo-stack-side")!;
+				expect(side.hidden).toBe(false);
+				side.querySelector<HTMLButtonElement>("button[aria-label='Close']")!.click();
+				expect(roll().querySelector<HTMLElement>(".lscg-photo-stack-side")!.hidden).toBe(true);
+				expect((roll() as HTMLDialogElement).open).toBe(true); // only the sidebar, not the camera roll
 			});
 
 			it("reads what's on the host as stacks, finds them by who's in them, and shares from them", async () => {
@@ -3913,12 +4809,16 @@ describe("sharing photos", () => {
 				expect(cards()).toHaveLength(1);
 				cards()[0].click();
 				inRoll("Rendering 1").click();
-				inRoll("Share to room").click();
-				await vi.waitFor(() => expect(s.toRoom).toHaveBeenCalledWith("https://cdn.example.com/a-1.jpg"));
-				// Sending is a menu beside the other buttons, "Send to…", not a separate picker up by the search.
+				// Sending is one menu beside the other buttons, "Send to…", with the room first as in the flyout: no button of its own,
+				// and not a separate picker up by the search.
+				expect(roll().querySelector(".lscg-photo-stack-detail")!.textContent).not.toContain("Share to room");
 				expect(roll().querySelector(".lscg-photo-row select")?.closest(".lscg-photo-row")?.querySelector("input[type=search]")).toBeNull();
 				const sendTo = roll().querySelector<HTMLSelectElement>("select.lscg-photo-send-to")!;
-				expect(sendTo.options[0].textContent).toBe("Send to…");
+				expect([...sendTo.options].slice(0, 2).map(o => o.textContent)).toEqual(["Send to…", "The room"]);
+				sendTo.value = "room";
+				sendTo.dispatchEvent(new Event("change"));
+				await vi.waitFor(() => expect(s.toRoom).toHaveBeenCalledWith("https://cdn.example.com/a-1.jpg"));
+				expect(sendTo.value).toBe("");
 				sendTo.value = "2";
 				sendTo.dispatchEvent(new Event("change"));
 				await vi.waitFor(() => expect(s.toPerson).toHaveBeenCalledWith(2, "https://cdn.example.com/a-1.jpg"));
@@ -4015,6 +4915,7 @@ describe("sharing photos", () => {
 				inRoll("Rendering 2").click();
 				expect(inRoll("Open")).toBeTruthy();
 				// Deleting the stack takes this browser's and the host's, whether or not this browser has them.
+				inRoll("Delete…").click();
 				inRoll("Delete stack").click();
 				expect(roll().textContent).toContain("also taken off your host");
 				inRoll("Delete").click();
@@ -4134,5 +5035,287 @@ describe("sharing photos", () => {
 			expect(JSON.stringify(photos.settings)).not.toContain("sekret");
 			expect(localStorage.getItem("LSCG_1_PhotoShare")).toContain("up.example.com");
 		});
+	});
+});
+
+describe("picture links in chat", () => {
+	const link = (n: number) => `https://pics.example.com/fake-sera-${n}.jpg`;
+	const from = { Type: "Chat", Sender: 2 };
+
+	/** A line of chat as the game makes it, at the end of the log. */
+	const line = (message: string) => {
+		const div = document.createElement("div");
+		const content = document.createElement("span");
+		content.className = "chat-room-message-content";
+		content.textContent = message;
+		div.append(content);
+		document.getElementById("log")!.append(div);
+		return div;
+	};
+	const post = (message: string, sender = from, single = false) => {
+		const div = line(message);
+		attachGallery(div, message, sender, single);
+		return div;
+	};
+	const press = (within: Element, text: string) =>
+		Array.from(within.querySelectorAll("button")).find(b => b.textContent === text || b.getAttribute("aria-label") === text)!.click();
+	const shownIn = (within: Element) => Array.from(within.querySelectorAll("img"), img => img.getAttribute("src"));
+
+	beforeEach(() => { document.body.innerHTML = '<div id="log"></div>'; });
+
+	it("takes https pictures on a domain name, and nothing on localhost or a bare IP", () => {
+		expect(galleryLink(link(1))).toBe(link(1));
+		expect(galleryLink("https://pub-1.r2.dev/a.webp?v=2")).not.toBeNull();
+		for (const refused of [
+			"http://pics.example.com/a.jpg", "https://localhost/a.jpg", "https://cam.localhost./a.jpg", "https://127.0.0.1/a.jpg",
+			"https://127.1/a.jpg", "https://2130706433/a.jpg", "https://[::1]/a.jpg", "https://203.0.113.5:8080/a.jpg",
+			"https://pics.example.com/page.html", "not a link",
+		]) expect(galleryLink(refused), refused).toBeNull();
+	});
+
+	it("finds the links in a message, and whether there's anything else", () => {
+		expect(galleryLinks(`( ${link(1)} )\n${link(2)}, ${link(1)}`)).toEqual({ links: [link(1), link(2)], only: true });
+		expect(galleryLinks(`look: ${link(1)}`)).toEqual({ links: [link(1)], only: false });
+		expect(galleryLinks("hello")).toEqual({ links: [], only: false });
+	});
+
+	it("loads nothing until Show, then one picture at a time", () => {
+		const message = post(`${link(1)}\n${link(2)}`);
+		expect(message.textContent).toContain("2 photos from pics.example.com");
+		expect(message.querySelector("img")).toBeNull();
+		expect(message.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(true);
+		press(message, "Show");
+		expect(shownIn(message)).toEqual([link(1)]);
+		press(message, "Next photo");
+		expect(shownIn(message)).toEqual([link(2)]);
+		press(message, "Next photo");
+		expect(shownIn(message)).toEqual([link(1)]);
+		press(message, "Hide");
+		expect(message.querySelector("img")).toBeNull();
+		press(message, "Links");
+		expect(message.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(false);
+	});
+
+	it("leaves a link on its own to something else, unless asked for those too", () => {
+		for (const message of [link(1), `look at this ${link(2)}`, `${link(3)} ${link(3)}`]) {
+			const left = post(message);
+			expect(left.querySelector(".lscg-chat-gallery")).toBeNull();
+			expect(left.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(false);
+		}
+		expect(post(link(4), from, true).querySelector(".lscg-chat-gallery")).not.toBeNull();
+	});
+
+	it("takes a link on its own into the gallery it follows, as the end of a long run", () => {
+		const first = post(`${link(1)}\n${link(2)}`);
+		const last = post(link(3));
+		expect(first.textContent).toContain("3 photos");
+		expect(last.hidden || last.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(true);
+	});
+
+	it("leaves a message with words in it as it is", () => {
+		const message = post(`look at this ${link(1)}`, from, true);
+		expect(message.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(false);
+		expect(message.querySelector(".lscg-chat-gallery")).not.toBeNull();
+	});
+
+	it("joins one sender's messages of links that follow each other, and no one else's", () => {
+		const first = post(link(1), from, true);
+		const second = post(link(2), from, true);
+		expect(first.textContent).toContain("2 photos");
+		expect(second.hidden).toBe(true);
+		expect(second.querySelector(".lscg-chat-gallery")).toBeNull();
+		const third = post(link(3), from, true);
+		expect(first.textContent).toContain("3 photos");
+		press(first, "Links");
+		expect([second.hidden, third.hidden]).toEqual([false, false]);
+
+		expect(post(link(4), { Type: "Chat", Sender: 3 }, true).querySelector(".lscg-chat-gallery")).not.toBeNull();
+		line("something said in between");
+		expect(post(link(5), from, true).querySelector(".lscg-chat-gallery")).not.toBeNull();
+	});
+
+	it("is added to chat by the module with Photolab off, and not with LSCG off", () => {
+		const two = `${link(1)}\n${link(2)}`;
+		const show = (message = two) => (globalThis as any).ChatRoomMessageDisplay({ Type: "Chat", Content: message, Sender: 2 }, message, player(), {}) as HTMLElement;
+		expect(photos.settings.enabled).toBe(false);
+		expect(show(link(1)).querySelector(".lscg-chat-gallery")).toBeNull();
+		player().LSCG.GlobalModule.gallerySingle = true;
+		expect(show(link(1)).querySelector(".lscg-chat-gallery")).not.toBeNull();
+		expect(show().querySelector(".lscg-chat-gallery")).not.toBeNull();
+		player().LSCG.GlobalModule.enabled = false;
+		expect(show().querySelector(".lscg-chat-gallery")).toBeNull();
+	});
+
+	it("whispers a link whole through a gag, and gags what's said after", () => {
+		const said: string[] = [];
+		const speak = (text: string) => (globalThis as any).SpeechTransformProcess(player(), text, ["gagGarble"]).text as string;
+		vi.stubGlobal("ChatRoomSendWhisper", (_id: number, text: string) => { said.push(speak(text)); return true; });
+		photos.load();
+		expect(photoPanel.sharer!.toPerson(2, link(1))).toBeNull();
+		expect(said).toEqual([link(1)]);
+		expect(speak("hello")).toBe("mmph");
+	});
+
+	it("says why a link can't be sent before trying", () => {
+		photos.load();
+		const why = (to: number | "room") => photoPanel.sharer!.cannotSend!(to);
+		addToRoom(makeCharacter({ MemberNumber: 2 }));
+		expect([why("room"), why(2)]).toEqual([null, null]);
+		expect(why(3)).toBe("They've left the room.");
+		vi.stubGlobal("ServerPlayerIsInChatRoom", () => false);
+		expect(why("room")).toBe("You're not in a room.");
+	});
+
+	it("uploads nothing for a room that can't be posted in", async () => {
+		const toRoom = vi.fn();
+		const ensure = vi.fn(async () => link(1));
+		const host: StackHost = {
+			local: () => [{ id: "a", title: "A", subjects: [], items: [{ url: "blob:1", label: "Photo", local: true, ensure }] }],
+			hostRemoves: () => false, people: () => [], toRoom, toPerson: () => null,
+			cannotSend: to => to === "room" ? "You can't speak right now." : null,
+			canDelete: () => false, remove: async () => "", open: () => undefined, view: () => undefined,
+		};
+		HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+		openStacks(host);
+		const roll = document.querySelector(".lscg-photo-stacks")!;
+		roll.querySelector<HTMLButtonElement>(".lscg-photo-stack")!.click();
+		roll.querySelector<HTMLInputElement>(`input[aria-label="Photo in the gallery"]`)!.click();
+		for (const label of ["Send to…", "Send gallery to…"]) {
+			const send = roll.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+			expect(send.querySelector<HTMLOptionElement>('option[value="room"]')!.disabled).toBe(true);
+			send.value = "room";
+			send.dispatchEvent(new Event("change"));
+			expect(roll.querySelector(".lscg-photo-note")!.textContent).toBe("You can't speak right now.");
+		}
+		await Promise.resolve();
+		expect(ensure).not.toHaveBeenCalled();
+		expect(toRoom).not.toHaveBeenCalled();
+	});
+
+	it("picks in the flyout with the box on each picture, and sends what's picked", async () => {
+		const toRoom = vi.fn();
+		photoPanel.sharer = { ready: () => true, blocked: () => null, locked: () => false, hasHistory: () => false, people: () => [], toRoom, toPerson: () => null,
+			upload: async () => link(9), unlock: async () => undefined, history: async () => [] } as PhotoSharer;
+		onTestFinished(() => photoPanel.close());
+		// Picks are told apart by address, as a browser gives each picture its own.
+		let urls = 0;
+		vi.mocked(URL.createObjectURL).mockImplementation(() => `blob:picked-${++urls}`);
+		onTestFinished(() => { vi.mocked(URL.createObjectURL).mockImplementation(() => "blob:photo"); });
+		const entry = photoPanel.add(dataUrlToBlob(PNG), "Photo of Sera");
+		entry.link = link(1);
+		for (const n of [2, 3]) photoPanel.add(dataUrlToBlob(PNG), "Rendering", entry);
+		entry.renders.forEach((render, i) => { render.link = link(i + 2); });
+		entry.shown = -1;
+		photoPanel.refresh();
+		const box = (label: string) => flyout().querySelector<HTMLInputElement>(`input[aria-label="${label} in the gallery"]`)!;
+		const picked = () => ["Photo", "Rendering 1", "Rendering 2"].filter(label => box(label).checked);
+
+		box("Photo").click();
+		box("Rendering 1").click();
+		box("Rendering 2").click();
+		box("Rendering 1").click();
+		expect(picked()).toEqual(["Photo", "Rendering 2"]);
+		expect(box("This picture").checked).toBe(true); // the photo, which is showing
+		expect(entry.shown).toBe(-1);
+
+		const send = flyout().querySelector<HTMLSelectElement>('select[aria-label="Send gallery to…"]')!;
+		send.value = "room";
+		send.dispatchEvent(new Event("change"));
+		await vi.waitFor(() => expect(toRoom).toHaveBeenCalledWith(`${link(1)}\n${link(3)}`));
+		await vi.waitFor(() => expect(picked()).toEqual([]));
+		expect(flyout().querySelector(".lscg-photo-gallery-tray")).toBeNull();
+	});
+
+	it("splits a long run of links over as many messages as it takes", () => {
+		const links = [1, 2, 3, 4, 5].map(link);
+		const messages = linkMessages(links, link(1).length * 2 + 1);
+		expect(messages).toEqual([`${link(1)}\n${link(2)}`, `${link(3)}\n${link(4)}`, link(5)]);
+	});
+
+	it("sends the pictures picked in the camera roll as links", async () => {
+		const toRoom = vi.fn();
+		const host: StackHost = {
+			local: () => [{ id: "a", title: "A", subjects: [], items: [
+				{ url: "blob:1", label: "Photo", link: link(1), local: true },
+				{ url: "blob:2", label: "Rendering 1", local: true, ensure: async () => link(2) },
+			] }],
+			hostRemoves: () => false, people: () => [], toRoom, toPerson: () => null,
+			canDelete: () => false, remove: async () => "", open: () => undefined, view: () => undefined,
+		};
+		HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+		openStacks(host);
+		const roll = document.querySelector(".lscg-photo-stacks")!;
+		roll.querySelector<HTMLButtonElement>(".lscg-photo-stack")!.click();
+		// The cover is the rendering, and it's picked first. Ticking a box doesn't change which picture is showing.
+		roll.querySelector<HTMLInputElement>(`input[aria-label="Rendering 1 in the gallery"]`)!.click();
+		roll.querySelector<HTMLInputElement>(`input[aria-label="Photo in the gallery"]`)!.click();
+		expect(roll.querySelector('.lscg-photo-thumb[aria-pressed="true"]')!.getAttribute("aria-label")).toBe("Rendering 1");
+		const send = roll.querySelector<HTMLSelectElement>('select[aria-label="Send gallery to…"]')!;
+		send.value = "room";
+		send.dispatchEvent(new Event("change"));
+		await vi.waitFor(() => expect(toRoom).toHaveBeenCalledWith(`${link(2)}\n${link(1)}`));
+		expect(toRoom).toHaveBeenCalledTimes(1);
+		expect(roll.querySelector<HTMLElement>(".lscg-photo-gallery-tray")!.hidden).toBe(true);
+	});
+});
+
+describe("a tongue stuck out", () => {
+	// A backend is never sent the game's own names for these, however the shot is aimed.
+	it.each(["body", ...PHOTO_ZONES] as const)("names none of them in a %s shot", zone => {
+		const C = put(put(dressed(makeCharacter()), "Mouth", "Regular", { Property: { TypeRecord: { l: 4, t: 1 }, Expression: "Ahegao" } }),
+			"Eyes", "Eyes1", { Property: { Expression: "VeryLewd" } });
+		const values = promptValues(C as unknown as Character, true, zone);
+		expect(JSON.stringify(values)).not.toMatch(/ahegao|\bmoan|lewd/i);
+		C.Appearance.find(item => item.Asset.Group.Name === "Mouth")!.Property = { Expression: "Moan" } as ItemProperties;
+		expect(JSON.stringify(promptValues(C as unknown as Character, true, zone))).not.toMatch(/ahegao|\bmoan|lewd/i);
+	});
+
+	it("is said as only that, whatever the game calls it", () => {
+		const face = faceOf([{ Asset: { Group: { Name: "Mouth" } }, Property: { Expression: "Ahegao" } } as unknown as Item]);
+		expect(faceWords(face)).toBe("sticking their tongue out, down over the lower lip");
+	});
+
+	it("is left out of a mouth that's only wide open", () => {
+		const face = faceOf([{ Asset: { Group: { Name: "Mouth" } }, Property: { Expression: "Moan" } } as unknown as Item]);
+		expect(faceWords(face)).toBe("mouth wide open");
+	});
+});
+
+describe("rolled eyes", () => {
+	const pulling = (slots: Record<string, string>) => faceOf(Object.entries(slots).map(([Name, Expression]) => ({ Asset: { Group: { Name } }, Property: { Expression } }) as unknown as Item));
+	const words = (slots: Record<string, string>) => faceWords(faceShown(pulling(slots), "face", {}));
+
+	it("are said as what's drawn", () => {
+		expect(words({ Eyes: "Lewd", Mouth: "Frown" })).toBe("eyes rolled upward; a frown");
+		expect(words({ Eyes: "VeryLewd" })).toContain("rolled far back");
+	});
+
+	it("are left out where the rest of the face makes it a sexual one", () => {
+		for (const [slot, name] of [["Mouth", "Ahegao"], ["Mouth", "Moan"], ["Fluids", "DroolLow"], ["Blush", "Extreme"]])
+			expect(words({ Eyes: "Lewd", [slot]: name }), name).not.toContain("rolled");
+		expect(faceWords(faceShown(pulling({ Eyes: "Lewd", Mouth: "Ahegao" }), "eyes", {}))).toContain("rolled");
+	});
+});
+
+describe("tears and drool", () => {
+	const face = (name: string) => faceOf([{ Asset: { Group: { Name: "Fluids" } }, Property: { Expression: name } } as unknown as Item]);
+
+	it("says both for the names the game gives both together", () => {
+		expect(faceWords(face("DroolTearsHigh"))).toBe("crying hard, tears streaming down both cheeks; heavy strings of drool dripping from the chin");
+		expect(faceWords(face("TearsLow"))).toContain("teardrop");
+		expect(faceWords(face("DroolSides"))).not.toContain("tear");
+	});
+
+	it("keeps drool where the mouth is gagged, and drops tears from covered eyes", () => {
+		const shown = faceShown(face("DroolTearsMedium"), "face", { eyes: true, mouth: true });
+		expect([shown.tears, !!shown.drool]).toEqual([undefined, true]);
+		expect(faceWords(faceShown(face("DroolTearsMedium"), "face", { mask: true }))).toBe("");
+	});
+
+	it("shows each only in a shot of where it is", () => {
+		const both = face("DroolTearsLow");
+		expect(faceShown(both, "eyes", {}).drool).toBeUndefined();
+		expect(faceShown(both, "mouth", {}).tears).toBeUndefined();
+		expect(faceWords(faceShown(both, "feet", {}))).toBe("");
 	});
 });

@@ -4,20 +4,25 @@
 import { aestheticFor, Look } from "./aesthetics";
 
 /** What Take Photo was aimed at. */
-export type PhotoZone = "body" | "face" | "neck" | "torso" | "tummy" | "butt" | "thighs" | "feet" | "hands";
+export type PhotoZone = "body" | "eyes" | "mouth" | "face" | "neck" | "torso" | "tummy" | "butt" | "thighs" | "feet" | "toes" | "hands";
 
-export const PHOTO_ZONES: PhotoZone[] = ["body", "face", "neck", "torso", "tummy", "butt", "thighs", "feet", "hands"];
+export const PHOTO_ZONES: PhotoZone[] = ["body", "eyes", "mouth", "face", "neck", "torso", "tummy", "butt", "thighs", "feet", "toes", "hands"];
 
 /** The part of the character's full-length picture (head at 0, soles at 1) that shows what a shot is of. A model given the
  *  whole figure as its reference draws the whole figure, so the ones that take a reference are given only this much. */
 export const REFERENCE_BAND: Record<PhotoZone, [top: number, bottom: number]> = {
-    body: [0, 1], face: [0, 0.2], neck: [0.08, 0.3], torso: [0.14, 0.5], tummy: [0.3, 0.55], butt: [0.3, 0.68],
-    thighs: [0.45, 0.8], feet: [0.78, 1], hands: [0.33, 0.6],
+    body: [0, 1], eyes: [0.05, 0.16], mouth: [0.08, 0.2], face: [0, 0.2], neck: [0.08, 0.3], torso: [0.14, 0.5], tummy: [0.3, 0.55], butt: [0.3, 0.68],
+    thighs: [0.45, 0.8], feet: [0.78, 1], toes: [0.88, 1], hands: [0.33, 0.6],
 };
 
 /** What the picture is called in the photo flyout: "Your portrait", "Foot pic of Alice". */
 export const ZONE_NOUN: Record<PhotoZone, string> = {
-    body: "photo", face: "portrait", neck: "neck photo", torso: "chest photo", tummy: "tummy pic", butt: "booty pic", thighs: "thigh photo", feet: "foot pic", hands: "hand pic",
+    body: "photo", eyes: "eye photo", mouth: "mouth photo", face: "portrait", neck: "neck photo", torso: "chest photo", tummy: "tummy pic", butt: "booty pic", thighs: "thigh photo", feet: "foot pic", toes: "toe pic", hands: "hand pic",
+};
+
+/** What a photo suite's list calls each part. */
+export const ZONE_CHOICE: Record<PhotoZone, string> = {
+    body: "Whole body", eyes: "Eyes", mouth: "Mouth", face: "Face", neck: "Neck", torso: "Chest", tummy: "Tummy", butt: "Booty", thighs: "Thighs", feet: "Feet", toes: "Toes", hands: "Hand",
 };
 
 export interface Framing {
@@ -79,7 +84,7 @@ export type Waist = "covered" | "reference" | "bare";
 /** How feet or a hand are held in a picture of them. Without one, the model copies the reference's stiff, wide stance and
  *  its arm and hand positions, which are only placeholders. `posture` is how the whole body is, where that changes.
  *  `raises`: the arms go up, which lifts a top and bares the midriff under it. `hair`: it moves long hair, so it's only for someone with it. */
-export interface PartPose { words: string; tags: string; posture?: string; raises?: boolean; sole?: boolean; name?: string; hair?: boolean }
+export interface PartPose { words: string; tags: string; posture?: string; raises?: boolean; sole?: boolean; name?: string; hair?: boolean; /** Only an angle for the camera or head, leaving the expression alone. */ angle?: boolean }
 
 /** Few, and plain: each is a position models draw reliably, with no limb crossing over another beyond the ankles and no foot lifted
  *  toward the lens, which is where the anatomy goes wrong. */
@@ -95,6 +100,14 @@ export const FOOT_POSES: PartPose[] = [
     { name: "Standing, toes in", posture: "standing", words: "feet together, toes turned slightly inward", tags: "standing, pigeon-toed, feet together" },
     { name: "Standing, toe pointed", posture: "standing", words: "one foot a little ahead of the other, the toe pointed and the heel on the floor", tags: "standing, pointed toes, foot forward" },
     { name: "Standing, ankles crossed", posture: "standing", words: "ankles crossed, both feet flat", tags: "standing, crossed ankles" },
+];
+
+/** For the toes: what they're doing, with nothing of the legs, which aren't in the picture. */
+export const TOE_POSES: PartPose[] = [
+    { name: "Side by side", words: "both feet side by side and relaxed", tags: "feet together" },
+    { name: "Overlapping", words: "one foot resting lightly against the other", tags: "feet together" },
+    { name: "One ahead", words: "one foot set a little ahead of the other", tags: "foot forward" },
+    { name: "Turned", words: "both feet turned a little to one side, so the toenails catch the light", tags: "three-quarter view" },
 ];
 
 export const HAND_POSES: PartPose[] = [
@@ -121,6 +134,41 @@ export const NECK_POSES: PartPose[] = [
     { words: "hair swept over one shoulder to bare the side of the neck", tags: "hair over shoulder, bare neck", hair: true },
     { words: "head tilted to one side, the neck stretched and the collarbone showing", tags: "head tilt, collarbone" },
     { words: "head turned a little away, shoulders relaxed and slightly dropped", tags: "looking away, relaxed shoulders" },
+];
+
+/** For the eyes: what they're doing. Gaze and lids only, as nothing else is in the picture, and none where they're covered. */
+export const EYE_POSES: PartPose[] = [
+    { words: "a soft gaze into the lens, the head tilted a touch so the eyes sit on a gentle diagonal", tags: "looking at viewer, head tilt" },
+    { words: "a sidelong glance, the irises to one side and the light catching the lashes", tags: "sideways glance, looking to the side" },
+    { words: "looking up through the lashes, the chin a little lowered", tags: "looking up, upturned eyes" },
+    { words: "lids half lowered and serene, showing off the shape of the eyes and anything painted on the lids", tags: "half-closed eyes" },
+    { words: "a playful wink, one eye closed with a little crinkle and the other bright", tags: "wink, one eye closed" },
+    { words: "eyes lowered, the lashes fanned out long over them", tags: "looking down, long eyelashes" },
+    { words: "wide and bright, each iris holding a large soft catchlight", tags: "wide-eyed, sparkling eyes" },
+];
+
+/** For the mouth: an expression the lips make. None where something is in or over it. */
+export const MOUTH_POSES: PartPose[] = [
+    { words: "lips closed and relaxed, turned to a slight three-quarter angle so the cupid's bow and lower lip catch the light", tags: "closed mouth, three-quarter view" },
+    { words: "a soft closed-lip smile, lifting gently at the corners", tags: "light smile, closed mouth" },
+    { words: "a bright smile showing the teeth, the chin raised a little", tags: "smile, teeth" },
+    { words: "a crooked little smirk, one corner lifted and seen at a slight angle", tags: "smirk" },
+    { words: "a small pout, the chin tipped up so the light falls across the lips", tags: "pout" },
+    { words: "caught in the middle of a laugh, the head tilted", tags: "laughing, open mouth, teeth" },
+];
+
+/** For eyes or a mouth that already have an expression set: only how the shot is angled, so the expression stays theirs. */
+export const EYE_ANGLES: PartPose[] = [
+    { words: "the head tilted a touch, so the eyes sit on a gentle diagonal", tags: "head tilt", angle: true },
+    { words: "the face turned to a slight three-quarter angle", tags: "three-quarter view", angle: true },
+    { words: "seen from a little above, the chin lowered", tags: "from above", angle: true },
+    { words: "level with the eyes and square to them, the light raking in from one side", tags: "straight-on, side lighting", angle: true },
+];
+export const MOUTH_ANGLES: PartPose[] = [
+    { words: "turned to a slight three-quarter angle, so the light catches the lips", tags: "three-quarter view", angle: true },
+    { words: "the head tilted a touch, so the mouth sits on a gentle diagonal", tags: "head tilt", angle: true },
+    { words: "the chin raised a little, the light falling across the lips", tags: "chin up", angle: true },
+    { words: "level with the mouth and square to it, the light raking in from one side", tags: "straight-on, side lighting", angle: true },
 ];
 
 export const TUMMY_POSES: PartPose[] = [
@@ -167,8 +215,8 @@ export const BUTT_MIRROR_POSES: PartPose[] = [
 
 /** The poses a shot may take: down low nothing stands, curled or splayed toes are only seen on a bare foot, and hair is only swept
  *  aside where there's long hair to sweep. */
-export const partPoolFor = (zone: PhotoZone, down = false, mirror = false, toesShow = true, selfie = false, longHair = true): PartPose[] => {
-    const all = zone === "butt" && mirror ? BUTT_MIRROR_POSES : zone === "feet" ? FOOT_POSES : zone === "hands" ? HAND_POSES : zone === "thighs" ? THIGH_POSES : zone === "tummy" ? TUMMY_POSES : zone === "butt" ? BUTT_POSES : zone === "neck" ? NECK_POSES : [];
+export const partPoolFor = (zone: PhotoZone, down = false, mirror = false, toesShow = true, selfie = false, longHair = true, expressive = false): PartPose[] => {
+    const all = zone === "eyes" ? expressive ? EYE_ANGLES : EYE_POSES : zone === "mouth" ? expressive ? MOUTH_ANGLES : MOUTH_POSES : zone === "butt" && mirror ? BUTT_MIRROR_POSES : zone === "feet" ? FOOT_POSES : zone === "toes" ? TOE_POSES : zone === "hands" ? HAND_POSES : zone === "thighs" ? THIGH_POSES : zone === "tummy" ? TUMMY_POSES : zone === "butt" ? BUTT_POSES : zone === "neck" ? NECK_POSES : [];
     // Down low, nothing stands: kneeling is how players sit, so the sitting, lounging and lying poses are the ones left.
     // Taking a picture of their own feet while standing, they stay standing, and in what they can hold with a phone in one hand.
     const own = selfie && zone === "feet";
@@ -185,8 +233,8 @@ export const poseLabel = (pose: PartPose): string => {
     return first[0].toUpperCase() + first.slice(1);
 };
 
-export const partPoseFor = (zone: PhotoZone, random: () => number = Math.random, down = false, previous?: PartPose, mirror = false, toesShow = true, selfie = false, longHair = true): PartPose | undefined => {
-    const pool = partPoolFor(zone, down, mirror, toesShow, selfie, longHair);
+export const partPoseFor = (zone: PhotoZone, random: () => number = Math.random, down = false, previous?: PartPose, mirror = false, toesShow = true, selfie = false, longHair = true, expressive = false): PartPose | undefined => {
+    const pool = partPoolFor(zone, down, mirror, toesShow, selfie, longHair, expressive);
     if (!pool.length) return undefined;
     const at = Math.min(pool.length - 1, Math.floor(random() * pool.length));
     // Not the one just taken: two pictures in a row in the same pose look like the same picture.
@@ -240,9 +288,9 @@ export function viewFor(zone: PhotoZone, selfie: boolean, mirror: boolean, rando
             ? `Camera angle: the phone held a little to the ${side} of the body, so the view is turned about ${degrees} degrees off straight along the legs, the feet seen at a slight angle rather than dead-on.${NATURAL_ANGLE}`
             : `Camera angle: from a position about ${degrees} degrees round to the character's ${side}, the feet seen at a slight angle rather than dead-on.${NATURAL_ANGLE}`;
     }
-    if (zone === "butt" || (selfie && (zone === "thighs" || zone === "tummy")) || (selfie && mirror)) return "";
-    const pool = zone === "hands" ? HAND_VIEWS : selfie ? SELFIE_VIEWS : VIEWS;
-    return `Camera angle: ${pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]}.${NATURAL_ANGLE}`;
+    if (zone === "butt" || zone === "eyes" || zone === "mouth" || zone === "toes" || (selfie && (zone === "thighs" || zone === "tummy")) || (selfie && mirror)) return "";
+    const views = zone === "hands" ? HAND_VIEWS : selfie ? SELFIE_VIEWS : VIEWS;
+    return `Camera angle: ${views[Math.min(views.length - 1, Math.floor(random() * views.length))]}.${NATURAL_ANGLE}`;
 }
 
 /** The reference is the front of the character, and a model asked for their back copies the front onto it: a neckline,
@@ -258,7 +306,7 @@ const FROM_BEHIND = "The reference only shows the character from the front, so w
     + "back of the skirt, shorts or other lower garment, drawn as the back of that garment would really be cut.";
 /** A mirror selfie of the back: the reflection is the picture, the mirror behind them, and the phone in their hand is in it. */
 const BUTT_MIRROR: Framing = {
-    words: `Framing: a mirror selfie of the character's own back view, the whole picture being their reflection: full length, or from the head down to the knees, `
+    words: "Framing: a mirror selfie of the character's own back view, the whole picture being their reflection: full length, or from the head down to the knees, "
         + `with the hips and the back of the outfit as the focus. ${REFERENCE} ${FROM_BEHIND} `
         + "They have turned their back to the mirror, or bent forward away from it, so the reflection shows them from behind, at most a cheek and the line "
         + "of the jaw in profile as they glance back; the face itself is not shown. The phone is clearly visible in their hand in the reflection, held up "
@@ -304,7 +352,61 @@ const BEHIND_ARMS: Record<string, { words: string; tags: string }> = {
 };
 const BEHIND_AVOID = "face, front view, facing viewer, from front, chest, neckline, navel, necklace, full body, feet";
 
+/** A close shot of the eyes or mouth takes in part of the nose, and a model told only about the rest lets it fade into blank skin.
+ *  Said in the framing, which stays when the eyes or mouth are covered and the anatomy guard is dropped. */
+const NOSE_HOLDS = "It never fades, blurs or melts away into flat skin, and it carries only what the reference shows on it.";
+const NOSE_AVOID = "missing nose, faded nose";
+
+/** An eye shot: a band across the face and no more, which a tall picture can't hold, so it's asked for wide. */
+const EYES_ONLY = "An extreme macro close-up of the eyes alone, as a wide landscape picture: both eyes and their brows fill it from side "
+    + "to side, with just enough skin above, below and beside them to take in the eyeshadow and any markings or makeup there. "
+    + "Where nothing covers it, the nose is in the picture too: its bridge runs down from between the brows, between the eyes, with a "
+    + "definite shape and soft shading along its sides, until the edge of the frame cuts it off (with its tip and nostrils, if the frame "
+    + "reaches that far). " + NOSE_HOLDS + " This is not a portrait or a headshot: no mouth, chin, ears, "
+    + "shoulders or whole face show.";
+/** Said of both: how a beauty picture of so small a thing is composed and lit. */
+const BEAUTY_SHOT = "Composed like a beauty editorial: balanced and centred, on a slight diagonal where the pose tilts, with soft directional "
+    + "light from one side, gentle shadow to shape it and a shallow depth of field.";
+const EYES_TAGS = "eye focus, extreme close-up, eyes only, nose";
+const EYES_AVOID = `portrait, headshot, whole face, full face, mouth, lips, chin, ears, shoulders, upper body, full body, ${NOSE_AVOID}`;
+
+/** A mouth shot is framed as a cosmetics close-up: lips to the edges, and no more of the face. */
+const MOUTH_ONLY = "An extreme macro close-up of the mouth alone, as a wide landscape picture: the lips fill most of it, from the base of "
+    + "the nose to the chin, with whatever is in, on or over the mouth whole and in view. "
+    + "Where nothing covers it, the bottom of the nose shows at the top edge: its tip and nostrils solidly formed and cut off cleanly by "
+    + "the frame, with the groove running from there down to the upper lip. " + NOSE_HOLDS + " This is not a portrait or a headshot: no eyes, "
+    + "ears, shoulders or whole face show.";
+const MOUTH_TAGS = "mouth focus, lips, extreme close-up, nose";
+const MOUTH_AVOID = `portrait, headshot, whole face, full face, eyes, ears, shoulders, upper body, full body, ${NOSE_AVOID}`;
+
+/** A toe shot: the front of both feet and no more, asked for wide as the eyes and mouth are. It's worded as a nail-care photo would
+ *  be: moderated services refuse one that dwells on the feet. */
+const TOES_ONLY = "A close-up for a pedicure advert, as a wide landscape picture: the front of both feet, with the toenails, fills it from "
+    + "side to side, with whatever is on them. The rest of each foot runs out of the frame. No ankles, legs, face or body show.";
+const TOES_TAGS = "toes, toe focus, foot focus, extreme close-up";
+const TOES_AVOID = "full body, whole foot, ankles, shins, legs, lower body, face, head, upper body, torso, looking at viewer";
+
 const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framing }> = {
+    eyes: {
+        selfie: {
+            words: `Framing: a self-taken close-up of the character's own eyes. ${REFERENCE} ${EYES_ONLY} ${BEAUTY_SHOT} Drawn without wide-angle stretching.`,
+            tags: EYES_TAGS, avoid: EYES_AVOID,
+        },
+        other: {
+            words: `Framing: a close-up photo of the eyes. ${REFERENCE} ${EYES_ONLY} ${BEAUTY_SHOT} Shot in crisp macro detail.`,
+            tags: EYES_TAGS, avoid: EYES_AVOID,
+        },
+    },
+    mouth: {
+        selfie: {
+            words: `Framing: a self-taken close-up of the character's own mouth. ${REFERENCE} ${MOUTH_ONLY} ${BEAUTY_SHOT} Drawn without wide-angle stretching.`,
+            tags: MOUTH_TAGS, avoid: MOUTH_AVOID,
+        },
+        other: {
+            words: `Framing: a cosmetics close-up photo of the mouth. ${REFERENCE} ${MOUTH_ONLY} ${BEAUTY_SHOT} Shot in crisp macro detail.`,
+            tags: MOUTH_TAGS, avoid: MOUTH_AVOID,
+        },
+    },
     face: {
         selfie: {
             words: `Framing: a portrait selfie. ${REFERENCE} Head and shoulders only, the face large, sharp and centred, the phone held at `
@@ -405,6 +507,16 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
             tags: "foot focus, feet, close-up, from below, lower body, head out of frame", avoid: "full body, face, head, upper body, torso, looking at viewer",
         },
     },
+    toes: {
+        selfie: {
+            words: `Framing: a self-taken close-up of the character's own toes. ${REFERENCE} ${TOES_ONLY} Seen from above, looking down. ${BEAUTY_SHOT} Drawn without wide-angle stretching.`,
+            tags: `pov, from above, ${TOES_TAGS}`, avoid: TOES_AVOID,
+        },
+        other: {
+            words: `Framing: a close-up photo of the toes. ${REFERENCE} ${TOES_ONLY} Taken from low down, level with the feet. ${BEAUTY_SHOT} Shot in crisp detail.`,
+            tags: TOES_TAGS, avoid: TOES_AVOID,
+        },
+    },
     hands: {
         selfie: {
             words: `Framing: a picture of the character's own hand, as if showing off their nails, taken by them. ${REFERENCE} The view is `
@@ -427,22 +539,27 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
 /** What the reference's stiff pose is said to be doing, by what the shot shows, and an example of it: a hand has no stance to copy. */
 const REPLACED: Partial<Record<PhotoZone, string>> = {
     hands: "hand and arm are doing, such as hanging straight at the side", neck: "head and neck are doing, such as facing stiffly straight ahead",
+    eyes: "eyes are doing, such as a blank, straight stare", mouth: "mouth is doing, such as a flat, blank line",
     tummy: "torso and arms are doing, such as arms held out from the sides", butt: "stance and arms are doing, such as a wide, straight stance",
     thighs: "legs are doing, such as a wide, straight stance", feet: "legs and feet are doing, such as a wide, straight stance",
+    toes: "feet and toes are doing, such as pointing stiffly downward",
 };
 
 /** How to frame a photo: of a part of the character, taken by them or by someone else, with the part held as `part` if it
  *  has a pose. A whole-body photo of someone else needs no words, but a selfie of the whole body is framed from the knees up. */
-export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, worn: { blind?: boolean; shod?: boolean; shoes?: boolean; warmers?: boolean; mirror?: boolean; look?: Look; waist?: Waist; handsBehind?: boolean; armsPose?: string; handsDressed?: boolean; hogtied?: boolean } = {}): Framing {
+export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, worn: { blind?: boolean; shod?: boolean; shoes?: boolean; warmers?: boolean; mirror?: boolean; look?: Look; waist?: Waist; handsBehind?: boolean; armsPose?: string; handsDressed?: boolean; hogtied?: boolean; gagged?: boolean; closed?: boolean } = {}): Framing {
     if (zone === "body")
         return selfie ? { words: SELFIE_FRAMING, tags: "cowboy shot", avoid: "full body" } : { words: "", tags: "", avoid: "" };
     const base = zone === "butt" && selfie && worn.mirror ? BUTT_MIRROR : ZONES[zone][selfie ? "selfie" : "other"];
     const framing = { ...base };
     // How it's held, straight after the framing and ahead of the details: it replaces the reference's pose outright.
-    if (part) {
-        const what = zone === "feet" ? "Pose the feet and legs" : zone === "thighs" ? "Pose the legs" : zone === "tummy" ? "Pose the torso and arms" : zone === "butt" ? "Pose the body, seen from behind" : zone === "neck" ? "Pose the head and neck" : "Pose the hand";
+    if (part?.angle) {
+        framing.words += ` Angle the shot: ${part.words}. The angle is all this changes: the expression stays as described.`;
+        framing.tags = `${framing.tags}, ${part.tags}`;
+    } else if (part) {
+        const what = zone === "feet" ? "Pose the feet and legs" : zone === "thighs" ? "Pose the legs" : zone === "tummy" ? "Pose the torso and arms" : zone === "butt" ? "Pose the body, seen from behind" : zone === "neck" ? "Pose the head and neck" : zone === "mouth" ? "Pose the mouth" : zone === "eyes" ? "Pose the eyes" : zone === "toes" ? "Pose the toes" : "Pose the hand";
         // A shoe has no toes to point or curl: it's the shoe that points.
-        const shoed = zone === "feet" && worn.shod;
+        const shoed = (zone === "feet" || zone === "toes") && worn.shod;
         const words = shoed ? part.words.replace(/\btoes\b/g, "shoe tips") : part.words;
         const tags = shoed ? part.tags.split(", ").filter(tag => !/\btoes\b/.test(tag)).join(", ") : part.tags;
         framing.words += ` ${what}: ${words}. This pose replaces the reference's pose entirely: whatever the reference's ${REPLACED[zone] ?? "legs, feet, arms and hands are doing, such as a wide, straight stance"}, the picture must not copy it, and must show this pose instead.`;
@@ -453,6 +570,8 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
     // where it's behind the phone, and a picture of one hand, which is taken with the other.
     if (selfie && zone === "hands") framing.words += " The other hand holds the phone, out of frame: only the one hand is in the picture.";
     else if (selfie && (zone === "feet" || zone === "thighs")) framing.words += " The arm holding the phone is behind it, out of frame.";
+    // Cropped to the head or closer, an arm in the picture would only pull the framing back to fit it.
+    else if (selfie && (zone === "mouth" || zone === "eyes" || zone === "toes")) framing.words += " The phone and the arm holding it are out of frame.";
     else if (selfie) framing.words += worn.mirror
         ? zone === "butt" ? "" : " Their arm holding the phone is partly in the frame."
         : zone === "butt"
@@ -495,6 +614,39 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
         // Warmers leave the toes out, so the no-toes terms are only for feet that are covered.
         if (worn.shod && !worn.warmers) framing.avoid += ", visible toes, toenails, toes through shoes, bare toes";
         if (worn.shod && !worn.warmers) framing.avoid += ", bare feet, barefoot, toes";
+    } else if (zone === "toes") {
+        // A shoe's name doesn't say whether it's open, so the reference decides.
+        if (worn.shoes) framing.words += " The shoes are the subject: the toe end of each, its material, stitching and finish in sharp detail. Where "
+            + "the reference shows the shoe open or strappy, draw the toes it shows. Where it's closed, draw only the shoe.";
+        else if (worn.shod) framing.words += " The toes are inside their socks or stockings: the fabric, its colour, weave and any pattern are in sharp "
+            + "detail, and the toes show only as shapes under it, with no bare toes or toenails.";
+        else framing.words += " The subject is the pedicure: the toenails, painted or plain exactly as the reference has them, in sharp focus.";
+        framing.words += " Whatever is on the feet in the reference stays on them exactly as shown.";
+        framing.words += worn.shod
+            ? " Anatomy for this shot: two feet, a matched pair with left and right the right way round, each running on out of the frame."
+            : " Anatomy for this shot: two feet, left and right the right way round, each with five toes, the big toe on its inner side, and "
+                + "each running on out of the frame.";
+        framing.avoid += ", bad feet, deformed feet, extra toes, missing toes, fused toes, long toes, fingers, hands, mismatched feet";
+        // The tags for toes would draw them through a shoe or sock. An open shoe may well show them bare, so only socks rule that out.
+        if (worn.shod) {
+            framing.tags = framing.tags.replace("toes, toe focus, ", "");
+            framing.avoid += worn.shoes ? ", toes through shoes" : ", visible toes, toenails, toes through shoes, bare toes, bare feet, barefoot";
+        }
+    } else if (zone === "eyes") {
+        framing.words += worn.blind
+            ? " The eyes are covered: what covers them is the subject, in sharp detail exactly as the reference has it, and no eyes are drawn through or over it."
+            : worn.closed
+            ? " The eyes are closed: the lids, lashes, brows and any glasses are the subject, in sharp detail, and no iris or pupil shows."
+            : " The eyes are the subject: the iris colours and their patterns, the pupils, the catchlights, the lashes, lids and brows, and any "
+                + "glasses, in sharp detail, exactly as the reference has them.";
+        // Often a few pixels of the reference, and a model asked for smooth skin would wipe them.
+        framing.words += " Eyeshadow, eyeliner and any face paint, markings, freckles or other makeup in the frame are part of the picture: "
+            + "draw every one in the reference's colour, shape and place, and leave none out.";
+    } else if (zone === "mouth") {
+        framing.words += worn.gagged
+            ? " Whatever is in or over the mouth is the subject: draw it exactly as the reference has it, in its own shape, material, colour and fit, with its straps."
+            : " The mouth is the subject: the shape of the lips, the lipstick's colour and finish, the teeth where they show, and any lip piercings "
+                + "or markings around the mouth, exactly as the reference has them.";
     } else if (zone === "neck") {
         framing.words += " What is worn on the neck (collar, choker, necklace, pendant, scarf, ribbon) is the focus, sitting naturally against the skin.";
         framing.avoid += ", long neck, deformed neck, extra neck, bad collarbone";
@@ -575,45 +727,58 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
         framing.tags = framing.tags.replace("breast focus", "chest focus");
     }
     // What makes the part look good, for this kind of character.
-    const aesthetic = aestheticFor(zone, worn.look ?? "neutral", worn.shod, worn.waist, worn.blind);
+    const aesthetic = aestheticFor(zone, worn.look ?? "neutral", worn.shod, worn.waist, zone === "mouth" ? worn.gagged : worn.blind || worn.closed);
     framing.words += aesthetic.words;
     framing.tags += aesthetic.tags;
     framing.avoid += aesthetic.avoid;
     return framing;
 }
 
-/** What Take Photo offers on each part: the name of the activity and its labels, and the places it can be clicked. */
+/** What Take Photo offers on each part: the name of the activity and its labels, and the places it can be clicked. Every
+ *  emote says the same thing the same way, "snaps a photo of Sin's tummy", only the part differs. */
 export const ZONE_ACTIVITIES: { zone: Exclude<PhotoZone, "body">; name: string; groups: string[]; label: string; selfLabel: string; action: string; selfAction: string }[] = [
     {
-        zone: "face", name: "TakePortrait", groups: ["ItemNose", "ItemMouth", "ItemHead"], label: "Take Portrait", selfLabel: "Take Portrait Selfie",
-        action: "SourceCharacter snaps a portrait of TargetCharacter.", selfAction: "SourceCharacter takes a selfie of PronounPossessive face.",
+        zone: "eyes", name: "TakeEyePhoto", groups: ["ItemHead"], label: "Take Eye Photo", selfLabel: "Take Eye Selfie",
+        action: "SourceCharacter snaps a photo of TargetCharacter's eyes.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own eyes.",
+    },
+    {
+        zone: "mouth", name: "TakeMouthPhoto", groups: ["ItemMouth"], label: "Take Mouth Photo", selfLabel: "Take Mouth Selfie",
+        action: "SourceCharacter snaps a photo of TargetCharacter's mouth.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own mouth.",
+    },
+    {
+        zone: "face", name: "TakePortrait", groups: ["ItemNose", "ItemHood"], label: "Take Portrait", selfLabel: "Take Portrait Selfie",
+        action: "SourceCharacter snaps a photo of TargetCharacter's face.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own face.",
     },
     {
         zone: "neck", name: "TakeNeckPhoto", groups: ["ItemNeck"], label: "Take Neck Photo", selfLabel: "Take Neck Selfie",
-        action: "SourceCharacter snaps a photo of TargetCharacter's neck.", selfAction: "SourceCharacter takes a selfie of PronounPossessive neck.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's neck.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own neck.",
     },
     {
         zone: "torso", name: "TakeChestPhoto", groups: ["ItemBreast", "ItemTorso", "ItemTorso2", "ItemNipples", "ItemNipplesPiercings"], label: "Take Chest Photo", selfLabel: "Take Chest Selfie",
-        action: "SourceCharacter snaps a photo of TargetCharacter's chest.", selfAction: "SourceCharacter takes a selfie of PronounPossessive chest.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's chest.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own chest.",
     },
     {
         zone: "tummy", name: "TakeTummyPic", groups: ["ItemPelvis"], label: "Take Tummy Pic", selfLabel: "Take Tummy Pic",
-        action: "SourceCharacter snaps a tummy pic of TargetCharacter.", selfAction: "SourceCharacter takes a picture of PronounPossessive own tummy.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's tummy.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own tummy.",
     },
     {
         zone: "butt", name: "TakeButtPic", groups: ["ItemButt"], label: "Take Booty Pic", selfLabel: "Take Booty Pic",
-        action: "SourceCharacter snaps a booty pic of TargetCharacter.", selfAction: "SourceCharacter takes a picture of PronounPossessive own butt.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's butt.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own butt.",
     },
     {
         zone: "thighs", name: "TakeThighPhoto", groups: ["ItemLegs"], label: "Take Thigh Photo", selfLabel: "Take Thigh Selfie",
-        action: "SourceCharacter snaps a photo of TargetCharacter's thighs.", selfAction: "SourceCharacter takes a picture of PronounPossessive own thighs.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's thighs.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own thighs.",
     },
     {
         zone: "feet", name: "TakeFootPic", groups: ["ItemFeet", "ItemBoots"], label: "Take Foot Pic", selfLabel: "Take Foot Pic",
-        action: "SourceCharacter snaps a pic of TargetCharacter's feet.", selfAction: "SourceCharacter takes a picture of PronounPossessive own feet.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's feet.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own feet.",
+    },
+    {
+        zone: "toes", name: "TakeToePic", groups: ["ItemBoots"], label: "Take Toe Pic", selfLabel: "Take Toe Pic",
+        action: "SourceCharacter snaps a photo of TargetCharacter's toes.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own toes.",
     },
     {
         zone: "hands", name: "TakeHandPic", groups: ["ItemHands"], label: "Take Hand Pic", selfLabel: "Take Hand Pic",
-        action: "SourceCharacter snaps a pic of TargetCharacter's hand.", selfAction: "SourceCharacter takes a picture of PronounPossessive own hand.",
+        action: "SourceCharacter snaps a photo of TargetCharacter's hand.", selfAction: "SourceCharacter snaps a photo of PronounPossessive own hand.",
     },
 ];

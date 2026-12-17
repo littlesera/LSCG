@@ -1,5 +1,5 @@
-// Putting a photo on the player's own web host, so a link to it can be posted in chat: the game's chat shows a linked picture
-// itself, so the link is all that's sent. Where it goes, and the key for it, are the player's own and stay in this browser
+// Putting a photo on the player's own web host, so a link to it can be posted in chat: the link is all that's sent. LSCG
+// shows picture links as a gallery (see gallery.tsx), and some other add-ons show them too. Where it goes, and the key for it, are the player's own and stay in this browser
 // (see localConfig). Nothing here chooses a host, and nothing is uploaded unless it's asked for.
 import { ContentLevel } from "./describe";
 import { fillTemplate, need, parseObject, PhotoError, readJson, request, safeUrl } from "./providers";

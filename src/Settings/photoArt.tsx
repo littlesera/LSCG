@@ -1,16 +1,16 @@
 import { h } from "tsx-dom";
 import { GuiSubscreen } from "./settingBase";
-import { PhotoArtSettingsModel, PhotoAllowance, PhotoBackend } from "./Models/photoArt";
+import { PhotoArtSettingsModel, PhotoBackend, SELF_LIMITS, SelfBust, SelfCraft, SelfLook, SelfPortrait } from "./Models/photoArt";
 import { DomSettingsHost } from "./domSettingsHost";
 import { Button, ButtonRow, CheckboxRow, Chip, ChipTone, Expando, KitContext, Notice, openDialog, SectionLabel, SelectRow, Tabs, TextRow } from "Dom/kit";
-import { CONTENT_LEVEL_NAMES, ContentLevel } from "PhotoArt/describe";
+import { cleanOwnText, CONTENT_LEVEL_NAMES, ContentLevel } from "PhotoArt/describe";
 import { BackendConfig, BACKENDS } from "PhotoArt/providers";
 import { accountVault, backendConfig, backendDisabled, contentLimit, forgetSecrets, keepsLocal, keyStatus, KeyItemState, KeyState, needsUnlock, setKeepLocal, saveSecrets, setBackendValue, setShareValue, shareConfig, unlockSecrets } from "PhotoArt/localConfig";
 import { removeUpload, ShareConfig, uploadPhoto } from "PhotoArt/share";
 import { s3Configured } from "PhotoArt/s3";
 import { base64ToBlob } from "PhotoArt/providers";
 import { DEFAULT_HANDOFF_STYLE, photoPanel } from "PhotoArt/panel";
-import { DEFAULT_PHOTO_PROMPT, PhotoArtModule } from "Modules/photo-art";
+import { choosePhotoLevel, DEFAULT_PHOTO_PROMPT, memberIdsOf, PHOTO_LEVEL_LABELS, PHOTO_LEVELS, photoLevelChosen, PhotoLevel, PhotoArtModule } from "Modules/photo-art";
 import { PHOTO_ZONES, PhotoZone, ZONE_NOUN } from "PhotoArt/framing";
 import { addBackend, backendList, makeMain, removeBackend, reorderBackends, unlisted } from "PhotoArt/backendList";
 
@@ -677,14 +677,21 @@ export class GuiPhotoArt extends GuiSubscreen {
 					}),
 					SelectRow(ctx, {
 						label: "Who can send images of me",
-						description: "Who may send a photo of you to an outside service, such as an AI image generator, or to a person, who may make an adult picture from it. Applies even with processing off.",
-						options: [
-							{ value: "Nobody", label: "Nobody" },
-							{ value: "Lovers", label: "Owner and lovers" },
-							{ value: "Whitelist", label: "Owner, lovers and whitelist" },
-							{ value: "Public", label: "Anyone with item permission" },
-						],
-						get: () => s.allowance ?? "Nobody", set: v => s.allowance = v as PhotoAllowance,
+						description: "Who may send a photo of you to an outside service, such as an AI image generator, or to a person, who may make an adult picture from it. "
+							+ "Same levels as remote access; BC's item permission is needed too. For friends, the photographer's game asks yours, which checks your friend list without sharing it; "
+							+ "a photographer on an older LSCG lets in only your owner, lovers and whitelist. Applies even with processing off.",
+						options: PHOTO_LEVELS.map(level => ({ value: level, label: PHOTO_LEVEL_LABELS[level] })),
+						get: () => photoLevelChosen(s), set: v => choosePhotoLevel(s, v as PhotoLevel),
+					}),
+					TextRow(ctx, {
+						label: "Photolab allowed members", placeholder: "Member numbers, comma separated", maxLength: 500,
+						description: "These members may send images of you whatever the level says, even Nobody, and without item permission.",
+						get: () => s.allowMembers ?? "", set: v => { const ids = memberIdsOf(v); s.allowMembers = ids.length ? ids.join(", ") : undefined; },
+					}),
+					TextRow(ctx, {
+						label: "Photolab blocked members", placeholder: "Member numbers, comma separated", maxLength: 500,
+						description: "These members may never send images of you, your owner included, whatever else says they could. A photographer on an older LSCG doesn't know this list.",
+						get: () => s.blockMembers ?? "", set: v => { const ids = memberIdsOf(v); s.blockMembers = ids.length ? ids.join(", ") : undefined; },
 					}),
 					CheckboxRow(ctx, {
 						label: "Take photos quietly",
@@ -718,6 +725,10 @@ export class GuiPhotoArt extends GuiSubscreen {
 					SectionLabel("Before you send", "A sent photo goes to a third party. Many image services refuse adult content and may act "
 						+ "against accounts that keep submitting it. API use is billed to you, separately from any chat subscription."),
 				],
+			},
+			{
+				label: "My character",
+				render: () => this.selfRows(ctx),
 			},
 			{
 				label: "Backend",
@@ -767,9 +778,103 @@ export class GuiPhotoArt extends GuiSubscreen {
 						description: "Helps with custom items. These are players' own words; names of people here are taken out, others may remain.",
 						get: () => s.craftText ?? false, set: v => s.craftText = v,
 					}),
+					CheckboxRow(ctx, {
+						label: "Leave out repurposed or faded-away items",
+						description: "Items moved, turned or resized a long way, or faded until they hardly show, aren't named: the model would draw them as they normally are. Small adjustments are still named, and a faded item is called see-through.",
+						get: () => s.skipAdjusted ?? true, set: v => s.skipAdjusted = v,
+					}),
 				],
 			},
 		]);
+	}
+
+	/** "My character": what any photo of you says of you, whoever takes it. Shared with the room, as the photographer's client
+	 *  builds the prompt; it cleans each of these again itself. */
+	private selfRows(ctx: KitContext): HTMLElement[] {
+		const s = this.settings;
+		const own = (): SelfPortrait => s.self ?? {};
+		const put = <K extends keyof SelfPortrait>(key: K, value: SelfPortrait[K]) => {
+			const next: SelfPortrait = { ...own(), [key]: value };
+			if (value === "" || value === false) delete next[key];
+			s.self = Object.keys(next).length ? next : undefined;
+		};
+		// Age-themed text isn't used at all, by anyone's client: say so where it's typed, rather than let it vanish.
+		const warning = Notice("");
+		warning.setAttribute("role", "status");
+		const check = () => {
+			const unused = (["description", "demeanour", "avoid"] as const).filter(key => {
+				const text = own()[key] ?? "";
+				return key === "avoid" ? text.split(/[,;\n]/).some(part => !!part.trim() && !cleanOwnText(part, 40)) : !!text.trim() && !cleanOwnText(text, SELF_LIMITS[key]);
+			});
+			warning.textContent = unused.length
+				? `Not used, as Photolab doesn't send age-play or school themes: your ${unused.join(", ")}.`
+				: "";
+		};
+		const text = (key: "description" | "demeanour" | "avoid", props: { label: string; description: string; placeholder?: string; multiline?: boolean }) => TextRow(ctx, {
+			...props, maxLength: SELF_LIMITS[key],
+			get: () => own()[key] ?? "", set: v => { put(key, v.trim()); check(); },
+		});
+		check();
+		return [
+			SectionLabel("My character", "How you're described in any photo of you, whoever takes it, on top of what the picture shows. "
+				+ "Shared with the room, so a photographer's game can use it; it's checked and cleaned there before use, and names of people here are taken out."),
+			CheckboxRow(ctx, {
+				label: "Never include my items list",
+				description: "Nothing the game says of your appearance is named, not clothes, restraints, hair, eyes or skin tone: the picture alone shows them. Your pose, setting and anything below still are.",
+				get: () => own().hideItems ?? false, set: v => put("hideItems", v),
+			}),
+			text("description", {
+				label: "Character description", multiline: true,
+				description: `Your own words about how you look, such as features, species traits, hair and makeup. Up to ${SELF_LIMITS.description} characters. Given as notes: where they differ from the picture, the picture is still right.`,
+				placeholder: "e.g. fox ears and a bushy tail, freckles, silver eyeliner",
+			}),
+			text("demeanour", {
+				label: "Demeanour",
+				description: "How you carry yourself, in place of the one worked out from your reputation.",
+				placeholder: "e.g. bratty, smirking, mischievous",
+			}),
+			SelectRow(ctx, {
+				label: "Bust size",
+				description: "Said in place of what the game's body gives, or nothing at all.",
+				options: [
+					{ value: "", label: "As the game draws it" },
+					{ value: "unsaid", label: "Don't say" },
+					{ value: "flat", label: "Flat" },
+					{ value: "Small", label: "Small" },
+					{ value: "Normal", label: "Medium" },
+					{ value: "Large", label: "Large" },
+					{ value: "XLarge", label: "Very large" },
+				],
+				get: () => own().bust ?? "", set: v => put("bust", v as SelfBust),
+			}),
+			SelectRow(ctx, {
+				label: "Gender presentation",
+				description: "Whether your face and body are drawn femme, masc, or leaning neither way. Automatic goes by your pronouns and the game's body.",
+				options: [
+					{ value: "", label: "Automatic" },
+					{ value: "female", label: "Femme" },
+					{ value: "male", label: "Masc" },
+					{ value: "neutral", label: "Neither / both" },
+				],
+				get: () => own().look ?? "", set: v => put("look", v as SelfLook),
+			}),
+			text("avoid", {
+				label: "Never draw on me",
+				description: "Things to keep off you, separated by commas. Up to 12.",
+				placeholder: "e.g. tattoos, high heels, smile",
+			}),
+			SelectRow(ctx, {
+				label: "My crafted item text",
+				description: "Whether your crafted items' names and descriptions go into a photo of you. They're your words; names of people here are taken out.",
+				options: [
+					{ value: "", label: "Photographer decides" },
+					{ value: "always", label: "Always include" },
+					{ value: "never", label: "Never include" },
+				],
+				get: () => own().craft ?? "", set: v => put("craft", v as SelfCraft),
+			}),
+			warning,
+		];
 	}
 
 	Load(): void {

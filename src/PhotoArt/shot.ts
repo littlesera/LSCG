@@ -37,7 +37,7 @@ const SLOT_REGIONS: Record<string, Region[] | ((name: string) => Region[])> = {
     Necklace: ["neck", "chest"], ItemNeck: ["neck"], ItemNeckAccessories: ["neck"], ItemNeckRestraints: ["neck"],
     Cloth: TOP, ClothOuter: TOP, Decals: ["chest"], Suit: [...TOP, "hips"],
     // Scarves, collars, cuffs, capes, hoods and aprons.
-    ClothAccessory: name => /cuff/i.test(name) ? ["arms", "hands"] : /cape|cloak|bolero|shoulder/i.test(name) ? ["shoulders", "back", "arms"]
+    ClothAccessory: name => /piercing|jewelryset/i.test(name) ? HAIR : /tiara|circlet|diadem|forehead|crown|headband|veil/i.test(name) ? ["head"] : /cuff/i.test(name) ? ["arms", "hands"] : /cape|cloak|bolero|shoulder/i.test(name) ? ["shoulders", "back", "arms"]
         : /hood/i.test(name) ? ["head", "back"] : /apron|ruffle|layer/i.test(name) ? ["waist", "hips"] : ["neck", "shoulders", "chest"],
     Bra: ["shoulders", "chest"], ItemBreast: ["chest"], ItemNipples: ["chest"], ItemNipplesPiercings: ["chest"],
     Corset: ["chest", "waist", "back"], ItemTorso: ["chest", "waist", "back"], ItemTorso2: ["chest", "waist", "back"],
@@ -103,13 +103,19 @@ export interface ShotNeeds {
     reaches?: boolean;
     /** Whether the face is in the picture, so the reference's face, hair and eyes are kept, and there's someone to recognise. */
     face: boolean;
+    /** Of what is worn where the shot shows, the only slots and names worth saying (default: all). */
+    only?: RegExp;
 }
 
 const FACE_ANATOMY = "Anatomy for this shot: one face with two eyes, a nose and a mouth, natural symmetry and proportions, and ears or "
     + "other features only as described. Nothing is duplicated or merged. A hand in view has five fingers and is the character's own.";
 /** What the face's anatomy says of features that are covered: asked for "two eyes", a model draws them over a blindfold. */
-const faceParts = (covered: { eyes?: boolean; mouth?: boolean }): string =>
-    `${covered.eyes ? "its eyes covered as described" : "two eyes"}, a nose and ${covered.mouth ? "its mouth covered as described" : "a mouth"}`;
+const faceParts = (covered: { eyes?: boolean; mouth?: boolean; closed?: boolean }): string =>
+    `${covered.eyes ? "its eyes covered as described" : covered.closed ? "two closed eyes" : "two eyes"}, a nose and ${covered.mouth ? "its mouth covered as described" : "a mouth"}`;
+const EYE_ANATOMY = "Anatomy for this shot: two eyes of matching size set level with each other, with round irises and pupils and natural "
+    + "lids, lashes and brows. Nothing is duplicated or merged.";
+const MOUTH_ANATOMY = "Anatomy for this shot: one mouth with natural, even lips, and any teeth that show straight and correctly "
+    + "placed. Nothing is duplicated or merged.";
 const NECK_ANATOMY = "Anatomy for this shot: one neck of natural length and width, joined smoothly to the jaw and shoulders, the collarbones "
     + "symmetrical, and nothing stretched or doubled, with no extra folds or doubled chin. A hand in view has five fingers and is the character's own.";
 const TORSO_ANATOMY = "Anatomy for this shot: one torso with natural, symmetrical proportions and a believable waist and shoulders. "
@@ -117,6 +123,11 @@ const TORSO_ANATOMY = "Anatomy for this shot: one torso with natural, symmetrica
 
 const NEEDS: Record<PhotoZone, ShotNeeds> = {
     body: { posing: true, demeanour: true, build: true, footwear: true, anatomy: ANATOMY_GUARD, scene: true, face: true },
+    eyes: { posing: false, demeanour: true, build: false, footwear: false, anatomy: EYE_ANATOMY, scene: false, face: true, shows: ["head"], keeps: ["head"], keepWhere: "and around the eyes",
+        // Hats, ears and hair are on the head too, and naming them has a model pull back to draw them.
+        only: /eye|brow|lash|glass|mask|marking|blindfold|^ItemHead |^ItemHood |^ItemNose |jewelryset|septum|nose ?(ring|stud|chain)|鼻环|鼻钉/i },
+    mouth: { posing: false, demeanour: true, build: false, footwear: false, anatomy: MOUTH_ANATOMY, scene: false, face: true, shows: ["head", "jaw"], keeps: ["head", "jaw"], keepWhere: "and around the mouth",
+        only: /^(Mouth|ItemMouth\d?|ItemNose|Mask|FaceMarkings) |lipstick|gag|teeth|tongue|fang|jewelryset|septum|labret|(nose|lip) ?(ring|stud|chain)|鼻环|鼻钉|唇环|唇钉/i },
     face: { posing: false, demeanour: true, build: false, footwear: false, anatomy: FACE_ANATOMY, scene: false, face: true, shows: ["head", "jaw", "neck", "shoulders"] },
     neck: { posing: false, demeanour: false, build: false, footwear: false, anatomy: NECK_ANATOMY, scene: false, face: false, shows: ["jaw", "neck", "shoulders"], keeps: ["neck"], keepWhere: "the neck" },
     torso: { posing: false, demeanour: false, build: true, footwear: false, anatomy: TORSO_ANATOMY, scene: false, face: false, shows: ["neck", "shoulders", "chest", "arms", "hands"] },
@@ -124,6 +135,9 @@ const NEEDS: Record<PhotoZone, ShotNeeds> = {
     butt: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, face: false, shows: ["back", "hips", "thighs"], keeps: ["back", "hips", "thighs"], keepWhere: "the lower back and hips", reaches: true },
     thighs: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, face: false, shows: ["hips", "thighs"], keeps: ["hips", "thighs"], keepWhere: "the thighs and legs", reaches: true },
     feet: { posing: false, demeanour: false, build: false, footwear: true, anatomy: "", scene: false, face: false, shows: ["shins", "feet"], keeps: ["feet"], keepWhere: "the legs and feet", reaches: true },
+    toes: { posing: false, demeanour: false, build: false, footwear: true, anatomy: "", scene: false, face: false, shows: ["feet"], keeps: ["feet"], keepWhere: "the toes and feet",
+        // Anklets and ankle restraints are on the feet too, and naming them has a model pull back to draw them.
+        only: /^(Shoes|Socks(Left|Right)?|ItemBoots) |toe|nail|polish/i },
     hands: { posing: false, demeanour: false, build: false, footwear: false, anatomy: "", scene: false, face: false, shows: ["hands"], keeps: ["hands"], keepWhere: "the hand and wrist" },
 };
 
@@ -139,15 +153,35 @@ export const shotNeeds = (zone: PhotoZone): ShotNeeds => NEEDS[zone];
 
 /** Whether a shot of `zone` shows what is worn in `regions`, and whether it must keep it. */
 export const zoneShows = (zone: PhotoZone, regions: Region[]): boolean => !NEEDS[zone].shows || regions.some(r => NEEDS[zone].shows!.includes(r));
+/** Whether a shot of `zone` says what is worn in `slot` at all, wherever it is worn. */
+export const zoneSays = (zone: PhotoZone, slot: string, name: string): boolean => !NEEDS[zone].only || NEEDS[zone].only!.test(`${slot} ${name}`);
 export const zoneKeeps = (zone: PhotoZone, regions: Region[]): boolean => regions.some(r => !!NEEDS[zone].keeps?.includes(r));
 
 /** The pose advice for the shot: the whole of it for a whole body, and the candid part for a close one, which its framing poses. */
 export const posingFor = (zone: PhotoZone): string => NEEDS[zone].posing ? NATURAL_POSE : CANDID;
 
 /** Perspective, anatomy and quality: the ones that matter for this shot, one to a line. */
-export const guardsFor = (zone: PhotoZone, covered: { eyes?: boolean; mouth?: boolean } = {}): string =>
-    [NEEDS[zone].scene ? PERSPECTIVE_GUARD : PERSPECTIVE_GUARD_CLOSE, NEEDS[zone].anatomy.replace("two eyes, a nose and a mouth", faceParts(covered)),
+export const guardsFor = (zone: PhotoZone, covered: { eyes?: boolean; mouth?: boolean; closed?: boolean } = {}): string =>
+    [NEEDS[zone].scene ? PERSPECTIVE_GUARD : PERSPECTIVE_GUARD_CLOSE, (zone === "eyes" && (covered.eyes || covered.closed)) || (zone === "mouth" && covered.mouth) ? "" : NEEDS[zone].anatomy.replace("two eyes, a nose and a mouth", faceParts(covered)),
         ONE_CHARACTER, QUALITY_GUARD].filter(line => !!line).join("\n");
+
+/** Which source wins, said the same way by every prompt: the picture is what the model sees, and the item list only names what's
+ *  in it. Names are guesses at looks (a "Long Dress" may be worn short, faded or moved in the game), so a model that takes the list
+ *  as orders draws what the name suggests over what's there. The list still decides where the picture can't show something. */
+export const referenceFirst = (two = false): string => [
+    `The reference image is the primary source for how ${two ? "each character" : "the character"} looks and what ${two ? "each wears" : "they wear"}.`,
+    `The ${two ? "lists" : "list"} of what is worn, further down, ${two ? "are" : "is"} only notes on what the reference shows, to help read it: names, not descriptions.`,
+    "Where a note and the picture differ (something missing or extra, or its colour, shape, length, size, position or how see-through it is), follow the picture,",
+    "and draw nothing from the notes that the picture doesn't show. Only a part of the body out of the reference's view (such as the back, or hands held behind it) is drawn from the notes alone.",
+    "What is under clothing stays under it: something noted as under another garment shows only as far as the reference shows it, or not at all. Never lift, hike up, open, shorten or move a garment to reveal what is under it, whatever the pose.",
+    "The instructions on framing, pose, camera, setting and demeanour, and anything said outright to override the reference, still apply.",
+].join(" ");
+
+/** Said after a worn thing that's drawn under another. */
+export const ONLY_AS_SHOWN = ": only as much as the reference shows";
+
+/** The heading the list of what's worn goes under, wherever it goes. */
+export const NOTES_LABEL = "Character, as seen in the reference (notes only: where they differ, the picture is right)";
 
 /** What the reference decides. A shot without the face doesn't ask for the face, hair or eyes kept: told to keep them, a
  *  model draws them. */
@@ -166,6 +200,6 @@ export function keepFor(zone: PhotoZone, worn: string[]): string {
     const nothing = "Add no decoration of your own: no faces, charms, emblems, patterns, lettering or trim that the reference doesn't show, "
         + "and where a detail is too small to make out in it, keep that item plain.";
     return worn.length
-        ? ` On ${where} the character wears exactly: ${worn.join("; ")}. Draw every one of these as shown, on the correct side, and leave none out. ${nothing}`
+        ? ` On ${where} the reference shows: ${worn.join("; ")}. Each of these is in the reference, so draw every one as it looks there, on the correct side, and leave none out; where one looks different from its name, the picture is right. ${nothing}`
         : ` Nothing is listed as worn on ${where}: draw only what the reference shows there. ${nothing}`;
 }

@@ -20,11 +20,14 @@ export const styleHold = (style: string) => `Style: keep the ${style} look throu
 /** The usual list of low-quality results, for models that take tags for what to leave out. */
 export const QUALITY_AVOID = "lowres, worst quality, low quality, jpeg artifacts, blurry, watermark, signature, text";
 
+/** Where a selfie is seen from, to be left out of a prompt for any other picture. */
+export const SELFIE_VIEWPOINT = " (a selfie's is the phone itself)";
+
 /** The game draws the character and the room separately, so their perspectives rarely agree: models that copy both warp the
  *  picture. It asks for one camera for the whole thing, a selfie's being the phone itself. */
 export const PERSPECTIVE_GUARD = "Perspective: the reference's character and background were drawn separately and don't share a camera, so their "
-    + "perspectives may clash. Do not copy that. Draw the whole picture from a single natural camera viewpoint (a selfie's is "
-    + "the phone itself): one horizon and one set of vanishing points shared by the character and the setting, a normal lens without fisheye "
+    + "perspectives may clash. Do not copy that. Draw the whole picture from a single natural camera viewpoint"
+    + `${SELFIE_VIEWPOINT}: one horizon and one set of vanishing points shared by the character and the setting, a normal lens without fisheye `
     + "or stretching, the floor continuing under the character's feet with a believable contact shadow (as that style would draw it), and the character scaled correctly "
     + "against the furniture and architecture around them. Keep the framing asked for, but make its perspective coherent.";
 

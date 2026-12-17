@@ -1,144 +1,13 @@
 [
     {
-        "version": "0.9.26",
+        "version": "0.10.1",
         "date": "2026-12-15",
-        "items": []
-    },
-    {
-        "version": "0.9.25",
-        "date": "2026-12-14",
         "items": [
             {
                 "kind": "new",
-                "title": "Paste a saved result",
-                "summary": "Finishing a rendering yourself? Copy the picture where you made it and paste it back under Make a rendering, or press Ctrl+V with that menu open, instead of saving it and uploading the file.",
-                "enabledBy": "PhotoArtModule.enabled"
-            }
-        ]
-    },
-    {
-        "version": "0.9.24",
-        "date": "2026-12-10",
-        "items": [
-            {
-                "kind": "new",
-                "title": "Photolab camera roll",
-                "summary": "A photo and its renderings are kept together as a stack. Browse the ones this browser kept, or everything on your storage host, find them by person or search, share one, or delete it.",
-                "setting": {
-                    "screen": "Photolab",
-                    "reveal": "Sharing"
-                },
-                "enabledBy": "PhotoArtModule.enabled"
-            },
-            {
-                "kind": "changed",
-                "title": "Photolab flyout redesigned",
-                "summary": "The photo flyout is now a column of icon buttons with menus that open only when you need them: Share, Make a rendering and More. Renderings sit in a strip beside the photo, and hovering one tells you where it came from. Show prompt, the reference image and Delete are under More.",
-                "enabledBy": "PhotoArtModule.enabled"
-            },
-            {
-                "kind": "new",
-                "title": "Photolab storage",
-                "summary": "Photos and renderings can be uploaded to your own bucket (Cloudflare R2 or any S3-style storage), labelled with who is in them and where. Keys can be saved with your account, locked with a passphrase.",
-                "setting": {
-                    "screen": "Photolab",
-                    "reveal": "Sharing"
-                },
-                "enabledBy": "PhotoArtModule.enabled"
-            },
-            {
-                "kind": "opt-in",
-                "title": "Several Photolab backends",
-                "summary": "Backends are now a list you can add to. Make a rendering asks which to send to, and can send to several at once. Each backend can also have its own picture style.",
-                "setting": {
-                    "screen": "Photolab",
-                    "reveal": "Backend"
-                },
-                "enabledBy": "PhotoArtModule.enabled"
-            },
-            {
-                "kind": "new",
-                "title": "Photos of one part",
-                "summary": "Take Photo can be aimed at a portrait, neck, chest, tummy, booty, thighs, feet or hand, each framed and posed for that part. Tummy pics can include hands.",
-                "enabledBy": "PhotoArtModule.enabled"
-            },
-            {
-                "kind": "new",
-                "title": "Tickle toes",
-                "summary": "A new activity on the feet, with the shoes off."
-            }
-        ]
-    },
-    {
-        "version": "0.9.23",
-        "date": "2026-12-08",
-        "items": [
-            {
-                "kind": "new",
-                "title": "What's New",
-                "summary": "Updates are now listed here, with shortcuts to the settings they add. The old update message in your beep log is gone."
-            },
-            {
-                "kind": "new",
-                "title": "Guided tour",
-                "summary": "A short walk through LSCG's settings, from the Tour button on the main menu. Some updates have their own guide too.",
-                "tour": "welcome"
-            },
-            {
-                "kind": "changed",
-                "title": "Wake settings moved",
-                "summary": "What wakes you from sleep (cold water, true love's kiss, shocks) is now under General, in the Waking up tab. True love's kiss also works through a gag.",
-                "setting": {
-                    "screen": "General",
-                    "reveal": "Waking up"
-                },
-                "tour": "waking"
-            },
-            {
-                "kind": "opt-in",
-                "title": "Collar reminders can be private",
-                "summary": "The coughs and struggles a tight collar causes are now only shown to you, unless you let others see them.",
-                "setting": {
-                    "screen": "Breathplay",
-                    "reveal": "Show collar reminders to others"
-                },
-                "enabledBy": "CollarModule.publicReminders"
-            },
-            {
-                "kind": "new",
-                "title": "Ruffle hair",
-                "summary": "A new activity on the head."
-            }
-        ]
-    },
-    {
-        "version": "0.9.22",
-        "date": "2026-12-08",
-        "items": [
-            {
-                "kind": "changed",
-                "title": "Breathplay has a breath bar",
-                "summary": "Air is now a bar that drains and recovers, with your own timings for how long you can hold your breath and how fast it comes back.",
-                "setting": {
-                    "screen": "Breathplay",
-                    "reveal": "Breath holding (seconds)"
-                },
-                "enabledBy": "CollarModule.breathplayEnabled"
-            },
-            {
-                "kind": "opt-in",
-                "title": "Mask restriction",
-                "summary": "People who may use items on you can close the air to a worn gas mask, snorkel or respirator.",
-                "setting": {
-                    "screen": "Breathplay",
-                    "reveal": "Enable mask restriction"
-                },
-                "enabledBy": "MiscModule.maskChokeEnabled"
-            },
-            {
-                "kind": "opt-in",
-                "title": "Turn photos into pictures",
-                "summary": "After Take Photo, send the picture to an outside service or person to be made into artwork. Nobody can send photos of you until you allow it.",
+                "priority": 1,
+                "title": "Photolab",
+                "summary": "Turn a photo into artwork, of all of someone or one part of them, using an image service or person you choose. Keep what you make in a camera roll, upload it to your own storage and share it. It's off until you turn it on, and nobody can send photos of you until you allow it.",
                 "setting": {
                     "screen": "Photolab",
                     "reveal": "Enable external image processing"
@@ -148,8 +17,53 @@
             },
             {
                 "kind": "new",
-                "title": "Selfie together",
-                "summary": "A new activity that takes one photo of you with someone else."
+                "title": "Photo galleries in chat",
+                "summary": "Two or more picture links posted in chat or a whisper can be flipped through in a slider. Nothing loads until you click Show. A link on its own is left as it is, unless you choose otherwise under General, in the Display tab.",
+                "setting": {
+                    "screen": "General",
+                    "reveal": "Gallery for single picture links"
+                }
+            },
+            {
+                "kind": "new",
+                "title": "New activities",
+                "summary": "Take a selfie together with someone, ruffle their hair, or tickle their toes with their shoes off."
+            },
+            {
+                "kind": "new",
+                "title": "New ways to wake up",
+                "summary": "A splash of cold water or an electric shock can wake a sleeper, and so can true love's kiss, even through a gag. Choose which under General, in the Waking up tab.",
+                "setting": {
+                    "screen": "General",
+                    "reveal": "Waking up"
+                },
+                "tour": "waking"
+            },
+            {
+                "kind": "new",
+                "title": "Guided tour",
+                "summary": "A short walk through LSCG's settings, from the Tour button on the main menu. Some updates have their own guide too.",
+                "tour": "welcome"
+            },
+            {
+                "kind": "new",
+                "title": "What's New",
+                "summary": "Updates are now listed here, with shortcuts to the settings they add. The old update message in your beep log is gone."
+            },
+            {
+                "kind": "changed",
+                "title": "Breathplay has a breath bar",
+                "summary": "Air is now a bar that drains and recovers, with your own timings for holding your breath and getting it back. A tight collar's coughs and struggles are only shown to you unless you let others see, and you can let people close the air to a worn gas mask, snorkel or respirator.",
+                "setting": {
+                    "screen": "Breathplay",
+                    "reveal": "Breath holding (seconds)"
+                },
+                "enabledBy": "CollarModule.breathplayEnabled"
+            },
+            {
+                "kind": "fix",
+                "title": "Sleepers stay put",
+                "summary": "While asleep you can no longer walk, move on a map, or kneel and stand with the game's button."
             }
         ]
     },

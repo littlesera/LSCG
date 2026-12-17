@@ -213,16 +213,34 @@ async function imageFrom(value: unknown, cfg: BackendConfig, signal: AbortSignal
     return base64ToBlob(value, type);
 }
 
+/** OpenAI saying it doesn't take the setting at all, as opposed to refusing the picture. */
+const NO_MODERATION_SETTING = /(unknown|unsupported|unrecognized)[\w ]*(parameter|argument)\W+moderation\b/i;
+
+export const isBand = (zone?: PhotoZone) => zone === "eyes" || zone === "mouth" || zone === "toes";
+
+/** The size or aspect ratio to ask for: a picture of the eyes, mouth or toes alone is a wide band, so a tall one is
+ *  turned on its side. A size that isn't two numbers ("auto", or a tier) is left as written. */
+export const shapeFor = (size: string | undefined, zone?: PhotoZone): string | undefined => !isBand(zone) ? size
+    : size?.replace(/^\s*(\d+)\s*([x:])\s*(\d+)\s*$/, (same, w: string, by: string, h: string) => Number(w) < Number(h) ? `${h}${by}${w}` : same);
+
 const openai: Generate = async (req, cfg, signal) => {
+    const model = need(cfg.model, "model");
     const form = new FormData();
-    form.append("model", need(cfg.model, "model"));
+    form.append("model", model);
     form.append("image[]", req.photo, "photo.png");
     form.append("prompt", req.prompt);
-    if (cfg.size) form.append("size", cfg.size);
+    if (cfg.size) form.append("size", shapeFor(cfg.size, req.zone)!);
     if (cfg.quality) form.append("quality", cfg.quality);
-    const res = await request("https://api.openai.com/v1/images/edits", {
+    // The less strict of the two filters OpenAI offers for its GPT Image models.
+    if (/^gpt-image/i.test(model)) form.append("moderation", "low");
+    const send = () => request("https://api.openai.com/v1/images/edits", {
         method: "POST", headers: { Authorization: `Bearer ${need(cfg.key, "API key")}` }, body: form, signal,
     }, cfg);
+    const res = await send().catch((error: unknown) => {
+        if (!form.has("moderation") || !(error instanceof Error) || !NO_MODERATION_SETTING.test(error.message)) throw error;
+        form.delete("moderation");
+        return send();
+    });
     return imageFrom((await readJson(res)).data?.[0]?.b64_json, cfg, signal);
 };
 
@@ -236,7 +254,7 @@ const gemini: Generate = async (req, cfg, signal) => {
                 { text: req.prompt },
                 { inline_data: { mime_type: req.photo.type, data: (await blobToDataUrl(req.photo)).split(",")[1] } },
             ] }],
-            generationConfig: { responseModalities: ["TEXT", "IMAGE"], ...(cfg.size ? { imageConfig: { aspectRatio: cfg.size } } : {}) },
+            generationConfig: { responseModalities: ["TEXT", "IMAGE"], ...(cfg.size ? { imageConfig: { aspectRatio: shapeFor(cfg.size, req.zone) } } : {}) },
         }),
         signal,
     }, cfg);
@@ -261,7 +279,7 @@ const openrouter: Generate = async (req, cfg, signal) => {
             input_references: [{ type: "image_url", image_url: { url: await blobToDataUrl(req.photo) } }],
             // Without a shape the picture comes out the shape of the reference, and a model editing a square reference of two
             // characters side by side draws two characters side by side. A portrait one forces it to compose the shot.
-            ...(cfg.size?.trim() ? { aspect_ratio: cfg.size.trim() } : {}),
+            ...(cfg.size?.trim() ? { aspect_ratio: shapeFor(cfg.size.trim(), req.zone) } : {}),
             // More pixels to draw the clothing's detail in; a model that lacks the tier uses the nearest it has.
             ...(cfg.resolution?.trim() ? { resolution: cfg.resolution.trim() } : {}),
         }),
@@ -367,7 +385,7 @@ const pixai: Generate = async (req, cfg, signal) => {
         prompt: req.prompt,
         negativePrompt: unwanted(req, cfg),
         contextImages: [media.id],
-        aspectRatio: cfg.size,
+        aspectRatio: shapeFor(cfg.size, req.zone),
         batchSize: 1,
         promptHelper: "disable", // on by default, rewrites the prompt and costs extra
         ...(cfg.style && cfg.style !== "none" ? { style: { type: "preset", key: cfg.style } } : {}),
@@ -464,7 +482,8 @@ async function referenceSheet(image: Blob, zone: PhotoZone = "body"): Promise<Bl
     if (right <= left) [left, top, right, bottom] = [0, 0, width, height];
     // A close shot gets just that part of the figure, big, and no face in the corner: whatever is in the reference is drawn.
     if (zone !== "body") {
-        const [from, to] = SLICE_REFERENCE ? REFERENCE_BAND[zone] : REFERENCE_BAND.body;
+        // The toes are cut out regardless: shown the whole figure, the model draws the rest of them into a picture with no room for it.
+        const [from, to] = SLICE_REFERENCE || zone === "toes" ? REFERENCE_BAND[zone] : REFERENCE_BAND.body;
         const sliceTop = top + (bottom - top) * from, sliceHeight = (bottom - top) * (to - from), sliceWidth = right - left;
         const zoom = Math.min(3, 960 / sliceWidth, 1440 / sliceHeight);
         return drawn(1024, 1536, context => {
@@ -541,7 +560,7 @@ const novelai: Generate = async (req, cfg, signal) => {
     const guidance = Number(cfg.guidance);
     const parameters = {
         params_version: 4, ...(redraw ? sizes.photo : sizes.portrait), n_samples: 1, seed,
-        ...(two ? { width: sizes.portrait.height, height: sizes.portrait.width } : {}), // wide, for two
+        ...(two || isBand(req.zone) ? { width: sizes.portrait.height, height: sizes.portrait.width } : {}), // wide, for two, or for eyes, a mouth or toes
         scale: guidance > 0 && guidance <= 10 ? guidance : 5, steps: 28, sampler: "k_euler_ancestral", noise_schedule: "karras", image_format: "png",
         ucPresetId: "heavy", qualityPresetId: "standard", tag_hint_qt: 1, tag_hint_uc_preset: 2,
         autoSmea: false, dynamic_thresholding: false, controlnet_strength: 1, cfg_rescale: 0, skip_cfg_above_sigma: null,

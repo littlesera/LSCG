@@ -816,10 +816,11 @@
 	}
 
 	// From the menu's edge to the button that opened it: a square on a point, with only its outer two sides drawn, over the menu's own border.
+	// Only the outer half is kept (clip-path), so it never covers the menu's scrollbar; its base sits on the menu's border.
 	.lscg-photo-popover-arrow {
 		position: absolute;
 		z-index: 3;
-		right: calc(var(--lscg-photo-rail) + var(--lscg-photo-popover-gap) - var(--lscg-photo-arrow) / 2);
+		right: calc(var(--lscg-photo-rail) + var(--lscg-photo-popover-gap) - var(--lscg-photo-arrow) / 2 + max(1px, var(--lscg-border-width)));
 		width: var(--lscg-photo-arrow);
 		height: var(--lscg-photo-arrow);
 		margin-top: calc(var(--lscg-photo-arrow) / -2);
@@ -828,6 +829,8 @@
 		border-top: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
 		border-right: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
 		pointer-events: none;
+		// The top-right triangle (both drawn sides) becomes the right half once rotated.
+		clip-path: polygon(0 0, 100% 0, 100% 100%);
 		transform: rotate(45deg);
 	}
 
@@ -896,6 +899,12 @@
 				background: transparent;
 			}
 		}
+	}
+
+	// A photo suite's parts, two to a row.
+	.lscg-photo-suite-zones {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 
 	// Quiet: a small line above the send button, easy to miss until you want it.
@@ -1063,8 +1072,186 @@
 	}
 }
 
+// Picture links in chat, under the message they're in.
+// Each of these is given a display somewhere, which would otherwise beat being hidden.
+.lscg-chat-gallery-text[hidden],
+.lscg-chat-gallery [hidden] {
+	display: none !important;
+}
+
+.lscg-chat-gallery {
+	.lscg-chat-gallery-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5em;
+		overflow-wrap: anywhere;
+
+		// What's in it has a line to itself, with the buttons together under it however long the domain is.
+		> span {
+			flex-basis: 100%;
+		}
+	}
+
+	.lscg-chat-gallery-button {
+		cursor: pointer;
+		font: inherit;
+		padding: 0 0.6em;
+	}
+
+	// The arrows either side of the picture, and where it is in the run underneath.
+	.lscg-chat-gallery-slider {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: stretch;
+		gap: 0.3em;
+		max-width: 24em;
+		padding: 0.3em 0;
+	}
+
+	.lscg-chat-gallery-slide {
+		grid-column: 2;
+		cursor: pointer;
+		font: inherit;
+		height: 18em;
+		overflow: hidden;
+		padding: 0;
+
+		img {
+			display: block;
+			width: 100%;
+			height: 100%;
+			object-fit: contain;
+		}
+	}
+
+	.lscg-chat-gallery-arrow {
+		cursor: pointer;
+		font: inherit;
+		font-size: 1.6em;
+		padding: 0 0.3em;
+
+		&:first-child {
+			grid-column: 1;
+		}
+	}
+
+	.lscg-chat-gallery-count {
+		grid-column: 1 / -1;
+		text-align: center;
+	}
+}
+
+// What's been picked for a gallery, in the camera roll.
+.lscg-photo-viewer.lscg-photo-stacks {
+	.lscg-photo-gallery-tray {
+		flex: none;
+		align-items: center;
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+}
+
+// The box in a picture's upper right corner, in the flyout. The wrapper fits the picture, so the box sits on it.
+:is(.lscg-photo-panel, .lscg-photo-stacks) .lscg-photo-pickable {
+	position: relative;
+	display: flex;
+	flex: none;
+	min-width: 0;
+	max-width: 100%;
+
+	.lscg-photo-pick {
+		appearance: auto;
+		position: absolute;
+		top: 3px;
+		right: 3px;
+		width: 1.1em;
+		height: 1.1em;
+		margin: 0;
+		cursor: pointer;
+	}
+}
+
+.lscg-photo-panel .lscg-photo-pictures > .lscg-photo-pickable {
+	flex: 0 1 auto;
+	align-self: center;
+}
+
+// One line: in a narrow flyout the list of who to send to gives up width, rather than Clear dropping under it.
+.lscg-photo-panel .lscg-photo-gallery-tray {
+	display: flex;
+	align-items: stretch;
+	gap: var(--lscg-photo-gap);
+
+	> span {
+		flex: none;
+		align-self: center;
+		white-space: nowrap;
+	}
+
+	> select {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+
+	> button {
+		flex: none;
+	}
+}
+
+// A tick on a stack with something picked for a gallery.
+.lscg-photo-stacks .lscg-photo-stack[data-picked="true"] {
+	position: relative;
+
+	&::after {
+		content: "✓";
+		position: absolute;
+		top: 2px;
+		right: 2px;
+		padding: 0 0.3em;
+		background: var(--lscg-background-color);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		color: var(--lscg-text-color);
+		font-weight: bold;
+		line-height: 1.3;
+		pointer-events: none;
+	}
+}
+
+.lscg-photo-row-button:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
 // The camera roll: past photos as stacks, a photo with everything made from it.
 .lscg-photo-viewer.lscg-photo-stacks {
+
+	.lscg-photo-delete-menu {
+		position: fixed;
+		z-index: 4;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		margin: 0;
+		padding: var(--lscg-photo-gap);
+		background-color: var(--lscg-background-color);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		box-shadow: var(--lscg-shadow);
+
+		&[hidden] {
+			display: none;
+		}
+
+		> .lscg-photo-button {
+			display: flex;
+			align-items: center;
+			gap: 0.4em;
+			white-space: nowrap;
+		}
+	}
 	width: min(96dvw, 56em);
 	height: min(92dvh, 50em);
 
@@ -1357,8 +1544,10 @@
 			min-width: 10em;
 		}
 
+		// Its own line under the strip and caption, wrapping within the tray: at its full width it ran out past the edge.
 		.lscg-photo-row {
-			flex: none;
+			flex: 1 1 100%;
+			min-width: 0;
 			flex-wrap: wrap;
 		}
 	}
@@ -1386,9 +1575,20 @@
 		}
 	}
 
+	// A photo with many renderings scrolls sideways rather than widening the tray.
 	.lscg-photo-strip {
 		display: flex;
+		min-width: 0;
+		max-width: 100%;
+		overflow: auto hidden;
 		gap: var(--lscg-photo-gap);
+		// A scroller clips what overhangs it: room for the selected thumb's outline (its width plus its 1px offset).
+		padding: calc(2 * max(1px, var(--lscg-border-width)) + 1px);
+		box-sizing: border-box;
+
+		> .lscg-photo-thumb {
+			flex: none;
+		}
 	}
 }
 

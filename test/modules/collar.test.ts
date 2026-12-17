@@ -337,6 +337,24 @@ describe("CollarModule", () => {
 		});
 	});
 
+	describe("speech under choke", () => {
+		it("garbles what's said, but not a message of picture links", () => {
+			collar.settings.chokeLevel = 3;
+			vi.mocked(SpeechGarbleByGagLevel).mockReturnValueOnce("mmph").mockReturnValueOnce("mmph");
+			const link = "https://pics.example.com/a.jpg";
+			ServerSend("ChatRoomChat", { Type: "Chat", Content: link });
+			ServerSend("ChatRoomChat", { Type: "Chat", Content: `look ${link}` });
+			expect(sent.chats()).toEqual([link, "mmph"]);
+		});
+
+		it("says it silences at the level where nothing gets out", () => {
+			collar.settings.chokeLevel = 3;
+			expect(collar.silenced).toBe(false);
+			collar.settings.chokeLevel = 4;
+			expect(collar.silenced).toBe(true);
+		});
+	});
+
 	describe("unload", () => {
 		// The shared `collar` instance's own eventInterval (from load() in beforeAll) was
 		// registered against real timers before any test's vi.useFakeTimers() existed, so

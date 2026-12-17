@@ -29,7 +29,7 @@ const COMMANDS = [
 	"pair", "unpair", "pairing-update", "get-spell", "get-spell-response", "get-suggestions", "get-suggestions-response", "set-suggestions",
 	"add-leashing", "remove-leashing", "craft-share", "splat", "swap-ask", "swap-respond", "cursed-item-request", "cursed-item-response",
 	"h5-execute", "consent-offer", "consent-answer", "consent-force", "consent-force-result", "speech-settings-set", "speech-settings-get",
-	"speech-settings-response",
+	"speech-settings-response", "photo-access", "photo-access-response",
 ] as const;
 
 const MARKUP = `<img src=x onerror="window.__lscgPwned=1">`;

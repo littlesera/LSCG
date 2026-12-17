@@ -42,6 +42,8 @@ them when a change adds coverage.
   offer → accept → complete round trip through `ConsentModule`, including a real
   DOM button click. Good example of the **capture-and-replay** pattern used for
   any two-player flow (see the file's comments).
+- `test/corpus/appearances/` — captured characters' appearances, layered as BC drew
+  them, checked against what Photolab's prompt says of them (see its README).
 - `test/bc-tier/*.bc.test.ts` — tests using the real-BC tier (filename must end
   `.bc.test.ts`).
 

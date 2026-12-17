@@ -35,6 +35,17 @@ interface WallSides {
 /** Where the map statistics overlay mode is remembered, per browser. */
 const STATS_MODE_KEY = "LSCG_MAP_STATS";
 
+/** Words in an item's name or description (a crafted one's, usually) that say it gives off light. Whole words only, so a
+ *  "glowering" look isn't one. LEDs are matched in capitals only (GLOW_LED): "led" is also what a leash does. */
+const GLOW_WORDS = ["glowing", "glow", "glows", "glowy", "glowstick", "glowsticks", "glow-in-the-dark", "neon",
+    "luminous", "luminescent", "bioluminescent", "phosphorescent", "lantern", "lanterns"];
+const GLOW_LED = /\bLEDs?\b/;
+/** Whether an item's name or description says it gives off light. */
+const glows = (item: Item): boolean => {
+    const text = GetItemNameAndDescriptionConcat(item) || "";
+    return GLOW_LED.test(text) || GLOW_WORDS.some(word => isPhraseInString(text, word, true));
+};
+
 /** The engine treats a light at or below this opacity as drawing nothing worth keeping (see LightingEngine.render). */
 const MIN_VISIBLE_LIGHT_ALPHA = 0.01;
 
@@ -168,6 +179,30 @@ export class MapModule extends BaseModule {
             color: [7, 86, 0, 0.8],
             heightOffset: -0.2,
         },
+        // Fire
+        { objId: 612, radius: 5, animType: "flicker", color: [255, 170, 80, 0.9], heightOffset: 0.6 }, // Nordic Fire Bowl
+        { objId: 690, radius: 3, animType: "flicker", color: [255, 200, 120, 0.8], heightOffset: 0.1 }, // Lantern
+        { objId: 362, radius: 3, animType: "flicker", color: [255, 130, 50, 0.8], heightOffset: 0.2 }, // Furnace
+        { objId: 596, radius: 1.5, animType: "flicker", color: [255, 150, 40, 0.7] }, // Jack-o'-lantern
+        // Wall lights
+        { objId: 3131, radius: 3.5, animType: "flicker", color: [250, 210, 140, 0.8], heightOffset: 0.2 }, // Wall Sconce
+        { objId: 3139, radius: 3.5, color: [255, 230, 190, 0.8], heightOffset: 0.2 }, // Modern Wall Sconce
+        { objId: 3140, radius: 4, color: [255, 230, 190, 0.85], heightOffset: 0.2 }, // Modern Wall Sconce (double)
+        // Lamps
+        { objId: 176, radius: 4, color: [255, 230, 190, 0.8], heightOffset: 1.1 }, // Modern Floor Lamp
+        { objId: 177, radius: 4, color: [255, 230, 190, 0.8], heightOffset: 1.1, xOffset: 0.4 }, // Modern Arc Lamp, its shade out to the side
+        { objId: 178, radius: 4, color: [255, 230, 190, 0.8], heightOffset: 1 }, // Modern Tripod Lamp
+        { objId: 190, radius: 4, color: [255, 220, 170, 0.8], heightOffset: 1 }, // Floor Lamp
+        { objId: 412, radius: 2.5, color: [255, 220, 170, 0.7], heightOffset: 0.4 }, // Modern Nightstand Lamp
+        { objId: 850, radius: 1, animType: "pulse", color: [200, 255, 120, 0.6], heightOffset: 0.3 }, // Fireflies
+        // Screens: a faint cool glow, cast forward (down the map) like a phone's
+        ...[387, 337, 3301, 3302, 3303, 382, 383].map(objId => ({ objId, radius: 1.5, angle: 90, fov: 120, color: [120, 170, 255, 0.35] as Color, heightOffset: 0.2 })), // Television, Office Desk Computer, Monitors, Consoles
+        { objId: 599, radius: 2, animType: "pulse", color: [200, 120, 255, 0.4] }, // DJ Booth
+    ];
+
+    /** Tiles that give off light, by tile id (a tile and an object may share an id, so these are looked up on the tile). */
+    tileLightSources: lightingSource[] = [
+        { objId: 2090, radius: 2, animType: "pulse", color: [255, 90, 20, 0.7] }, // Lava
     ];
 
     lightingEngine: LightingEngine = new LightingEngine();
@@ -532,8 +567,10 @@ export class MapModule extends BaseModule {
             }, C.MemberNumber));
         }
 
-        if (handheldItem?.Asset?.Name == "Cigarette") {
-            const inMouth = handheldItem.Property?.TypeRecord?.typed == 0;
+        // A cigarette is held (and may be put to the lips), or worn in the mouth.
+        const mouthCigarette = ["ItemMouth", "ItemMouth2", "ItemMouth3"].some(group => InventoryGet(C, group as AssetGroupName)?.Asset?.Name === "Cigarette");
+        if (handheldItem?.Asset?.Name == "Cigarette" || mouthCigarette) {
+            const inMouth = handheldItem?.Asset?.Name != "Cigarette" || handheldItem.Property?.TypeRecord?.typed == 0;
             const xOffset = inMouth ? 0.06 : 0.09;
             const yOffset = inMouth ? 0.4 : 0.02;
             charLights.push(this.NewLight(X, Y, {
@@ -556,7 +593,26 @@ export class MapModule extends BaseModule {
             }, C.MemberNumber));
         }
 
-        if (C.Appearance.some(i => isPhraseInString(GetItemNameAndDescriptionConcat(i) || "", "glowing", true))) {
+        // A halo, and a lampshade hood, which is a lamp.
+        if (C.Appearance.some(i => i.Asset.Name === "Halo")) {
+            charLights.push(this.NewLight(X, Y, {
+                x: CX,
+                y: CY - 0.15,
+                radius: 1.5,
+                color: [255, 240, 180, 0.5],
+                animType: "pulse",
+            }, C.MemberNumber));
+        }
+        if (InventoryGet(C, "ItemHood")?.Asset?.Name === "LampHeadHood") {
+            charLights.push(this.NewLight(X, Y, {
+                x: CX,
+                y: CY,
+                radius: 3,
+                color: [255, 225, 170, 0.7],
+            }, C.MemberNumber));
+        }
+
+        if (C.Appearance.some(glows)) {
             charLights.push(this.NewLight(X, Y, {
                 x: CX,
                 y: CY,
@@ -688,6 +744,7 @@ export class MapModule extends BaseModule {
             const list = sourcesByObject.get(source.objId);
             if (list) list.push(source); else sourcesByObject.set(source.objId, [source]);
         }
+        const sourcesByTile = new Map(this.tileLightSources.map(source => [source.objId, source]));
 
         for (let Pos = 0; Pos < ChatRoomMapViewWidth * ChatRoomMapViewHeight; Pos++) {
             const X = Pos % ChatRoomMapViewWidth;
@@ -711,6 +768,16 @@ export class MapModule extends BaseModule {
                         fov: lightSource.fov,
                     }));
                 }
+            }
+
+            // Glowing tiles (lava)
+            const tileSource = TileData?.ID ? sourcesByTile.get(TileData.ID) : undefined;
+            if (tileSource) {
+                this.mapLights.push(this.NewLight(X, Y, {
+                    radius: tileSource.radius ?? 2,
+                    color: tileSource.color ?? [255, 90, 20, 0.7],
+                    animType: tileSource.animType ?? "none",
+                }));
             }
 
             // Parse Effect

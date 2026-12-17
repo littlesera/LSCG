@@ -13,6 +13,7 @@ import { releaseNeckGrasp } from "./Magic/effects/grasp";
 import type { LSCGPassoutReason } from "api/types";
 import { advanceBreath, BREATH_ERRATIC, BREATH_HOLD_SECONDS, BREATH_MAX, BREATH_RECOVERY_SECONDS, BreathFlow, BreathStatus, breathBlur, breathBlush, breathDarkness, breathFlow, breathHoldSeconds, breathlessStutter, breathStage, breathWobble, deeperBlush, estimateBreath } from "./breath";
 import { drawMeterBar } from "Dom/meterBar";
+import { galleryLinks } from "PhotoArt/gallery";
 import { setWaveEffect } from "Dom/screenEffects";
 import { BREATH_BAR } from "constants/ui-dimensions";
 
@@ -420,14 +421,17 @@ export class CollarModule extends BaseModule {
             const data = args[1] as ServerChatRoomMessage;
             // Prevent speech at choke level 4
             if (args[0] == "ChatRoomChat" && data?.Type == "Chat" && !data?.Content?.startsWith("(")){
-                if (this.totalChokeLevel >= 4) {
+                if (this.silenced) {
                     SendAction(this.gagSpeechlessLines[getRandomInt(this.gagSpeechlessLines.length)]);
                     return null;
                 }
-                if (this.totalChokeLevel > 1)
-                    data.Content = SpeechGarbleByGagLevel((this.totalChokeLevel - 1)**2, data.Content);
-                if (this.erratic)
-                    data.Content = breathlessStutter(data.Content);
+                // A message of nothing but picture links isn't speech, and garbled they'd lead nowhere.
+                if (!galleryLinks(data.Content).only) {
+                    if (this.totalChokeLevel > 1)
+                        data.Content = SpeechGarbleByGagLevel((this.totalChokeLevel - 1)**2, data.Content);
+                    if (this.erratic)
+                        data.Content = breathlessStutter(data.Content);
+                }
                 return next(args);
             }
             else
@@ -640,6 +644,11 @@ export class CollarModule extends BaseModule {
         if (this.settings.limitToCrafted && this.settings.collar.creator >= 0)
             memberList.push(this.settings.collar.creator);
         return memberList;
+    }
+
+    /** Choked so hard that nothing said in the room gets out. */
+    get silenced(): boolean {
+        return this.totalChokeLevel >= 4;
     }
 
     get totalChokeLevel(): number {
