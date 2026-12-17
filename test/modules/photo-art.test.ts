@@ -1240,6 +1240,16 @@ describe("content level", () => {
 			expect(shod.tags).not.toMatch(/\btoes\b/);
 		});
 
+		it("calls BC's Mistress Gloves the finger-loop sleeves they are", () => {
+			const C = Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" });
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "Gloves", Category: "Appearance", AllowNone: true, Description: "Gloves" } as never), { Name: "MistressGloves", Description: "Mistress Gloves" })));
+			const values = promptValues(C as unknown as Character);
+			expect(values.description).toContain("Finger-loop gauntlet sleeves");
+			expect(values.tags).toContain("finger-loop gauntlet sleeves");
+			expect(values.description).not.toMatch(/mistress|gloves/i);
+			expect(values.tags).not.toMatch(/mistress|gloves/i);
+		});
+
 		it("leaves the foot bare under warmers, which cover no foot, but not under socks", () => {
 			const wearing = (name: string, description: string) => {
 				const C = Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" });
