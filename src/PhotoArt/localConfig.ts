@@ -11,6 +11,26 @@ import { SHARE_DEFAULTS, ShareConfig, SYNCED_SHARE_FIELDS } from "./share";
 
 export type Stored = Partial<Record<PhotoBackend, BackendConfig>>;
 
+/** Whether the last thing Photolab tried to keep in this browser found no room, and nothing has been kept since. */
+let noRoom = false;
+
+export const storageFull = (): boolean => noRoom;
+
+/** Keeps a value in this browser, and says whether it could. The browser's storage is one small space shared by every mod on the
+ *  page, and when it's full, nothing of Photolab's may throw into the login or a click; the caller decides what a miss means. What
+ *  was being kept is never logged: it may be a key. */
+export function writeLocal(key: string, value: string): boolean {
+    try {
+        localStorage.setItem(key, value);
+        noRoom = false;
+        return true;
+    } catch {
+        console.warn(`LSCG: Photolab couldn't keep ${key.replace(/^LSCG_\d+_/, "")} in this browser; its storage is full.`);
+        noRoom = true;
+        return false;
+    }
+}
+
 const storageKey = () => `LSCG_${Player.MemberNumber}_PhotoArt`;
 
 function load(): Stored {
@@ -103,10 +123,10 @@ export const storedBackends = (): Stored => load();
 /** The sharing settings kept in this browser, as stored. */
 export const storedShare = (): ShareConfig => loadShare();
 
-export function saveStoredBackends(stored: Stored): void {
-    localStorage.setItem(storageKey(), JSON.stringify(stored));
+export function saveStoredBackends(stored: Stored): boolean {
+    return writeLocal(storageKey(), JSON.stringify(stored));
 }
 
-export function saveStoredShare(stored: Partial<ShareConfig>): void {
-    localStorage.setItem(shareKey(), JSON.stringify(stored));
+export function saveStoredShare(stored: Partial<ShareConfig>): boolean {
+    return writeLocal(shareKey(), JSON.stringify(stored));
 }

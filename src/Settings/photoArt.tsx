@@ -6,7 +6,7 @@ import { Button, ButtonRow, CheckboxRow, Chip, ChipTone, Expando, KitContext, No
 import { cleanOwnText, CONTENT_LEVEL_NAMES, ContentLevel } from "PhotoArt/describe";
 import { BackendConfig, BACKENDS } from "PhotoArt/providers";
 import { keepsLocal } from "PhotoArt/accountBlock";
-import { backendConfig, backendDisabled, setBackendValue, setShareValue, shareConfig } from "PhotoArt/localConfig";
+import { backendConfig, backendDisabled, setBackendValue, setShareValue, shareConfig, storageFull } from "PhotoArt/localConfig";
 import { accountVault, forgetSecrets, keyStatus, KeyItemState, KeyState, needsUnlock, setKeepLocal, saveSecrets, unlockSecrets } from "PhotoArt/secrets";
 import { removeUpload, ShareConfig, uploadPhoto } from "PhotoArt/share";
 import { s3Configured } from "PhotoArt/s3";
@@ -419,12 +419,15 @@ export class GuiPhotoArt extends GuiSubscreen {
 		ctx.watch(() => {
 			const { state, items, savedAt } = keyStatus();
 			const [title, tone, long, short] = SUMMARY[state];
-			const hide = !full && !short;
+			// What can't be kept shows on every tab where something is typed, ahead of where the keys stand.
+			const noRoom = storageFull();
+			const hide = !full && !short && !noRoom;
 			card.hidden = hide;
 			if (hide) return card.replaceChildren();
 			const when = savedAt && state !== "unsaved" && state !== "local" && state !== "empty" ? ` Locked copy made ${new Date(savedAt).toLocaleDateString()}.` : "";
 			card.replaceChildren(
-				<div class="lscg-photo-keys-head">{Chip(title, { tone })}<span>{full ? long + when : short}</span></div> as HTMLElement,
+				...(noRoom ? [<div class="lscg-photo-keys-head">{Chip("Browser storage is full", { tone: "blocked" })}<span>Changes to keys and settings here can't be kept, and are lost on reload. Free some space (other mods' data, or sites you don't use), then enter them again.</span></div> as HTMLElement] : []),
+				...(!full && !short ? [] : [<div class="lscg-photo-keys-head">{Chip(title, { tone })}<span>{full ? long + when : short}</span></div> as HTMLElement]),
 				...(full && items.length ? [<ul class="lscg-photo-keys-items">
 					{items.map(item => <li>{item.name}{Chip(ITEM[item.state][0], { tone: ITEM[item.state][1], tooltip: ITEM[item.state][2] })}</li>)}
 				</ul> as HTMLElement] : []),
