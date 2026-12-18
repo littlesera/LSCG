@@ -295,7 +295,7 @@ export class GuiPhotoArt extends GuiSubscreen {
 						}, (error: Error) => {
 							status.textContent = error.message;
 						}).finally(() => { send.disabled = false; });
-					});
+					}, { class: "lscg-kit-dialog-button" });
 					return [Notice(`Sends a photo of you to ${label}, as a real one would be sent. It costs the same.`), send, status];
 				}),
 			}),
@@ -315,7 +315,7 @@ export class GuiPhotoArt extends GuiSubscreen {
 						navigator.clipboard.writeText(box.value).then(
 							() => { copied.textContent = "Copied."; },
 							() => { box.select(); copied.textContent = "Couldn't copy: it's selected, press Ctrl+C."; });
-					}), copied];
+					}, { class: "lscg-kit-dialog-button" }), copied];
 				}),
 			}),
 		];

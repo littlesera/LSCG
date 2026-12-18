@@ -494,6 +494,21 @@
 			gap: min(1.5dvh, 0.75dvw);
 			min-height: 0;
 			overflow-y: auto;
+
+			// Words in a dialog read as the dialog's own text, not as the big centred "nothing here" message.
+			.lscg-kit-notice {
+				align-self: auto;
+				font-size: var(--lscg-font-small);
+				margin: 0;
+				text-align: left;
+			}
+
+			// A button that does something in the dialog is the size of the Done button under it, not the width of the row.
+			.lscg-kit-dialog-button {
+				height: min(6dvh, 3dvw);
+				justify-self: start;
+				width: auto;
+			}
 		}
 
 		.lscg-kit-dialog-actions {
