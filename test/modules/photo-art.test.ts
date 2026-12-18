@@ -10,7 +10,9 @@ import { FOOT_POSES, framingFor, MOUTH_POSES, partPoolFor, poseLabel, HAND_POSES
 import { ONE_CHARACTER, ONE_CHARACTER_AVOID, PERSPECTIVE_AVOID, QUALITY_AVOID } from "PhotoArt/quality";
 import { guardsFor, posingFor } from "PhotoArt/shot";
 import { awarenessOf, cuddleWith, distanceInRoom, distanceTo, duoCaptions } from "PhotoArt/duo";
-import { accountVault, backendConfig, forgetSecrets, keepsLocal, keyStatus, migrateShare, needsUnlock, saveSecrets, setBackendValue, setKeepLocal, setShareValue, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
+import { keepsLocal } from "PhotoArt/accountBlock";
+import { backendConfig, migrateShare, setBackendValue, setShareValue, shareConfig } from "PhotoArt/localConfig";
+import { accountVault, forgetSecrets, keyStatus, needsUnlock, saveSecrets, setKeepLocal, shareLocked, unlockSecrets } from "PhotoArt/secrets";
 import { openVault, sealVault } from "PhotoArt/vault";
 import { fetchHistory, historyAvailable, historyItem, objectName, removeUpload, ShareLabels, shareConfigured, slug, uploadPhoto } from "PhotoArt/share";
 import { itemFromKey, signRequest } from "PhotoArt/s3";

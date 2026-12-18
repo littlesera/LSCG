@@ -8,7 +8,9 @@ import { GuiPhotoArt } from "Settings/photoArt";
 import { getCharacter, GetDelimitedList, hasRemotePermission, hookFunction, LSCG_SendLocal, REMOTE_LEVEL_LABELS, removeAllHooksByModule, type RemoteAccessLevel, SendChat, sendLSCGCommand, settingsSave } from "../utils";
 import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, forModeration, isRestrained, PromptValues, promptValues, frameSelfie, DescribeOptions } from "PhotoArt/describe";
 import { BACKENDS, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
-import { asksToUnlock, backendConfig, migrateShare, onSettingsChange, shareConfig, shareLocked, stopAskingToUnlock, unlockSecrets } from "PhotoArt/localConfig";
+import { bindSettingsSave } from "PhotoArt/accountBlock";
+import { backendConfig, migrateShare, shareConfig } from "PhotoArt/localConfig";
+import { asksToUnlock, shareLocked, stopAskingToUnlock, unlockSecrets } from "PhotoArt/secrets";
 import { askPassphrase } from "PhotoArt/unlock";
 import { afterLogin } from "changelog/updateToast";
 import { backendList } from "PhotoArt/backendList";
@@ -213,7 +215,7 @@ export class PhotoArtModule extends BaseModule {
     load(): void {
         photoPanel.onRestore = entries => this.restored(entries);
         this.applyKeepPhotos();
-        onSettingsChange(() => settingsSave());
+        bindSettingsSave(() => settingsSave());
         migrateShare();
         photoPanel.sharer = this.sharer;
         photoPanel.openSettings = () => this.openSettings();
