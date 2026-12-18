@@ -206,6 +206,16 @@ describe("outgoing packet shapes", () => {
 			expect(localStorage.getItem(`LSCG_${globalThis.Player.MemberNumber}_Backup`)).toBe(globalThis.Player.ExtensionSettings!.LSCG);
 		});
 
+		it("still syncs to the server when the browser has no room for the backup", () => {
+			globalThis.Player.LSCG = { GlobalModule: { enabled: true } } as unknown as SettingsModel;
+			vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("exceeded the quota", "QuotaExceededError"); });
+			vi.spyOn(console, "warn").mockImplementation(() => undefined);
+			vi.mocked(globalThis.ServerPlayerExtensionSettingsSync).mockClear();
+			expect(() => settingsSave()).not.toThrow();
+			expect(globalThis.ServerPlayerExtensionSettingsSync).toHaveBeenCalledWith("LSCG");
+			vi.restoreAllMocks();
+		});
+
 		it("does not publish a sync packet when called without publish=true", () => {
 			settingsSave();
 			expect(sent.hidden().some(m => m.type === "sync")).toBe(false);
