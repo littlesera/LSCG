@@ -5,7 +5,6 @@
 // here locked with a passphrase if the player asks (see vault.ts). They go with the account, in a block of their own, so a new
 // browser needs only the passphrase. Never in the room-wide public settings.
 import type { PhotoBackend } from "Settings/Models/photoArt";
-import { ContentLevel } from "./describe";
 import { BackendConfig, BACKENDS } from "./providers";
 import { SHARE_DEFAULTS, ShareConfig, SYNCED_SHARE_FIELDS, SyncedShare } from "./share";
 import { PhotoError } from "./providers";
@@ -344,9 +343,4 @@ export function forgetSecrets(): void {
     if (!accountVault()) return;
     updateAccount(store => { delete store.vault; delete store.savedAt; });
     setSavedMark(undefined);
-}
-
-export function contentLimit(backend: PhotoBackend): ContentLevel {
-    const info = BACKENDS[backend];
-    return Math.min(info.maxLimit, backendConfig(backend).limit ?? info.defaultLimit);
 }

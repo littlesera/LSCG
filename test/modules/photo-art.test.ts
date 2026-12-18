@@ -10,7 +10,7 @@ import { FOOT_POSES, framingFor, MOUTH_POSES, partPoolFor, poseLabel, HAND_POSES
 import { ONE_CHARACTER, ONE_CHARACTER_AVOID, PERSPECTIVE_AVOID, QUALITY_AVOID } from "PhotoArt/quality";
 import { guardsFor, posingFor } from "PhotoArt/shot";
 import { awarenessOf, cuddleWith, distanceInRoom, distanceTo, duoCaptions } from "PhotoArt/duo";
-import { accountVault, backendConfig, contentLimit, forgetSecrets, keepsLocal, keyStatus, migrateShare, needsUnlock, saveSecrets, setBackendValue, setKeepLocal, setShareValue, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
+import { accountVault, backendConfig, forgetSecrets, keepsLocal, keyStatus, migrateShare, needsUnlock, saveSecrets, setBackendValue, setKeepLocal, setShareValue, shareConfig, shareLocked, unlockSecrets } from "PhotoArt/localConfig";
 import { openVault, sealVault } from "PhotoArt/vault";
 import { fetchHistory, historyAvailable, historyItem, objectName, removeUpload, ShareLabels, shareConfigured, slug, uploadPhoto } from "PhotoArt/share";
 import { itemFromKey, signRequest } from "PhotoArt/s3";
@@ -22,6 +22,7 @@ import { GuiPhotoArt } from "Settings/photoArt";
 import { handOffUrl, PhotoSharer, photoPanel, shortForLink, whenTaken } from "PhotoArt/panel";
 import { PhotoStore, SavedPhoto } from "PhotoArt/store";
 import { composePrompt, DEFAULT_PHOTO_PROMPT, handOffPrompt } from "PhotoArt/prompt";
+import { contentLimit } from "PhotoArt/backendStatus";
 import type { PhotoBackend } from "Settings/Models/photoArt";
 import { BACKENDS, blobToDataUrl, dataUrlToBlob, fillTemplate, PhotoRequest, safeUrl, cameraAngle, shapeFor } from "PhotoArt/providers";
 import { deflateRawSync } from "node:zlib";

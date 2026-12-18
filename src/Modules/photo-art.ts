@@ -8,10 +8,11 @@ import { GuiPhotoArt } from "Settings/photoArt";
 import { getCharacter, GetDelimitedList, hasRemotePermission, hookFunction, LSCG_SendLocal, REMOTE_LEVEL_LABELS, removeAllHooksByModule, type RemoteAccessLevel, SendChat, sendLSCGCommand, settingsSave } from "../utils";
 import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, forModeration, isRestrained, PromptValues, promptValues, frameSelfie, DescribeOptions } from "PhotoArt/describe";
 import { BACKENDS, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
-import { asksToUnlock, backendConfig, backendDisabled, contentLimit, migrateShare, onSettingsChange, shareConfig, shareLocked, stopAskingToUnlock, unlockSecrets } from "PhotoArt/localConfig";
+import { asksToUnlock, backendConfig, migrateShare, onSettingsChange, shareConfig, shareLocked, stopAskingToUnlock, unlockSecrets } from "PhotoArt/localConfig";
 import { askPassphrase } from "PhotoArt/unlock";
 import { afterLogin } from "changelog/updateToast";
 import { backendList } from "PhotoArt/backendList";
+import { asksFirst, cannotGo, cannotGoShort, cannotGoText, contentLimit, otherBackends, suiteBackends, targetsOf } from "PhotoArt/backendStatus";
 import { fetchHistory, historyAvailable, removalAvailable, removeUpload, ShareLabels, shareConfigured, uploadPhoto } from "PhotoArt/share";
 import { HandOff, MakeOption, PhotoAbout, PhotoEntry, photoPanel, RenderKind, PhotoSharer, shortForLink } from "PhotoArt/panel";
 import type { ItemUseModule } from "./item-use";
@@ -291,8 +292,8 @@ export class PhotoArtModule extends BaseModule {
             const job: PhotoJob = { ...entry.job, values: { ...entry.job.values }, photo: entry.photo };
             this.publish(entry, job);
             // A hand-off has buttons of its own rather than a row to tick.
-            const targets = this.targets();
-            const byHand = targets.find(id => !BACKENDS[id].generate && !this.cannotGo(job, id, targets[0]));
+            const targets = targetsOf(this.settings);
+            const byHand = targets.find(id => !BACKENDS[id].generate && !cannotGo(job.level, id, targets[0]));
             if (byHand) photoPanel.update(entry, { handOff: this.handOff(job, byHand) });
         }
     }
@@ -454,14 +455,6 @@ export class PhotoArtModule extends BaseModule {
         this._suites.set(entry, { jobs, backend: this.settings.suiteBackend, ticked: new Set(ticked), failed: new Map() });
     }
 
-    /** The backends a suite can go to, which are the ones that send a picture back: those in the player's list, or with none set
-     *  up there, any other that is. */
-    private suiteBackends(): PhotoBackend[] {
-        const usable = (id: PhotoBackend) => !!BACKENDS[id].generate && !backendDisabled(id) && BACKENDS[id].configured(backendConfig(id));
-        const listed = this.targets().filter(usable);
-        return listed.length ? listed : (Object.keys(BACKENDS) as PhotoBackend[]).filter(usable);
-    }
-
     /** Why one part of a suite can't go to this backend, briefly, for its row. */
     private suiteBlock(job: PhotoJob, backend: PhotoBackend): string | undefined {
         if (job.barred) return "Can't be sent";
@@ -479,7 +472,7 @@ export class PhotoArtModule extends BaseModule {
             void settlePhotoAccess(target).then(() => this.publishSuite(entry, open));
             return;
         }
-        const backends = this.suiteBackends();
+        const backends = suiteBackends(this.settings);
         const backend = suite.backend && backends.includes(suite.backend) ? suite.backend : backends[0];
         if (!backend) {
             photoPanel.update(entry, { suite: undefined, note: "A photo suite needs a backend that sends pictures back: set one up on Photolab's Backend tab." });
@@ -649,46 +642,22 @@ export class PhotoArtModule extends BaseModule {
         return far ? "They're out of whisper range." : null;
     }
 
-    /** Where each photo may go: the main backend first, then the others in the list. */
-    private targets(): PhotoBackend[] {
-        return backendList(this.settings).filter(id => !backendDisabled(id));
-    }
-
-    /** Whether a photo waits for the player's say-so before it's sent there. A hand-off only readies a tab: nothing leaves. */
-    private asks(id: PhotoBackend): boolean {
-        return !!BACKENDS[id].generate && (!!this.settings.confirm || !!BACKENDS[id].alwaysAsk);
-    }
-
-    /** Why a photo can't go to this backend now, if it can't: it's over its limit, or it isn't set up. The main one is
-     *  tried regardless, so its own error says what's missing. */
-    private cannotGo(job: PhotoJob, id: PhotoBackend, main: PhotoBackend): string | null {
-        const info = BACKENDS[id];
-        if (job.level > contentLimit(id))
-            return `This photo is "${CONTENT_LEVEL_NAMES[job.level]}"${job.why ? ` (${job.why})` : ""}, over its limit of "${CONTENT_LEVEL_NAMES[contentLimit(id)]}". `
-                + "Raise \"Send up to\" on Photolab's Backend tab.";
-        if (id !== main && !info.configured(backendConfig(id))) return "It isn't set up on Photolab's Backend tab.";
-        return null;
-    }
-
     /** What "Make a picture" lists: each backend in the list that makes pictures, ticked while it's waiting to be sent to, and
      *  greyed with why where this photo can't go. With none that can, the others that could are there to pick instead. */
     private makeRows(job: PhotoJob, waiting: PhotoBackend[], busy: PhotoBackend[] = []): MakeOption[] {
-        const targets = this.targets();
+        const targets = targetsOf(this.settings);
         const rows: MakeOption[] = [];
         for (const id of targets) {
             const info = BACKENDS[id];
             if (!info.generate) continue;
-            const why = this.cannotGo(job, id, targets[0]);
+            const reason = cannotGo(job.level, id, targets[0]);
+            const why = reason && cannotGoText(reason, job.level, id, job.why);
             rows.push(busy.includes(id) ? { id, label: info.label, checked: false, disabled: true, note: "Making one now" }
                 : why ? { id, label: info.label, checked: false, disabled: true, note: why }
                 : { id, label: info.label, checked: waiting.includes(id), note: info.alwaysAsk ? "Always asks first" : undefined });
         }
         if (!rows.some(r => !r.disabled)) {
-            for (const id of Object.keys(BACKENDS) as PhotoBackend[]) {
-                const info = BACKENDS[id];
-                if (info.generate && !backendDisabled(id) && !targets.includes(id) && job.level <= contentLimit(id) && info.configured(backendConfig(id)))
-                    rows.push({ id, label: info.label, checked: false });
-            }
+            for (const id of otherBackends(job.level, this.settings)) rows.push({ id, label: BACKENDS[id].label, checked: false });
         }
         return rows;
     }
@@ -738,17 +707,17 @@ export class PhotoArtModule extends BaseModule {
         const blocked = this.blockedReason(job);
         if (blocked) return photoPanel.update(entry, { note: blocked });
 
-        const targets = this.targets();
+        const targets = targetsOf(this.settings);
         const notes: string[] = [];
         const going: PhotoBackend[] = [];
         for (const id of targets) {
             const label = BACKENDS[id].label;
-            const why = this.cannotGo(job, id, targets[0]);
-            if (why) notes.push(`Not sent to ${label}: ${job.level > contentLimit(id) ? "over its limit" : "it isn't set up"}.`);
+            const why = cannotGo(job.level, id, targets[0]);
+            if (why) notes.push(`Not sent to ${label}: ${cannotGoShort(why)}.`);
             else going.push(id);
         }
 
-        const asked = going.filter(id => this.asks(id));
+        const asked = going.filter(id => asksFirst(id, this.settings));
         const lead = asked.length ? [...notes, `Not sent yet (${CONTENT_LEVEL_NAMES[job.level]}${job.why ? `: ${job.why}` : ""}).`] : notes;
         const state = this.makesOf(entry);
         state.waiting = new Set(asked);
