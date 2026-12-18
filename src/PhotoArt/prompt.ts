@@ -4,7 +4,7 @@ import type { PhotoArtSettingsModel, PhotoBackend } from "Settings/Models/photoA
 import { asOutfitShot, ContentLevel, fillPrompt, forModeration, PromptValues, youthWord } from "./describe";
 import { DISTANCES, Duo, duoDetails, duoPrompt } from "./duo";
 import type { PhotoZone } from "./framing";
-import { BackendConfig, BACKENDS, cameraAngle, isBand, MIRROR_ANGLE, PhotoError, SELFIE_ANGLE } from "./providers";
+import { BackendConfig, BackendInfo, BACKENDS, cameraAngle, isBand, MIRROR_ANGLE, PhotoError, SELFIE_ANGLE, TagStyle } from "./providers";
 import { DEFAULT_HANDOFF_STYLE, HandOffPromptOptions, ONE_CHARACTER, SELFIE_VIEWPOINT, styleHold } from "./quality";
 import { NOTES_LABEL, ONLY_AS_SHOWN, referenceFirst } from "./shot";
 
@@ -114,17 +114,24 @@ export interface PromptOptions {
 /** The prompt and what to keep out of the picture, as they're sent to the backend. Throws a PhotoError, with a message for the player, if
  *  what they wrote has words for a child. A hand-off (the "manual" backend) takes no camera angle. */
 export function composePrompt(job: PromptJob, backend: PhotoBackend, { settings, config, random }: PromptOptions): { prompt: string; avoid: string } {
-    // A redraw paints over the photo, so it can't change where the camera is.
-    // A close shot's framing fixes where the camera is ("from below" for feet): a random angle added to it, or a
-    // three-quarter view, pulls the whole figure back into the picture.
-    // None at all for the eyes, mouth or toes alone: a selfie's brings an arm, and the rest of them after it.
-    const angle = backend === "novelai" && !isBand(job.zone) && (job.duo || config.mode !== "redraw")
-        ? job.values.selfie || job.duo ? job.values.mirror ? MIRROR_ANGLE : SELFIE_ANGLE : job.values.frame ? undefined : cameraAngle(config.angle, random) : undefined;
+    const tags = BACKENDS[backend].tagStyle;
+    const angle = cameraFor(job, tags, config, random);
     return {
         prompt: promptFor(job, backend, settings, config, angle?.tags),
         // With two, what to keep out differs between them.
-        avoid: job.duo ? angle?.avoid ?? "" : [job.values.avoid, BACKENDS[backend].tagged ? job.values.covers : "", angle?.avoid].filter(v => !!v).join(", "),
+        avoid: job.duo ? angle?.avoid ?? "" : [job.values.avoid, tags ? job.values.covers : "", angle?.avoid].filter(v => !!v).join(", "),
     };
+}
+
+/** Where the camera is, for a model that takes tags: otherwise it draws everyone front on. */
+function cameraFor(job: PromptJob, tags: TagStyle | undefined, config: BackendConfig, random?: number): { tags: string; avoid: string } | undefined {
+    // A redraw paints over the photo, so it can't change where the camera is.
+    // None at all for the eyes, mouth or toes alone: a selfie's brings an arm, and the rest of them after it.
+    if (!tags || isBand(job.zone) || !(job.duo || !tags.redraws(config))) return undefined;
+    if (job.values.selfie || job.duo) return job.values.mirror ? MIRROR_ANGLE : SELFIE_ANGLE;
+    // A close shot's framing fixes where the camera is ("from below" for feet): a random angle added to it, or a
+    // three-quarter view, pulls the whole figure back into the picture.
+    return job.values.frame ? undefined : cameraAngle(config.angle, random);
 }
 
 /** The backend's own template if it has one, else the account's. The character is always stated to be an adult, and
@@ -136,37 +143,77 @@ function promptFor(job: PromptJob, backend: PhotoBackend, settings: PromptSettin
     return forModeration(openAi && job.zone === "thighs" && job.level < ContentLevel.Exposed ? asOutfitShot(prompt) : prompt);
 }
 
+/** What the three ways of writing a prompt are given. */
+interface Draft {
+    job: PromptJob;
+    info: BackendInfo;
+    settings: PromptSettings;
+    config: BackendConfig;
+    /** What the player wrote for this backend or for all of them, with {{style}} filled in. */
+    own: string | undefined;
+    styled: (text: string) => string;
+    options: HandOffPromptOptions;
+}
+
 function buildPrompt(job: PromptJob, backend: PhotoBackend, settings: PromptSettings, config: BackendConfig, angle = ""): string {
-    const s = settings;
-    const written = config.prompt || s.promptTemplate;
+    const written = config.prompt || settings.promptTemplate;
     // The service's own look, if it has one, instead of the account's.
-    const ownStyle = config.pictureStyle?.trim() || s.handOffStyle?.trim();
+    const ownStyle = config.pictureStyle?.trim() || settings.handOffStyle?.trim();
     const style = ownStyle || DEFAULT_HANDOFF_STYLE;
     const word = youthWord(`${written ?? ""}\n${style}`);
     if (word) throw new PhotoError(`Your prompt or picture style says "${word}". Photolab doesn't send words for children; take it out.`);
     const styled = (text: string) => text.replaceAll("{{style}}", style);
-    const own = written && styled(written);
-    const options = { style: ownStyle ?? "", keepDesign: s.keepDesign, keepBackground: s.keepBackground, creative: s.creative };
-    if (job.duo && !BACKENDS[backend].tagged) {
-        // Your own prompt is likely written for one, so it gets who's who added.
-        const prompt = own ? `${own}\n\n${duoDetails(job.values, job.duo)}` : duoPrompt(options, job.values, job.duo);
-        const filled = fillPrompt(prompt, { ...job.values, selfie: "", guards: job.values.guards.replace(ONE_CHARACTER, "") }).replace(/\n{3,}/g, "\n\n"); // that sentence is for one
-        return /\badults?\b/i.test(filled) ? filled : `${filled}\nThe characters are adults.`;
-    }
-    if (backend === "manual" && !own)
-        return handOffPrompt(options, job.values);
-    let template = own && (s.addDetails ?? true) ? withDetails(own, BACKENDS[backend].tagged) : own || styled(DEFAULT_PHOTO_PROMPT);
+    const draft: Draft = {
+        job, info: BACKENDS[backend], settings, config, styled,
+        own: written && styled(written),
+        options: { style: ownStyle ?? "", keepDesign: settings.keepDesign, keepBackground: settings.keepBackground, creative: settings.creative },
+    };
+    const tags = draft.info.tagStyle;
+    if (tags) return tagPrompt(draft, tags, angle);
+    if (job.duo) return duoSentences(draft, job.duo);
+    // A hand-off sends nothing itself, so its own prompt is only the one the player wrote.
+    if (!draft.info.generate && !draft.own) return handOffPrompt(draft.options, job.values);
+    return sentencePrompt(draft);
+}
+
+/** Empty values leave gaps, which are closed. */
+const tidy = (text: string) => text.replace(/\n{3,}/g, "\n\n").replace(/(, ){2,}/g, ", ").replace(/, $/, "").trim();
+
+/** A prompt written without the adult stated still says it, unless the backend does. */
+const statedAdult = ({ info }: Draft, text: string) => info.statesAdult || /\badults?\b/i.test(text) ? text : `${text}\nThe character is an adult.`;
+
+/** A selfie with someone, for a model that takes sentences. */
+function duoSentences({ job, own, options }: Draft, duo: Duo): string {
+    // Your own prompt is likely written for one, so it gets who's who added.
+    const prompt = own ? `${own}\n\n${duoDetails(job.values, duo)}` : duoPrompt(options, job.values, duo);
+    const filled = fillPrompt(prompt, { ...job.values, selfie: "", guards: job.values.guards.replace(ONE_CHARACTER, "") }).replace(/\n{3,}/g, "\n\n"); // that sentence is for one
+    return /\badults?\b/i.test(filled) ? filled : `${filled}\nThe characters are adults.`;
+}
+
+/** One character, for a model that takes sentences. */
+function sentencePrompt(draft: Draft): string {
+    const { job, settings, own, styled } = draft;
+    const template = own && (settings.addDetails ?? true) ? withDetails(own) : own || styled(DEFAULT_PHOTO_PROMPT);
+    // No angle for these: only a tag model is given one.
+    const prompt = tidy(fillPrompt(template.replaceAll("{{angle}}, ", "").replaceAll("{{angle}}", ""), job.values));
+    // A prompt written without the guards still says it, for the models that draw a hand for someone else.
+    return statedAdult(draft, prompt.includes(ONE_CHARACTER) ? prompt : `${prompt}\n${ONE_CHARACTER}`);
+}
+
+/** One character or two, for a model that takes tags. */
+function tagPrompt(draft: Draft, tags: TagStyle, angle: string): string {
+    const { job, settings, config, own, styled } = draft;
+    let template = own && (settings.addDetails ?? true) ? withDetails(own, true) : own || styled(DEFAULT_PHOTO_PROMPT);
     // Crafted names and descriptions are only in the long description; the tags cover the rest.
-    if (backend === "novelai" && !job.duo && config.mode === "text" && s.craftText && !template.includes("{{description}}"))
+    if (!job.duo && tags.describes(config) && settings.craftText && !template.includes("{{description}}"))
         template += ". In detail: {{description}}";
     // Neither is a selfie, mirror or not, nor a picture of one part of someone.
-    if ((job.values.frame || job.duo) && BACKENDS[backend].tagged) template = template.replace("full body, ", "");
+    if (job.values.frame || job.duo) template = template.replace("full body, ", "");
     if (angle && !template.includes("{{angle}}")) template = `{{angle}}, ${template}`;
     template = angle ? template.replaceAll("{{angle}}", angle) : template.replaceAll("{{angle}}, ", "").replaceAll("{{angle}}", "");
-    let values = job.values;
-    if (BACKENDS[backend].tagged) values = { ...values, attitude: values.mood };
+    let values: PromptValues = { ...job.values, attitude: job.values.mood };
     // Tags can't point at a picture, so a custom room is left out of them.
-    if (BACKENDS[backend].tagged && values.customRoom)
+    if (values.customRoom)
         values = { ...values, background: "", scene: values.scene.replace(` The setting is the ${values.background}.`, "") };
     if (job.duo) {
         // The shared prompt keeps the style and setting; each one's own tags go separately.
@@ -177,15 +224,14 @@ function buildPrompt(job: PromptJob, backend: PhotoBackend, settings: PromptSett
         };
     }
     // A tag model draws whoever and wherever it's told of, and there's no room in a picture of the toes for a standing woman in a room.
-    if (BACKENDS[backend].tagged && job.zone === "toes") {
+    if (job.zone === "toes") {
         template = template.replace("detailed background, high complexity, ", "");
         values = { ...values, scene: "", background: "", pose: "", pronouns: "", attitude: "" };
-        if (backend === "novelai") values = { ...values, tags: values.tags.replace("toes, toe focus, foot focus, extreme close-up", "1.3::toes, toe focus, foot focus, extreme close-up ::") };
+        values = { ...values, tags: values.tags.replace(TOES, tags.weight(TOES, 1.3)) };
     }
-    // NovelAI's weighting syntax: how they're held is what gets lost first.
-    if (backend === "novelai" && values.held) values = { ...values, tags: values.tags.replace(values.held, `1.2::${values.held} ::`) };
-    const prompt = fillPrompt(template, values).replace(/\n{3,}/g, "\n\n").replace(/(, ){2,}/g, ", ").replace(/, $/, "").trim(); // empty values leave gaps
-    // A prompt written without the guards still says it, for the models that draw a hand for someone else. Not for two in a picture.
-    const single = job.duo || BACKENDS[backend].tagged || prompt.includes(ONE_CHARACTER) ? prompt : `${prompt}\n${ONE_CHARACTER}`;
-    return BACKENDS[backend].statesAdult || /\badults?\b/i.test(single) ? single : `${single}\nThe character is an adult.`;
+    // How they're held is what gets lost first.
+    if (values.held) values = { ...values, tags: values.tags.replace(values.held, tags.weight(values.held, 1.2)) };
+    return statedAdult(draft, tidy(fillPrompt(template, values)));
 }
+
+const TOES = "toes, toe focus, foot focus, extreme close-up";

@@ -73,6 +73,16 @@ export class PhotoError extends Error {
 
 type Generate = (req: PhotoRequest, cfg: BackendConfig, signal: AbortSignal) => Promise<Blob | null>;
 
+/** What a backend that takes tags decides about them, which the prompt is built from. */
+export interface TagStyle {
+    /** A tag, given more weight: `strength` is 1 for none. */
+    weight(tag: string, strength: number): string;
+    /** Whether it paints over the photo as saved, which fixes where the camera is: no camera angle is added to it. */
+    redraws(config: BackendConfig): boolean;
+    /** Whether the long description, with the crafted names in it, goes in besides the tags. */
+    describes(config: BackendConfig): boolean;
+}
+
 export interface BackendInfo {
     label: string;
     defaultLimit: ContentLevel;
@@ -84,8 +94,8 @@ export interface BackendInfo {
     alwaysAsk?: boolean;
     /** The backend states that the character is an adult itself, so the prompt needn't. */
     statesAdult?: boolean;
-    /** Takes a list of tags rather than sentences. */
-    tagged?: boolean;
+    /** Takes a list of tags rather than sentences, written this way. */
+    tagStyle?: TagStyle;
     /** Has no content moderation of its own to get past, so item names are sent as they are. */
     unmoderated?: boolean;
     /** Absent for manual hand-off, which sends nothing itself. */
@@ -611,6 +621,13 @@ const novelai: Generate = async (req, cfg, signal) => {
     return novelaiImage(new Uint8Array(await res.arrayBuffer()));
 };
 
+/** NovelAI's tags, weighted as "1.2::tag ::". */
+const NOVELAI_TAGS: TagStyle = {
+    weight: (tag, strength) => `${strength}::${tag} ::`,
+    redraws: cfg => cfg.mode === "redraw",
+    describes: cfg => cfg.mode === "text",
+};
+
 export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
     manual: {
         label: "Manual hand-off", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed,
@@ -639,7 +656,7 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
         configured: cfg => !!cfg.key, generate: pixai,
     },
     novelai: {
-        label: "NovelAI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed, alwaysAsk: true, statesAdult: true, tagged: true, unmoderated: true,
+        label: "NovelAI", defaultLimit: ContentLevel.Exposed, maxLimit: ContentLevel.Exposed, alwaysAsk: true, statesAdult: true, tagStyle: NOVELAI_TAGS, unmoderated: true,
         defaults: {
             model: "nai-diffusion-5-full",
             // Ordered and worded after NovelAI's V5 guide: what matters first, its own quality tags last.

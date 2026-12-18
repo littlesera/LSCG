@@ -65,6 +65,22 @@ describe("composePrompt", () => {
 		expect(prompt).not.toContain("Standing in a room.");
 	});
 
+	it("weights how they're held up in NovelAI's tags, and adds the long description in text mode only when crafted text is on", () => {
+		const held = compose(job({ values: values({ tags: "red shirt, tied wrists", held: "tied wrists" }) }), "novelai", { random: 0 });
+		expect(held.prompt).toContain("1.2::tied wrists ::");
+		const crafted = (mode: string) => compose(job(), "novelai", { random: 0, settings: settings({ craftText: true }), config: { ...BACKENDS.novelai.defaults, mode } }).prompt;
+		expect(crafted("text")).toContain("In detail: a red shirt");
+		expect(crafted("reference")).not.toContain("In detail");
+		expect(compose(job(), "novelai", { random: 0 }).prompt).not.toContain("In detail");
+	});
+
+	it("adds no camera angle to a NovelAI redraw of the photo, except for two in a selfie", () => {
+		const config = { ...BACKENDS.novelai.defaults, mode: "redraw" };
+		expect(compose(job(), "novelai", { config, random: 0 }).prompt).not.toContain("three-quarter view");
+		const duo: Duo = { values: values(), distance: "near" };
+		expect(compose(job({ duo }), "novelai", { config, random: 0 }).prompt).toContain(SELFIE_ANGLE.tags);
+	});
+
 	it("says there are two adults for a selfie with someone, and not that there is one character", () => {
 		const duo: Duo = { values: values({ description: "a blue coat" }), distance: "near" };
 		const { prompt } = compose(job({ duo }), "openai");
