@@ -1,4 +1,5 @@
 import { h } from "tsx-dom";
+import { createModal } from "./modal";
 
 /** Shared state for one mounted settings view: re-evaluates bound values/disabled/hidden after any change,
  *  since DOM settings don't get the canvas's per-frame redraw. */
@@ -395,38 +396,30 @@ export function Chip(label: string, opts: { tone?: ChipTone; tooltip?: string; i
  *  (so the owning screen marks itself dirty and re-renders summaries). Closed with Done or Escape. */
 export function openDialog(anchor: HTMLElement, parent: KitContext, title: string, body: (ctx: KitContext) => HTMLElement[]): void {
     // Stay inside the kit root so its scoped styles apply; showModal still renders it above everything.
-    const root = anchor.closest(".lscg-kit") ?? document.body;
+    const modal = createModal({ label: title, class: "lscg-kit-dialog", root: anchor.closest(".lscg-kit") ?? document.body });
     const ctx = new KitContext(() => parent.changed());
-    const dialog = (
-        <dialog class="lscg-kit-dialog" aria-label={title}>
-            <h2>{title}</h2>
-            <div class="lscg-kit-dialog-body">{body(ctx)}</div>
-            <div class="lscg-kit-dialog-actions">
-                {Button("Done", () => dialog.close())}
-            </div>
-        </dialog>
-    ) as HTMLDialogElement;
-    dialog.addEventListener("close", () => dialog.remove());
-    root.appendChild(dialog);
-    dialog.showModal();
+    modal.dialog.append(
+        <h2>{title}</h2> as HTMLElement,
+        <div class="lscg-kit-dialog-body">{body(ctx)}</div> as HTMLElement,
+        <div class="lscg-kit-dialog-actions">
+            {Button("Done", modal.close)}
+        </div> as HTMLElement,
+    );
+    modal.show();
 }
 
 /** A yes/no confirmation dialog. `onConfirm` only runs if the confirm button is picked; Cancel or Escape does nothing. */
 export function confirmDialog(anchor: HTMLElement, title: string, message: string, confirmLabel: string, onConfirm: () => void): void {
-    const root = anchor.closest(".lscg-kit") ?? document.body;
-    const dialog = (
-        <dialog class="lscg-kit-dialog" aria-label={title}>
-            <h2>{title}</h2>
-            <p class="lscg-kit-desc">{message}</p>
-            <div class="lscg-kit-dialog-actions">
-                {Button("Cancel", () => dialog.close())}
-                {Button(confirmLabel, () => { dialog.close(); onConfirm(); }, { class: "lscg-kit-danger" })}
-            </div>
-        </dialog>
-    ) as HTMLDialogElement;
-    dialog.addEventListener("close", () => dialog.remove());
-    root.appendChild(dialog);
-    dialog.showModal();
+    const modal = createModal({ label: title, class: "lscg-kit-dialog", root: anchor.closest(".lscg-kit") ?? document.body });
+    modal.dialog.append(
+        <h2>{title}</h2> as HTMLElement,
+        <p class="lscg-kit-desc">{message}</p> as HTMLElement,
+        <div class="lscg-kit-dialog-actions">
+            {Button("Cancel", modal.close)}
+            {Button(confirmLabel, () => { modal.close(); onConfirm(); }, { class: "lscg-kit-danger" })}
+        </div> as HTMLElement,
+    );
+    modal.show();
 }
 
 export interface KitTab {
