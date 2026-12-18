@@ -909,6 +909,21 @@
 		}
 	}
 
+	// The small fixes of a fold, together in one fold of their own, a line each.
+	.lscg-news-fixes > summary h2 {
+		font-size: var(--lscg-font-small);
+	}
+
+	.lscg-news-fix-list {
+		display: grid;
+		gap: min(0.6dvh, 0.3dvw);
+		margin: 0;
+		padding: min(1dvh, 0.5dvw) min(1.5dvh, 0.75dvw);
+		list-style: none;
+		background-color: var(--lscg-stripe-color);
+		font-size: calc(var(--lscg-font-small) * 0.85);
+	}
+
 	.lscg-news-head,
 	.lscg-news-actions {
 		display: flex;
