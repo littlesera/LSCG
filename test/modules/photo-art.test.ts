@@ -1,7 +1,7 @@
 // Photolab: who may be photographed, what may be sent where, what each backend is sent, and where keys are kept.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CoreModule } from "Modules/core";
-import { canSendPhotoOf, choosePhotoLevel, DEFAULT_PHOTO_PROMPT, photoAccessPending, PhotoArtModule, PhotoJob, photoLevelChosen, settlePhotoAccess } from "Modules/photo-art";
+import { canSendPhotoOf, choosePhotoLevel, photoAccessPending, PhotoArtModule, PhotoJob, photoLevelChosen, settlePhotoAccess } from "Modules/photo-art";
 import { ASK_TIMEOUT_MS, forgetPhotoAccess } from "PhotoArt/access";
 import { cleanOwnText, colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, selfOf, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf } from "PhotoArt/describe";
 import { ANATOMY_AVOID } from "PhotoArt/anatomy";
@@ -19,8 +19,10 @@ import { dayOf, filterStacks, layoutStacks, mergeStacks, openStacks, stackCaptio
 import { attachGallery, galleryLink, galleryLinks, linkMessages } from "PhotoArt/gallery";
 import { addBackend, backendList, makeMain, removeBackend, reorderBackends, unlisted } from "PhotoArt/backendList";
 import { GuiPhotoArt } from "Settings/photoArt";
-import { handOffPrompt, handOffUrl, PhotoSharer, photoPanel, shortForLink, whenTaken } from "PhotoArt/panel";
+import { handOffUrl, PhotoSharer, photoPanel, shortForLink, whenTaken } from "PhotoArt/panel";
 import { PhotoStore, SavedPhoto } from "PhotoArt/store";
+import { composePrompt, DEFAULT_PHOTO_PROMPT, handOffPrompt } from "PhotoArt/prompt";
+import type { PhotoBackend } from "Settings/Models/photoArt";
 import { BACKENDS, blobToDataUrl, dataUrlToBlob, fillTemplate, PhotoRequest, safeUrl, cameraAngle, shapeFor } from "PhotoArt/providers";
 import { deflateRawSync } from "node:zlib";
 import { boot, resetWorld, player, addToRoom } from "../harness/world";
@@ -104,6 +106,10 @@ afterEach(() => {
 	photoPanel.close();
 	vi.unstubAllGlobals();
 });
+
+/** The prompt a job sends to a backend, with the settings and the backend config this test has set. */
+const composedPrompt = (made: PhotoJob, backend: string) =>
+	composePrompt(made, backend as PhotoBackend, { settings: photos.settings, config: backendConfig(backend as PhotoBackend) }).prompt;
 
 const job = (extra: Partial<PhotoJob> = {}): PhotoJob =>
 	({ memberNumber: 1, level: ContentLevel.Clothed, values: { description: "shirt", tags: "shirt", pose: "standing", background: "plain", attitude: "relaxed", pronouns: "she/her", body: "", avoid: "", mood: "", held: "", scene: "", selfie: "", posing: posingFor("body"), guards: guardsFor("body") }, photo: dataUrlToBlob(PNG), ...extra });
@@ -325,7 +331,7 @@ describe("content level", () => {
 		const item = (C as unknown as Character).Appearance.at(-1)!;
 		item.Asset.Description = "Crotchless Pantyhose";
 		const job = photos.createJob(C as unknown as Character, PNG, PNG);
-		const promptFor = (backend: string) => (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, backend);
+		const promptFor = (backend: string) => composedPrompt(job, backend);
 		for (const backend of ["openai", "gemini", "openrouter", "manual", "custom", "novelai", "pixai", "comfyui"]) {
 			expect(promptFor(backend)).toMatch(/pantyhose/i);
 			expect(promptFor(backend)).not.toMatch(/crotchless/i);
@@ -343,16 +349,16 @@ describe("content level", () => {
 		const job = photos.createJob(me, PNG, PNG, "feet");
 		expect(job.values.frame).toContain("own feet");
 		for (const backend of ["manual", "openai", "gemini"] as const) {
-			const prompt = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, backend);
+			const prompt = composedPrompt(job, backend);
 			expect(prompt).toContain("Framing: a picture of the character's own feet");
 		}
 		expect(handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, job.values)).toContain("Framing: a picture of the character's own feet");
-		const tagged = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, "novelai");
+		const tagged = composedPrompt(job, "novelai");
 		expect(tagged).not.toContain("full body");
 		expect(tagged).toContain("foot focus");
 		// A photo of someone else, whole, keeps it.
 		const whole = photos.createJob(makeCharacter() as unknown as Character, PNG, PNG);
-		expect((photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(whole, "novelai")).toContain("full body");
+		expect(composedPrompt(whole, "novelai")).toContain("full body");
 	});
 
 	it("offers a portrait, chest, tummy, thigh, foot pic and hand pic photo, each on its own part, besides Take Photo on the arms", () => {
@@ -3016,7 +3022,7 @@ describe("manual hand-off", () => {
 			vi.spyOn(Math, "random").mockReturnValue(0.45); // the lounging pose
 			const made = photos.createJob(C as unknown as Character, PNG, undefined, zone);
 			vi.restoreAllMocks();
-			return (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(level === undefined ? made : { ...made, level }, "manual");
+			return composedPrompt(level === undefined ? made : { ...made, level }, "manual");
 		};
 		const worded = prompt("thighs", ContentLevel.Clothed);
 		expect(worded).toContain("fashion detail shot");
@@ -3027,7 +3033,7 @@ describe("manual hand-off", () => {
 		expect(prompt("feet", ContentLevel.Clothed)).toContain("Never lift");
 		// A selfie's framing is worded its own way.
 		const own = photos.createJob(dressed(player()) as unknown as Character, PNG, undefined, "thighs");
-		const selfie = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor({ ...own, level: ContentLevel.Clothed }, "openai");
+		const selfie = composedPrompt({ ...own, level: ContentLevel.Clothed }, "openai");
 		expect(selfie).toContain("fashion detail shot of their own outfit");
 		expect(selfie).not.toMatch(/thighs aesthetically|shot of their own thighs|the thighs fill/);
 	});
@@ -3601,7 +3607,7 @@ describe("selfie with someone", () => {
 	it("asks a drawing model for both, telling them apart by side and not by name", () => {
 		photos.settings.backend = "manual";
 		const job = photos.createDuoJob(friend(), PNG, "far");
-		const prompt = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, "manual");
+		const prompt = composedPrompt(job, "manual");
 		expect(prompt).toContain("selfie of two adults");
 		expect(prompt).toContain("Left, taking the selfie:");
 		expect(prompt).toContain("it is not the layout of the shot");
@@ -3612,13 +3618,12 @@ describe("selfie with someone", () => {
 
 	it("has the other know less of the picture the further off they are", () => {
 		photos.settings.backend = "manual";
-		const promptAt = (distance: "close" | "near" | "far") => (photos as unknown as { promptFor(j: PhotoJob, b: string): string })
-			.promptFor(photos.createDuoJob(friend(), PNG, distance), "manual");
+		const promptAt = (distance: "close" | "near" | "far") => composedPrompt(photos.createDuoJob(friend(), PNG, distance), "manual");
 		// A step or two back, everyone is interrupted, and their reputation shapes how they take it and what they were doing.
 		const withRep = (Value: number | undefined, distance: "close" | "near") => {
 			const other = friend();
 			(other as unknown as { Reputation: unknown[] }).Reputation = Value === undefined ? [] : [{ Type: "Dominant", Value }];
-			return (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(photos.createDuoJob(other, PNG, distance), "manual");
+			return composedPrompt(photos.createDuoJob(other, PNG, distance), "manual");
 		};
 		for (const Value of [-80, -30, undefined, 0, 30, 80]) {
 			expect(withRep(Value, "near")).toContain("it has interrupted them");
@@ -3677,7 +3682,7 @@ describe("selfie with someone", () => {
 
 	it("has the one taking a close selfie get down to the level of someone kneeling", () => {
 		photos.settings.backend = "manual";
-		const promptFor = (job: PhotoJob, backend = "manual") => (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, backend);
+		const promptFor = (job: PhotoJob, backend = "manual") => composedPrompt(job, backend);
 		const kneeler = () => Object.assign(friend(), { DrawPose: ["Kneel"], ActivePose: [] }) as unknown as Character;
 		// Whatever stance would have been suggested for standing, it goes: a stride or a lean on a wall can't be done crouched.
 		vi.spyOn(Math, "random").mockReturnValue(0.4);
@@ -3704,7 +3709,7 @@ describe("selfie with someone", () => {
 
 	it("doesn't say there's only one character where there are two", () => {
 		const both = photos.createDuoJob(friend(), PNG, "close");
-		const twoOf = (backend: string) => (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(both, backend);
+		const twoOf = (backend: string) => composedPrompt(both, backend);
 		for (const backend of ["manual", "gemini", "novelai"]) expect(twoOf(backend), backend).not.toContain("Only one character");
 		photos.settings.promptTemplate = "My own workflow {{guards}}";
 		photos.settings.addDetails = false;
@@ -3714,7 +3719,7 @@ describe("selfie with someone", () => {
 	it("tells the model the anatomy to keep, for one and for two", () => {
 		photos.settings.backend = "manual";
 		const duo = photos.createDuoJob(friend(), PNG, "close");
-		const prompt = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(duo, "manual");
+		const prompt = composedPrompt(duo, "manual");
 		expect(prompt).toContain("two hands with five fingers each");
 		expect(prompt).toContain("none is merged between them");
 		expect(handOffPrompt({ style: "", keepDesign: true, keepBackground: true, creative: true }, job().values)).toContain("never replaced by a spare one");
@@ -3738,7 +3743,7 @@ describe("selfie with someone", () => {
 
 	it("gives NovelAI each one's tags apart", () => {
 		const job = photos.createDuoJob(friend(), PNG, "close");
-		const prompt = (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job, "novelai");
+		const prompt = composedPrompt(job, "novelai");
 		expect(prompt).toMatch(/^duo, /);
 		expect(prompt).not.toMatch(/solo|full body|shirt|, ,/i);
 		const [mine, theirs] = duoCaptions(job.values, job.duo!);
@@ -3750,7 +3755,7 @@ describe("selfie with someone", () => {
 });
 
 describe("settings every service shares", () => {
-	const promptFor = (backend: string) => (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job(), backend);
+	const promptFor = (backend: string) => composedPrompt(job(), backend);
 
 	it("asks every written prompt for your picture style", () => {
 		photos.settings.handOffStyle = "watercolour";
@@ -3782,7 +3787,7 @@ describe("settings every service shares", () => {
 	});
 
 	it("says there's only one character in every prompt but the selfie with someone", () => {
-		const alone = (backend: string) => (photos as unknown as { promptFor(j: PhotoJob, b: string): string }).promptFor(job(), backend);
+		const alone = (backend: string) => composedPrompt(job(), backend);
 		// The default prompt, the hand-off one and one written without the guards.
 		for (const backend of ["openai", "gemini", "openrouter", "manual", "custom", "comfyui"]) expect(alone(backend), backend).toContain(ONE_CHARACTER);
 		photos.settings.promptTemplate = "My own workflow {{description}}";

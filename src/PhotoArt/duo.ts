@@ -2,9 +2,8 @@
 // copy from; how far they stand from you in the room is only said in the prompt. No names are sent: the two are told
 // apart by side.
 import { ANATOMY_GUARD_DUO } from "./anatomy";
-import { PERSPECTIVE_GUARD, QUALITY_GUARD, styleHold } from "./quality";
+import { DEFAULT_HANDOFF_STYLE, HandOffPromptOptions, PERSPECTIVE_GUARD, QUALITY_GUARD, styleHold } from "./quality";
 import { ARMS_LENGTH, IN_A_MIRROR, PromptValues } from "./describe";
-import { DEFAULT_HANDOFF_STYLE, HandOffPromptOptions } from "./panel";
 import { NATURAL_POSE, referenceFirst } from "./shot";
 
 /** `holding` and `held` are for Echo's "in arms" cuddle: you hold them, or they hold you. */

@@ -6,64 +6,25 @@ import { PhotoAllowance, PhotoArtSettingsModel, PhotoBackend } from "Settings/Mo
 import { answeredPhotoAccess, askPhotoAccess, forgetPhotoAccess, knownPhotoAccess } from "PhotoArt/access";
 import { GuiPhotoArt } from "Settings/photoArt";
 import { getCharacter, GetDelimitedList, hasRemotePermission, hookFunction, LSCG_SendLocal, REMOTE_LEVEL_LABELS, removeAllHooksByModule, type RemoteAccessLevel, SendChat, sendLSCGCommand, settingsSave } from "../utils";
-import { asOutfitShot, CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, fillPrompt, forModeration, isRestrained, PromptValues, promptValues, youthWord, frameSelfie, DescribeOptions } from "PhotoArt/describe";
-import { BACKENDS, isBand, cameraAngle, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
+import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, forModeration, isRestrained, PromptValues, promptValues, frameSelfie, DescribeOptions } from "PhotoArt/describe";
+import { BACKENDS, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
 import { asksToUnlock, backendConfig, backendDisabled, contentLimit, migrateShare, onSettingsChange, shareConfig, shareLocked, stopAskingToUnlock, unlockSecrets } from "PhotoArt/localConfig";
 import { askPassphrase } from "PhotoArt/unlock";
 import { afterLogin } from "changelog/updateToast";
 import { backendList } from "PhotoArt/backendList";
 import { fetchHistory, historyAvailable, removalAvailable, removeUpload, ShareLabels, shareConfigured, uploadPhoto } from "PhotoArt/share";
-import { DEFAULT_HANDOFF_STYLE, HandOff, handOffPrompt, isChatGpt, MakeOption, PhotoAbout, PhotoEntry, photoPanel, RenderKind, PhotoSharer, shortForLink } from "PhotoArt/panel";
+import { HandOff, MakeOption, PhotoAbout, PhotoEntry, photoPanel, RenderKind, PhotoSharer, shortForLink } from "PhotoArt/panel";
 import type { ItemUseModule } from "./item-use";
 import type { CollarModule } from "./collar";
 import type { StateModule } from "./states";
-import { ONE_CHARACTER, PERSPECTIVE_GUARD, QUALITY_GUARD, SELFIE_VIEWPOINT, styleHold } from "PhotoArt/quality";
+import { DEFAULT_HANDOFF_STYLE, ONE_CHARACTER, PERSPECTIVE_GUARD, QUALITY_GUARD, SELFIE_VIEWPOINT, styleHold } from "PhotoArt/quality";
+import { composePrompt, isChatGpt } from "PhotoArt/prompt";
 import { ANATOMY_GUARD_DUO } from "PhotoArt/anatomy";
-import { NOTES_LABEL, referenceFirst } from "PhotoArt/shot";
+import { NOTES_LABEL } from "PhotoArt/shot";
 import { PartPose, PHOTO_ZONES, PhotoZone, poseLabel, ZONE_CHOICE, ZONE_NOUN } from "PhotoArt/framing";
 import { indexedDbStore, SavedJob } from "PhotoArt/store";
 import { attachGallery } from "PhotoArt/gallery";
-import { Distance, DISTANCES, Duo, duoCaptions, duoDetails, duoPrompt, getDown } from "PhotoArt/duo";
-
-export const DEFAULT_PHOTO_PROMPT = "Redraw the supplied reference as one finished, high-quality {{style}} illustration. "
-    + "The character is a fictional adult.\n"
-    + "{{frame}}\n"
-    + "{{view}}\n"
-    // What the reference decides, for the shot: one without the face doesn't ask for the face kept.
-    + "{{fidelity}}\n"
-    + `${referenceFirst()}\n`
-    + "{{body}}\n"
-    + "{{posing}}\n"
-    + "{{selfie}}\n"
-    // Every shot already names its camera angle, or has it fixed by a mirror or a view from behind: inviting another undoes it.
-    + "Improve materials, textures, lighting, atmospheric depth and cinematic composition.\n"
-    + "{{guards}}\n"
-    + `${styleHold("{{style}}")}\n`
-    + "Exactly one standalone image: no collage, no panels, no extra characters, no new text (keep what is printed on the clothing).\n"
-    + `Pronouns: {{pronouns}}\n${NOTES_LABEL}: {{description}}\nPosition: {{pose}}\nSetting: {{background}}\n`
-    + "Demeanour, shown in expression and body language: {{attitude}}";
-
-/** Adds what's in the photo to a prompt the player wrote, since they can't know that in advance. Anything the prompt
- *  already places is left where they put it. */
-function withDetails(template: string, tagged?: boolean): string {
-    const has = (name: string) => template.includes(`{{${name}}}`);
-    const wearing = has("description") || has("tags");
-    if (tagged) {
-        // {{tags}} carries the pose; a prompt that only has {{description}} needs it added.
-        const posed = has("pose") || has("tags") || !wearing;
-        const missing = [wearing ? "" : "tags", posed ? "" : "pose", ...["attitude", "background"].filter(n => !has(n))].filter(n => !!n);
-        return [template, ...missing.map(n => `{{${n}}}`)].join(", ");
-    }
-    const lines = [
-        wearing ? "" : `${NOTES_LABEL}: {{description}}`,
-        has("pose") ? "" : "Position: {{pose}}",
-        has("attitude") ? "" : "Demeanour: {{attitude}}",
-        has("background") ? "" : "Setting: {{background}}",
-        has("pronouns") ? "" : "Pronouns: {{pronouns}}",
-    ].filter(l => !!l);
-    const body = `${has("body") ? "" : "\n\n{{body}}"}${has("selfie") ? "" : "\n\n{{selfie}}"}${has("frame") ? "" : "\n\n{{frame}}"}${has("view") ? "" : "\n\n{{view}}"}`;
-    return `${template}${body}${lines.length ? `\n\nFrom this photo:\n${referenceFirst()}\n${lines.join("\n")}` : ""}`;
-}
+import { Distance, Duo, duoCaptions, getDown } from "PhotoArt/duo";
 
 /** What went to a backend, to read afterwards in the flyout: the prompt, what was kept out, and each one's own tags if two. */
 function sentText(label: string, prompt: string, avoid: string, characters?: { prompt: string; avoid: string }[] | false): string {
@@ -440,69 +401,6 @@ export class PhotoArtModule extends BaseModule {
         } catch (error) {
             console.warn("LSCG: Photolab failed", error);
         }
-    }
-
-    /** The backend's own template if it has one, else the account's. The character is always stated to be an adult, and
-     *  a prompt with words for a child is never sent. */
-    private promptFor(job: PhotoJob, backend: PhotoBackend, angle = ""): string {
-        const prompt = this.buildPrompt(job, backend, angle);
-        // For OpenAI, by its API or in ChatGPT. Never for an exposed photo: that is not a picture of an outfit.
-        const openAi = backend === "openai" || (backend === "manual" && isChatGpt(backendConfig("manual").url ?? ""));
-        return forModeration(openAi && job.zone === "thighs" && job.level < ContentLevel.Exposed ? asOutfitShot(prompt) : prompt);
-    }
-
-    private buildPrompt(job: PhotoJob, backend: PhotoBackend, angle = ""): string {
-        const s = this.settings;
-        const written = backendConfig(backend).prompt || s.promptTemplate;
-        // The service's own look, if it has one, instead of the account's.
-        const ownStyle = backendConfig(backend).pictureStyle?.trim() || s.handOffStyle?.trim();
-        const style = ownStyle || DEFAULT_HANDOFF_STYLE;
-        const word = youthWord(`${written ?? ""}\n${style}`);
-        if (word) throw new PhotoError(`Your prompt or picture style says "${word}". Photolab doesn't send words for children; take it out.`);
-        const styled = (text: string) => text.replaceAll("{{style}}", style);
-        const own = written && styled(written);
-        const options = { style: ownStyle ?? "", keepDesign: s.keepDesign, keepBackground: s.keepBackground, creative: s.creative };
-        if (job.duo && !BACKENDS[backend].tagged) {
-            // Your own prompt is likely written for one, so it gets who's who added.
-            const prompt = own ? `${own}\n\n${duoDetails(job.values, job.duo)}` : duoPrompt(options, job.values, job.duo);
-            const filled = fillPrompt(prompt, { ...job.values, selfie: "", guards: job.values.guards.replace(ONE_CHARACTER, "") }).replace(/\n{3,}/g, "\n\n"); // that sentence is for one
-            return /\badults?\b/i.test(filled) ? filled : `${filled}\nThe characters are adults.`;
-        }
-        if (backend === "manual" && !own)
-            return handOffPrompt(options, job.values);
-        let template = own && (s.addDetails ?? true) ? withDetails(own, BACKENDS[backend].tagged) : own || styled(DEFAULT_PHOTO_PROMPT);
-        // Crafted names and descriptions are only in the long description; the tags cover the rest.
-        if (backend === "novelai" && !job.duo && backendConfig(backend).mode === "text" && s.craftText && !template.includes("{{description}}"))
-            template += ". In detail: {{description}}";
-        // Neither is a selfie, mirror or not, nor a picture of one part of someone.
-        if ((job.values.frame || job.duo) && BACKENDS[backend].tagged) template = template.replace("full body, ", "");
-        if (angle && !template.includes("{{angle}}")) template = `{{angle}}, ${template}`;
-        template = angle ? template.replaceAll("{{angle}}", angle) : template.replaceAll("{{angle}}, ", "").replaceAll("{{angle}}", "");
-        let values = job.values;
-        if (BACKENDS[backend].tagged) values = { ...values, attitude: values.mood };
-        // Tags can't point at a picture, so a custom room is left out of them.
-        if (BACKENDS[backend].tagged && values.customRoom)
-            values = { ...values, background: "", scene: values.scene.replace(` The setting is the ${values.background}.`, "") };
-        if (job.duo) {
-            // The shared prompt keeps the style and setting; each one's own tags go separately.
-            template = `duo, cowboy shot, ${template.replace("solo, ", "")}`;
-            values = {
-                ...values, guards: values.guards.replace(ONE_CHARACTER, ""), tags: "", held: "", attitude: "", pose: "", pronouns: "", description: "", body: "", selfie: "",
-                scene: `A selfie of two adults, the one on the right ${DISTANCES[job.duo.distance].words}.`,
-            };
-        }
-        // A tag model draws whoever and wherever it's told of, and there's no room in a picture of the toes for a standing woman in a room.
-        if (BACKENDS[backend].tagged && job.zone === "toes") {
-            template = template.replace("detailed background, high complexity, ", "");
-            values = { ...values, scene: "", background: "", pose: "", pronouns: "", attitude: "" };
-            if (backend === "novelai") values = { ...values, tags: values.tags.replace("toes, toe focus, foot focus, extreme close-up", "1.3::toes, toe focus, foot focus, extreme close-up ::") };
-        }
-        // NovelAI's weighting syntax: how they're held is what gets lost first.
-        if (backend === "novelai" && values.held) values = { ...values, tags: values.tags.replace(values.held, `1.2::${values.held} ::`) };
-        const prompt = fillPrompt(template, values).replace(/\n{3,}/g, "\n\n").replace(/(, ){2,}/g, ", ").replace(/, $/, "").trim(); // empty values leave gaps
-        // A prompt written without the guards still says it, for the models that draw a hand for someone else. Not for two in a picture.
-        const single = job.duo || BACKENDS[backend].tagged || prompt.includes(ONE_CHARACTER) ? prompt : `${prompt}\n${ONE_CHARACTER}`;
-        return BACKENDS[backend].statesAdult || /\badults?\b/i.test(single) ? single : `${single}\nThe character is an adult.`;
     }
 
     /** Called by the Take Photo activity, from inside a ServerSend hook: it must not throw or wait. Every photo is shown
@@ -916,7 +814,7 @@ export class PhotoArtModule extends BaseModule {
 
     private handOff(job: PhotoJob, backend: PhotoBackend): HandOff {
         const link = backendConfig(backend).url ?? "";
-        const prompt = this.promptFor(job, backend);
+        const { prompt } = this.compose(job, backend);
         // General advice a link can do without, least missed first. What says who they are and how it's framed stays.
         const style = backendConfig(backend).pictureStyle?.trim() || this.settings.handOffStyle?.trim() || DEFAULT_HANDOFF_STYLE;
         // The guards one at a time, quality (the last) first. The one character rule stays: nothing else says it.
@@ -938,18 +836,7 @@ export class PhotoArtModule extends BaseModule {
 
     /** The prompt and what to keep out of the picture, as they're sent to the backend. */
     private compose(job: PhotoJob, backend: PhotoBackend): { prompt: string; avoid: string } {
-        const config = backendConfig(backend);
-        // A redraw paints over the photo, so it can't change where the camera is.
-        // A close shot's framing fixes where the camera is ("from below" for feet): a random angle added to it, or a
-        // three-quarter view, pulls the whole figure back into the picture.
-        // None at all for the eyes, mouth or toes alone: a selfie's brings an arm, and the rest of them after it.
-        const angle = backend === "novelai" && !isBand(job.zone) && (job.duo || config.mode !== "redraw")
-            ? job.values.selfie || job.duo ? job.values.mirror ? MIRROR_ANGLE : SELFIE_ANGLE : job.values.frame ? undefined : cameraAngle(config.angle) : undefined;
-        return {
-            prompt: this.promptFor(job, backend, angle?.tags),
-            // With two, what to keep out differs between them.
-            avoid: job.duo ? angle?.avoid ?? "" : [job.values.avoid, BACKENDS[backend].tagged ? job.values.covers : "", angle?.avoid].filter(v => !!v).join(", "),
-        };
+        return composePrompt(job, backend, { settings: this.settings, config: backendConfig(backend) });
     }
 
     /** What a selfie would send to `backend` (the main one if none is given), shown in full and sent nowhere: for checking a prompt without
