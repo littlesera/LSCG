@@ -5,12 +5,18 @@ import { DomSettingsHost } from "./domSettingsHost";
 import { Button, ButtonRow, CheckboxRow, Chip, ChipTone, Expando, KitContext, Notice, openDialog, SectionLabel, SelectRow, Tabs, TextRow } from "Dom/kit";
 import { cleanOwnText, CONTENT_LEVEL_NAMES, ContentLevel } from "PhotoArt/describe";
 import { BackendConfig, BACKENDS } from "PhotoArt/providers";
-import { accountVault, backendConfig, backendDisabled, contentLimit, forgetSecrets, keepsLocal, keyStatus, KeyItemState, KeyState, needsUnlock, setKeepLocal, saveSecrets, setBackendValue, setShareValue, shareConfig, unlockSecrets } from "PhotoArt/localConfig";
+import { keepsLocal } from "PhotoArt/accountBlock";
+import { backendConfig, backendDisabled, setBackendValue, setShareValue, shareConfig } from "PhotoArt/localConfig";
+import { accountVault, forgetSecrets, keyStatus, KeyItemState, KeyState, needsUnlock, setKeepLocal, saveSecrets, unlockSecrets } from "PhotoArt/secrets";
 import { removeUpload, ShareConfig, uploadPhoto } from "PhotoArt/share";
 import { s3Configured } from "PhotoArt/s3";
 import { base64ToBlob } from "PhotoArt/providers";
-import { DEFAULT_HANDOFF_STYLE, photoPanel } from "PhotoArt/panel";
-import { choosePhotoLevel, DEFAULT_PHOTO_PROMPT, memberIdsOf, PHOTO_LEVEL_LABELS, PHOTO_LEVELS, photoLevelChosen, PhotoLevel, PhotoArtModule } from "Modules/photo-art";
+import { photoPanel } from "PhotoArt/panel";
+import { backendState, contentLimit } from "PhotoArt/backendStatus";
+import { DEFAULT_PHOTO_PROMPT } from "PhotoArt/prompt";
+import { DEFAULT_HANDOFF_STYLE } from "PhotoArt/quality";
+import { PhotoArtModule } from "Modules/photo-art";
+import { choosePhotoLevel, memberIdsOf, PHOTO_LEVEL_LABELS, PHOTO_LEVELS, photoLevelChosen, PhotoLevel } from "PhotoArt/permission";
 import { PHOTO_ZONES, PhotoZone, ZONE_NOUN } from "PhotoArt/framing";
 import { addBackend, backendList, makeMain, removeBackend, reorderBackends, unlisted } from "PhotoArt/backendList";
 
@@ -182,7 +188,10 @@ export class GuiPhotoArt extends GuiSubscreen {
 	private backendList(ctx: KitContext): HTMLElement {
 		const s = this.settings;
 		const rows = new Map<PhotoBackend, HTMLElement>((Object.keys(FIELDS) as PhotoBackend[]).map(id => [id, Expando(ctx, {
-			summary: () => `${BACKENDS[id].label}${backendList(s)[0] === id ? " (main)" : ""}${backendDisabled(id) ? " - off" : BACKENDS[id].configured(backendConfig(id)) ? "" : " - not set up yet"}`,
+			summary: () => {
+				const state = backendState(id, s);
+				return `${BACKENDS[id].label}${state.main ? " (main)" : ""}${state.off ? " - off" : state.setUp ? "" : " - not set up yet"}`;
+			},
 			content: [
 				CheckboxRow(ctx, {
 					label: "Send to this backend",
@@ -295,7 +304,7 @@ export class GuiPhotoArt extends GuiSubscreen {
 						}, (error: Error) => {
 							status.textContent = error.message;
 						}).finally(() => { send.disabled = false; });
-					});
+					}, { class: "lscg-kit-dialog-button" });
 					return [Notice(`Sends a photo of you to ${label}, as a real one would be sent. It costs the same.`), send, status];
 				}),
 			}),
@@ -315,7 +324,7 @@ export class GuiPhotoArt extends GuiSubscreen {
 						navigator.clipboard.writeText(box.value).then(
 							() => { copied.textContent = "Copied."; },
 							() => { box.select(); copied.textContent = "Couldn't copy: it's selected, press Ctrl+C."; });
-					}), copied];
+					}, { class: "lscg-kit-dialog-button" }), copied];
 				}),
 			}),
 		];

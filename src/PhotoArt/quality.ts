@@ -37,3 +37,13 @@ export const PERSPECTIVE_GUARD_CLOSE = "Perspective: draw the whole picture from
 
 /** The same for models that take tags for what to leave out. */
 export const PERSPECTIVE_AVOID = "bad perspective, distorted perspective, fisheye, floating";
+
+/** What a prompt written in sentences takes from the account's settings. */
+export interface HandOffPromptOptions {
+    style: string;
+    keepDesign: boolean;
+    keepBackground: boolean;
+    creative: boolean;
+}
+
+export const DEFAULT_HANDOFF_STYLE = "semi-realistic painterly";
