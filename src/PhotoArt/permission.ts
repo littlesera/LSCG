@@ -86,7 +86,6 @@ export function photoAccessFor(sender: Character): boolean {
     return decision === "ask" ? Player.FriendList?.includes(id) ?? false : decision;
 }
 
-
 /** `what` is the themed thing found, or for another reason a whole sentence of its own. */
 export const barredReason = (what: string) => what.startsWith("Photolab ") ? what : `Photolab doesn't send photos with age-play or school themes (${what}).`;
 
