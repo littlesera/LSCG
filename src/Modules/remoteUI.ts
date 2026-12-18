@@ -83,6 +83,12 @@ export class RemoteUIModule extends BaseModule {
         return !!C.LSCG;
     }
 
+    /** Whether the remote button is on the canvas, to draw and to click: the profile is on the canvas (before R134), and it's another
+     *  player who has LSCG. Where the profile is page elements, the button is one of them, and nothing is at this spot of the canvas. */
+    private canvasButtonUsed(C: OtherCharacter | PlayerCharacter | null): boolean {
+        return !this.sheetIsDom && !!C && !C.IsPlayer() && this.characterHasMod(C as OtherCharacter);
+    }
+
     load(): void {
         hookFunction("InformationSheetLoad", 10, async (args, next) => {
 			const ret = next(args);
@@ -107,7 +113,7 @@ export class RemoteUIModule extends BaseModule {
 			(<any>window).LSCG_REMOTE_WINDOW_OPEN = false;
 			next(args);
 			const C = this.getInformationSheetCharacter();
-            if (!this.sheetIsDom && !!C && this.characterHasMod(C as OtherCharacter) && !C.IsPlayer()) {
+            if (this.canvasButtonUsed(C)) {
                 const playerHasAccessToCharacter = this.playerHasAccessToCharacter(C as OtherCharacter);
                 DrawButton(90, 60, 60, 60, "", (playerHasAccessToCharacter && !this.playerIsRestrained) ? "White" : "#ddd", "", playerHasAccessToCharacter ? (this.playerIsRestrained ? "Cannot access while restrained" : "LSCG Remote Settings") : "Needs BC item permission", !playerHasAccessToCharacter || this.playerIsRestrained);
                 DrawImageResize(ICONS.REMOTE, 95, 65, 50, 50);
@@ -121,7 +127,7 @@ export class RemoteUIModule extends BaseModule {
 
 			const C = this.getInformationSheetCharacter();
             const playerHasAccessToCharacter = this.playerHasAccessToCharacter(C as OtherCharacter);
-			if (MouseIn(90, 60, 60, 60) && playerHasAccessToCharacter && !this.playerIsRestrained) {
+			if (this.canvasButtonUsed(C) && MouseIn(90, 60, 60, 60) && playerHasAccessToCharacter && !this.playerIsRestrained) {
                 this.currentSubscreen = new RemoteMainMenu(this, C as OtherCharacter);
 			} else {
 				return next(args);
