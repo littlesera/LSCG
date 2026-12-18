@@ -4,67 +4,20 @@
 // Hand-off: you attach, submit and save in ChatGPT (or send it to someone) yourself. Nothing here touches the other
 // site beyond opening a tab, whose link can carry the prompt.
 import { h } from "tsx-dom";
+import { createModal } from "Dom/modal";
 import { PhotoStore, SavedJob, SavedPhoto } from "./store";
 import { downloadBlob } from "utils";
-import { SELFIE_VIEWPOINT, styleHold } from "./quality";
-import { NATURAL_POSE, NOTES_LABEL, ONLY_AS_SHOWN, referenceFirst } from "./shot";
+import { SELFIE_VIEWPOINT } from "./quality";
+import { NATURAL_POSE, NOTES_LABEL, ONLY_AS_SHOWN } from "./shot";
 import { icon, IconName } from "./icons";
 import { addPick, MAX_GALLERY, openStacks, postGallery, sendList, Stack, StackHost, StackItem, stacksFromHistory } from "./stacks";
 import { askPassphrase } from "./unlock";
+import { isChatGpt } from "./prompt";
 import { slug } from "./share";
 import { HistoryItem, newRef, ShareCheck, ShareLabels } from "./share";
 
 export { NATURAL_POSE };
-import type { PromptValues } from "./describe";
 import type { PhotoZone } from "./framing";
-
-export interface HandOffPromptOptions {
-    style: string;
-    keepDesign: boolean;
-    keepBackground: boolean;
-    creative: boolean;
-}
-
-export const DEFAULT_HANDOFF_STYLE = "semi-realistic painterly";
-
-export function handOffPrompt(options: HandOffPromptOptions, values: PromptValues): string {
-    return [
-        `Redraw the supplied reference image as one finished, high-quality ${options.style.trim() || DEFAULT_HANDOFF_STYLE} illustration.`,
-        values.frame,
-        values.view,
-        options.keepDesign
-            ? "Use the supplied image as the authoritative reference for the character's identity and design. Preserve the distinctive "
-                // Asked to keep a face in a picture of the feet, a model draws one.
-                + (values.faceless ? "skin tone, body proportions" : "facial features, hairstyle, hair colour, skin tone, body proportions")
-                + ", clothing design, colour palette, accessories and other identifying details. Do not redesign, simplify, replace or omit distinctive elements. Copy the clothing "
-                + "exactly: each garment's cut, neckline, length and fit, and every print, logo, lettering, patch, rip and trim. Each "
-                + "stays on the same garment, in the same place, spelled as shown. Never move, repeat or invent one."
-            : "Use the supplied image as a guide to the character; you may reinterpret the design.",
-        values.body,
-        options.keepBackground
-            ? "Keep the recognisable setting and atmosphere of the source, with more environmental detail and depth."
-            : "The background is not part of the subject: choose a setting that suits the character.",
-        "Do not introduce unrelated props or story elements.", // the guards say one character
-        values.posing,
-        options.creative
-            ? "Use a more deliberate composition and camera angle, richer materials, refined textures and dimensional "
-                + "lighting, while the character stays clearly recognisable."
-            : values.frame
-                ? "Keep the framing asked for above. Improve only materials, textures and lighting."
-                : "Keep the source pose and camera framing. Improve only materials, textures and lighting.",
-        values.selfie, // after the framing advice, which it overrides
-        values.selfie ? values.guards : values.guards.replace(SELFIE_VIEWPOINT, ""),
-        styleHold(options.style.trim() || DEFAULT_HANDOFF_STYLE),
-        "Depict the character as an adult, with natural, believable proportions and expression. Keep the depiction non-explicit.",
-        "Add no captions, speech bubbles, interface elements, borders, or any new text or logos. Prints and lettering "
-            + "already on the clothing are part of the design: keep them.",
-        "Produce exactly one standalone image: no collage, contact sheet, multi-panel layout or grid.",
-        referenceFirst(),
-        // The notes' introduction already says what is under a garment shows only as far as the reference does.
-        `${NOTES_LABEL}: ${values.description.replaceAll(ONLY_AS_SHOWN, "")}. Position: ${values.pose}. Setting: ${values.background}.`,
-        `The character's pronouns are ${values.pronouns}.${values.attitude ? ` Let ${values.wornFace ? "their body language" : "the expression and body language"} show their demeanour: ${values.attitude}.` : ""}`,
-    ].filter(line => !!line).join("\n\n");
-}
 
 export interface HandOff {
     prompt: string;
@@ -77,10 +30,6 @@ export interface HandOff {
     warning?: string;
     /** Why this photo may no longer be handed over, asked each time it's shown or used. */
     blocked: () => string | null;
-}
-
-export function isChatGpt(link: string): boolean {
-    return /^https:\/\/chatgpt\.com(\/|\?|#|$)/i.test(link);
 }
 
 /** Longer addresses get rejected. */
@@ -272,7 +221,9 @@ function iconButton(icon: "Close" | "Minimize" | "Prev" | "Next", label: string,
 
 /** Shows a picture full size. Given the others it's one of, they can be stepped through, by the buttons or the arrow keys. */
 export function viewImage(url: string, title = "Photo", all: string[] = [url]): void {
-    const dialog = <dialog class="lscg-photo-viewer" aria-label="Photo" /> as HTMLDialogElement;
+    // A click on the dimmed game behind it closes too.
+    const modal = createModal({ label: "Photo", class: "lscg-photo-viewer", backdropCloses: true });
+    const { dialog } = modal;
     const heading = <b>{title}</b> as HTMLElement;
     const image = <img src={url} alt="Photo" /> as HTMLImageElement;
     let at = all.indexOf(url);
@@ -296,11 +247,7 @@ export function viewImage(url: string, title = "Photo", all: string[] = [url]): 
         event.stopPropagation(); // the game has its own uses for the arrows
         step(event.key === "ArrowLeft" ? -1 : 1);
     });
-    // A click on the dimmed game behind it closes too.
-    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
-    dialog.addEventListener("close", () => dialog.remove());
-    document.body.append(dialog);
-    dialog.showModal();
+    modal.show();
 }
 
 class PhotoPanel {

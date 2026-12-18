@@ -1,5 +1,6 @@
 // Asks for the passphrase that opens the keys saved with the account, for a browser that has none yet.
 import { h } from "tsx-dom";
+import { createModal } from "Dom/modal";
 
 export interface UnlockPrompt {
     title: string;
@@ -12,7 +13,9 @@ export interface UnlockPrompt {
 }
 
 export function askPassphrase({ title, message, unlock, unlocked, other = [] }: UnlockPrompt): HTMLDialogElement {
-    const dialog = <dialog class="lscg-photo-viewer lscg-photo-unlock" aria-label={title} /> as HTMLDialogElement;
+    // What's typed here is not for the game, which listens for keys on the whole page.
+    const modal = createModal({ label: title, class: "lscg-photo-viewer lscg-photo-unlock", isolateKeys: true });
+    const { dialog } = modal;
     const input = <input type="password" autocomplete="off" aria-label="Passphrase" placeholder="Passphrase" /> as HTMLInputElement;
     const note = <div class="lscg-photo-note" role="status" /> as HTMLElement;
     const go = <button type="button" class="lscg-photo-button" onClick={() => submit()}>Unlock</button> as HTMLButtonElement;
@@ -25,8 +28,6 @@ export function askPassphrase({ title, message, unlock, unlocked, other = [] }: 
         });
     };
     input.addEventListener("keydown", event => { if (event.key === "Enter") submit(); });
-    // What's typed here is not for the game, which listens for keys on the whole page.
-    dialog.addEventListener("keydown", event => event.stopPropagation());
     dialog.append(
         <div class="lscg-photo-header"><b>{title}</b>
             <button type="button" class="lscg-photo-button lscg-photo-icon lscg-photo-icon-close" aria-label="Close" title="Close"
@@ -37,9 +38,7 @@ export function askPassphrase({ title, message, unlock, unlocked, other = [] }: 
         ...other.map(({ label, run }) => <button type="button" class="lscg-photo-button" onClick={() => { run(); dialog.close(); }}>{label}</button> as HTMLElement),
         note,
     );
-    dialog.addEventListener("close", () => dialog.remove());
-    document.body.append(dialog);
-    dialog.showModal();
+    modal.show();
     input.focus();
     return dialog;
 }

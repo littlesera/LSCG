@@ -1062,13 +1062,52 @@
 .lscg-photo-viewer.lscg-photo-unlock {
 	width: min(92dvw, 24em);
 
-	input,
-	.lscg-photo-button,
-	.lscg-photo-note {
+	// Everything is one gap from what's next to it, and from the edge: no margins of their own to add up.
+	&[open] {
+		display: flex;
+		flex-direction: column;
+		gap: var(--lscg-photo-gap);
+	}
+
+	p {
+		margin: 0;
+	}
+
+	// The close cross keeps its own size, and the title takes the rest of the row.
+	.lscg-photo-header .lscg-photo-icon {
+		width: var(--lscg-photo-icon-size);
+	}
+
+	// Like BC's own text boxes.
+	input {
+		background-color: var(--lscg-background-color);
+		border: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+		border-radius: 0;
 		box-sizing: border-box;
-		display: block;
+		color: var(--lscg-text-color);
+		font: inherit;
+		min-height: var(--lscg-photo-icon-size);
+		padding: 0.2em 0.6em;
 		width: 100%;
-		margin-top: var(--lscg-photo-gap);
+
+		&::placeholder {
+			color: var(--lscg-text-color);
+			opacity: 0.5;
+		}
+
+		&:focus-visible {
+			outline: max(1px, var(--lscg-border-width)) solid var(--lscg-border-color);
+			outline-offset: 1px;
+		}
+	}
+
+	// The buttons under the box run the width of it.
+	> .lscg-photo-button {
+		width: 100%;
+	}
+
+	.lscg-photo-note:empty {
+		display: none;
 	}
 }
 
