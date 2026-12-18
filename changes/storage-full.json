@@ -1,0 +1,5 @@
+{
+    "kind": "fix",
+    "title": "LSCG loads when the browser's storage is full",
+    "summary": "A browser with no room left for a settings backup (shared by every mod on the page) no longer stops LSCG from loading or from saving your settings to your account."
+}

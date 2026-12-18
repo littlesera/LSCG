@@ -1,5 +1,5 @@
 import { h } from "tsx-dom";
-import { ExportSettings, GetDataSizeReport, hookFunction, ImportSettings, isObject, parseFromBase64, parseFromUTF16, sendLSCGBeep, settingsSave } from "./utils";
+import { ExportSettings, GetDataSizeReport, hookFunction, ImportSettings, isObject, keepSettingsBackup, parseFromBase64, parseFromUTF16, sendLSCGBeep, settingsSave } from "./utils";
 import { ConfiguredActivities, CraftableItemSpellNames, DrugKeywords, getModule, HypnoTriggers, modules, NetgunKeywords, Outfits, registerModule } from "modules";
 import { SettingsModel } from "Settings/Models/settings";
 import { HypnoModule } from "./Modules/hypno";
@@ -115,7 +115,7 @@ function init() {
 		if (!parsed) {
 			throw new Error("LSCG: Failed to load corrupted server data.");
 		}
-		localStorage.setItem(`LSCG_${Player.MemberNumber}_Backup`, settings);
+		keepSettingsBackup(settings);
 		Player.LSCG = parsed || {} as SettingsModel;
 		// Clean old settings
 		if (hasExtendedOnlineSettings(Player) && Player.OnlineSettings.LSCG) {

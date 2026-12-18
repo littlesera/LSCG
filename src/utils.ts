@@ -319,6 +319,31 @@ export function getRandomEntry<T>(arr: T[]) {
 	return arr[getRandomInt(arr.length)];
 }
 
+let backupWarned = false;
+
+/** Keeps a copy of the settings in this browser, in case the server's goes missing. Best effort, and says whether it was kept: the
+ *  browser's storage is one small space shared by every mod on the page, and when it's full the copy is skipped, never the login
+ *  or the save that called for it. The old copy may be what's taking the room, and one left behind would be restored in place
+ *  of newer settings, so a copy that can't be replaced is dropped. */
+export function keepSettingsBackup(settings: string): boolean {
+    const key = `LSCG_${Player.MemberNumber}_Backup`;
+    try {
+        localStorage.setItem(key, settings);
+        return true;
+    } catch {
+        // Try again with the old copy gone.
+    }
+    try {
+        localStorage.removeItem(key);
+        localStorage.setItem(key, settings);
+        return true;
+    } catch (error) {
+        if (!backupWarned) console.warn("LSCG: Couldn't keep a backup of the settings in this browser; its storage is full.", error);
+        backupWarned = true;
+        return false;
+    }
+}
+
 let pendingPublish = false;
 
 const executeSettingsSave = () => {
@@ -330,7 +355,7 @@ const executeSettingsSave = () => {
     }
 
     Player.ExtensionSettings.LSCG = LZString.compressToBase64(JSON.stringify(Player.LSCG));
-    localStorage.setItem(`LSCG_${Player.MemberNumber}_Backup`, Player.ExtensionSettings.LSCG);
+    keepSettingsBackup(Player.ExtensionSettings.LSCG);
 
     // try {
 	// 	let cleaned = CleanDefaultsFromSettings(Player.LSCG);
@@ -450,7 +475,8 @@ export function handleImportString(val: string): boolean {
 	if (!val) return false;
 	try {
 		const oldSettings = structuredClone(Player.LSCG);
-		localStorage.setItem(`LSCG_${Player.MemberNumber}_Backup`, LZString.compressToBase64(JSON.stringify(oldSettings)));
+		// Importing overwrites what's there, so it isn't done without a copy of it to restore.
+		if (!keepSettingsBackup(LZString.compressToBase64(JSON.stringify(oldSettings)))) return false;
 		const parsed = parseFromBase64<SettingsModel>(val);
 		if (!!parsed && !!parsed.GlobalModule) {
 			if (lt(parsed.Version, LSCG_VERSION)) {

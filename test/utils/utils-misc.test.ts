@@ -40,6 +40,7 @@ import {
 	isHair,
 	isOutfitEditorCharacter,
 	isSkin,
+	keepSettingsBackup,
 	parseFromBase64,
 	removeAllHooksByModule,
 	stringIsCompressedItemBundleArray,
@@ -150,6 +151,45 @@ describe("settings export / import", () => {
 		expect(player().LSCG.GlobalModule.enabled).toBe(false);
 		expect(player().LSCG.CollarModule).toEqual({ stats: { count: 2 }, chokeLevel: 2 });
 		expect(localStorage.getItem("LSCG_1_Backup")).toBeTruthy();
+	});
+
+	describe("when the browser's storage is full", () => {
+		const full = () => new DOMException("Setting the value exceeded the quota.", "QuotaExceededError");
+		const KEY = "LSCG_1_Backup";
+
+		afterEach(() => {
+			vi.restoreAllMocks();
+		});
+
+		it("keepSettingsBackup keeps a copy under the account's key, and says so", () => {
+			expect(keepSettingsBackup("new")).toBe(true);
+			expect(localStorage.getItem(KEY)).toBe("new");
+		});
+
+		it("keepSettingsBackup tries again with the old copy gone, which may be what filled it", () => {
+			localStorage.setItem(KEY, "old");
+			// Full while the old copy is there, with room once it's removed.
+			vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw full(); });
+			expect(keepSettingsBackup("new")).toBe(true);
+			expect(localStorage.getItem(KEY)).toBe("new");
+		});
+
+		it("keepSettingsBackup gives up without throwing, and leaves no old copy to be restored over newer settings", () => {
+			localStorage.setItem(KEY, "old");
+			vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw full(); });
+			vi.spyOn(console, "warn").mockImplementation(() => undefined);
+			expect(keepSettingsBackup("new")).toBe(false);
+			expect(localStorage.getItem(KEY)).toBeNull();
+		});
+
+		it("handleImportString doesn't overwrite settings it couldn't make a copy of", () => {
+			player().LSCG = settings();
+			vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw full(); });
+			vi.spyOn(console, "warn").mockImplementation(() => undefined);
+			const incoming = { ...settings(), GlobalModule: { enabled: false } };
+			expect(handleImportString(g.LZString.compressToBase64(JSON.stringify(incoming)))).toBe(false);
+			expect(player().LSCG.GlobalModule.enabled).not.toBe(false);
+		});
 	});
 
 	it("handleImportString rejects older versions, junk and missing GlobalModule", () => {
