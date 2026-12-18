@@ -2534,6 +2534,28 @@ describe("sending", () => {
 				test.mockRestore();
 			});
 
+			it("says on the backend tab when a change couldn't be kept because the browser's storage is full", () => {
+				addBackend(photos.settings, "openai");
+				page.Unload();
+				page.Load();
+				const keyBox = () => Array.from(backendsTab().querySelectorAll<HTMLInputElement>(".lscg-photo-backends > details input[type=password]"))[0];
+				expect(host().textContent).not.toContain("Browser storage is full");
+				const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("exceeded the quota", "QuotaExceededError"); });
+				vi.spyOn(console, "warn").mockImplementation(() => undefined);
+				keyBox().value = "sk-new";
+				keyBox().dispatchEvent(new Event("change", { bubbles: true }));
+				expect(host().textContent).toContain("Browser storage is full");
+				expect(host().textContent).toContain("can't be kept");
+				expect(backendConfig("openai").key).not.toBe("sk-new");
+				// Once there's room again, the next change is kept, and the warning goes.
+				full.mockRestore();
+				keyBox().value = "sk-new";
+				keyBox().dispatchEvent(new Event("change", { bubbles: true }));
+				expect(host().textContent).not.toContain("Browser storage is full");
+				expect(backendConfig("openai").key).toBe("sk-new");
+				vi.restoreAllMocks();
+			});
+
 			it("makes one the main one, or removes it, from inside its row", () => {
 				addBackend(photos.settings, "openai");
 				page.Unload();
