@@ -2,7 +2,7 @@
 // passphrase: what's locked and what's changed since, saving, opening and forgetting it, and whether to ask for the passphrase on logging in.
 import type { PhotoBackend } from "Settings/Models/photoArt";
 import { accountOn, photoSettings, readAccount, saveSettings, updateAccount, writeAccount, isSynced, keepsLocal } from "./accountBlock";
-import { migrateShare, saveStoredBackends, saveStoredShare, shareConfig, storedBackends, storedShare } from "./localConfig";
+import { migrateShare, saveStoredBackends, saveStoredShare, shareConfig, storedBackends, storedShare, writeLocal } from "./localConfig";
 import { BackendConfig, BACKENDS, PhotoError } from "./providers";
 import { openVault, sealVault, Vault, VaultSecrets, VaultValues } from "./vault";
 
@@ -13,8 +13,8 @@ export function setKeepLocal(on: boolean): void {
     const settings = photoSettings();
     if (!settings || !!settings.keepLocal === on) return;
     if (on) {
-        // What's here already is what's in use, so it stays.
-        saveStoredShare({ ...readAccount().share, ...storedShare() });
+        // What's here already is what's in use, so it stays. Nothing comes off the account until it's safely here.
+        if (!saveStoredShare({ ...readAccount().share, ...storedShare() })) return;
         writeAccount({});
         setSavedMark(undefined);
         settings.keepLocal = true;
@@ -61,8 +61,9 @@ const noAskKey = () => `LSCG_${Player.MemberNumber}_PhotoNoAsk`;
 /** Whether to ask for the passphrase on logging in: there's something to unlock, and they haven't said not to ask here. */
 export const asksToUnlock = (): boolean => needsUnlock() && !localStorage.getItem(noAskKey());
 
+/** If there's no room to remember it, it's asked again next time. */
 export function stopAskingToUnlock(): void {
-    localStorage.setItem(noAskKey(), "1");
+    writeLocal(noAskKey(), "1");
 }
 
 /** The sharing keys are saved with the account, and this browser has none yet: a passphrase unlocks them. */
@@ -107,7 +108,7 @@ function savedMark(): { [part: string]: number } {
 }
 
 function setSavedMark(secrets: VaultSecrets | undefined): void {
-    if (secrets) localStorage.setItem(markKey(), JSON.stringify(fingerprints(secrets)));
+    if (secrets) writeLocal(markKey(), JSON.stringify(fingerprints(secrets)));
     else localStorage.removeItem(markKey());
 }
 
@@ -178,13 +179,13 @@ export async function unlockSecrets(passphrase: string): Promise<void> {
     // What the copy holds, as this browser would list it, to compare against from now on.
     const held: Record<string, VaultValues> = {};
     for (const [id, cfg] of Object.entries(backends ?? {})) if (id in BACKENDS) held[id] = plainValues(cfg);
-    setSavedMark({ backends: held, share: Object.fromEntries(Object.entries(plainValues(share)).filter(([k]) => !isSynced(k))) });
     const stored = storedBackends();
     for (const [id, cfg] of Object.entries(backends ?? {}))
         if (id in BACKENDS) stored[id as PhotoBackend] = { ...stored[id as PhotoBackend], ...plainValues(cfg) } as BackendConfig;
-    saveStoredBackends(stored);
     const kept = Object.fromEntries(Object.entries(plainValues(share)).filter(([k]) => !isSynced(k)));
-    saveStoredShare({ ...storedShare(), ...kept });
+    if (!saveStoredBackends(stored) || !saveStoredShare({ ...storedShare(), ...kept }))
+        throw new PhotoError("Your keys were unlocked, but this browser has no room to keep them: its storage is full. Free some space (other mods' data, or sites you don't use) and unlock again.");
+    setSavedMark({ backends: held, share: Object.fromEntries(Object.entries(plainValues(share)).filter(([k]) => !isSynced(k))) });
 }
 
 /** Takes the locked copy off the account. What's in this browser stays. */
