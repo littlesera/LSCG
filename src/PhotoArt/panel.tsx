@@ -4,6 +4,7 @@
 // Hand-off: you attach, submit and save in ChatGPT (or send it to someone) yourself. Nothing here touches the other
 // site beyond opening a tab, whose link can carry the prompt.
 import { h } from "tsx-dom";
+import { createModal } from "Dom/modal";
 import { PhotoStore, SavedJob, SavedPhoto } from "./store";
 import { downloadBlob } from "utils";
 import { SELFIE_VIEWPOINT } from "./quality";
@@ -220,7 +221,9 @@ function iconButton(icon: "Close" | "Minimize" | "Prev" | "Next", label: string,
 
 /** Shows a picture full size. Given the others it's one of, they can be stepped through, by the buttons or the arrow keys. */
 export function viewImage(url: string, title = "Photo", all: string[] = [url]): void {
-    const dialog = <dialog class="lscg-photo-viewer" aria-label="Photo" /> as HTMLDialogElement;
+    // A click on the dimmed game behind it closes too.
+    const modal = createModal({ label: "Photo", class: "lscg-photo-viewer", backdropCloses: true });
+    const { dialog } = modal;
     const heading = <b>{title}</b> as HTMLElement;
     const image = <img src={url} alt="Photo" /> as HTMLImageElement;
     let at = all.indexOf(url);
@@ -244,11 +247,7 @@ export function viewImage(url: string, title = "Photo", all: string[] = [url]): 
         event.stopPropagation(); // the game has its own uses for the arrows
         step(event.key === "ArrowLeft" ? -1 : 1);
     });
-    // A click on the dimmed game behind it closes too.
-    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
-    dialog.addEventListener("close", () => dialog.remove());
-    document.body.append(dialog);
-    dialog.showModal();
+    modal.show();
 }
 
 class PhotoPanel {

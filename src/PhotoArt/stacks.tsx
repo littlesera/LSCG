@@ -2,6 +2,7 @@
 // one is what's on the player's own host (grouped by the name a photo and its pictures share). It only lists and posts:
 // nothing here is downloaded, changed or deleted.
 import { h } from "tsx-dom";
+import { createModal } from "Dom/modal";
 import { galleryLink, linkMessages } from "./gallery";
 import { icon } from "./icons";
 import type { HistoryItem } from "./share";
@@ -276,7 +277,8 @@ export async function postGallery(host: PhotoSender, items: StackItem[], to: num
 }
 
 export function openStacks(host: StackHost): void {
-    const dialog = <dialog class="lscg-photo-viewer lscg-photo-stacks" aria-label="Camera roll" /> as HTMLDialogElement;
+    const modal = createModal({ label: "Camera roll", class: "lscg-photo-viewer lscg-photo-stacks" });
+    const { dialog } = modal;
     const note = <div class="lscg-photo-note" role="status" /> as HTMLElement;
     const grid = <div class="lscg-photo-stack-grid" /> as HTMLElement;
     const canvas = <div class="lscg-photo-stack-canvas" /> as HTMLElement;
@@ -642,8 +644,7 @@ export function openStacks(host: StackHost): void {
         event.preventDefault();
         closeMenu();
     });
-    dialog.addEventListener("close", () => { loading = -1; unwatch?.(); host.closed?.(); resizing?.disconnect(); dialog.remove(); });
-    document.body.append(dialog);
-    dialog.showModal();
+    dialog.addEventListener("close", () => { loading = -1; unwatch?.(); host.closed?.(); resizing?.disconnect(); });
+    modal.show();
     load();
 }
