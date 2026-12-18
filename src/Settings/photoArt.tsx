@@ -15,7 +15,8 @@ import { photoPanel } from "PhotoArt/panel";
 import { backendState, contentLimit } from "PhotoArt/backendStatus";
 import { DEFAULT_PHOTO_PROMPT } from "PhotoArt/prompt";
 import { DEFAULT_HANDOFF_STYLE } from "PhotoArt/quality";
-import { choosePhotoLevel, memberIdsOf, PHOTO_LEVEL_LABELS, PHOTO_LEVELS, photoLevelChosen, PhotoLevel, PhotoArtModule } from "Modules/photo-art";
+import { PhotoArtModule } from "Modules/photo-art";
+import { choosePhotoLevel, memberIdsOf, PHOTO_LEVEL_LABELS, PHOTO_LEVELS, photoLevelChosen, PhotoLevel } from "PhotoArt/permission";
 import { PHOTO_ZONES, PhotoZone, ZONE_NOUN } from "PhotoArt/framing";
 import { addBackend, backendList, makeMain, removeBackend, reorderBackends, unlisted } from "PhotoArt/backendList";
 

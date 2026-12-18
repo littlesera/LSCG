@@ -1,7 +1,8 @@
 // Photolab: who may be photographed, what may be sent where, what each backend is sent, and where keys are kept.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CoreModule } from "Modules/core";
-import { canSendPhotoOf, choosePhotoLevel, photoAccessPending, PhotoArtModule, PhotoJob, photoLevelChosen, settlePhotoAccess } from "Modules/photo-art";
+import { PhotoArtModule, PhotoJob } from "Modules/photo-art";
+import { canSendPhotoOf, choosePhotoLevel, photoAccessPending, photoLevelChosen, settlePhotoAccess } from "PhotoArt/permission";
 import { ASK_TIMEOUT_MS, forgetPhotoAccess } from "PhotoArt/access";
 import { cleanOwnText, colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, selfOf, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf } from "PhotoArt/describe";
 import { ANATOMY_AVOID } from "PhotoArt/anatomy";
