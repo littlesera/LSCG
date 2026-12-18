@@ -1,7 +1,8 @@
 // Photolab: who may be photographed, what may be sent where, what each backend is sent, and where keys are kept.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CoreModule } from "Modules/core";
-import { PhotoArtModule, PhotoJob } from "Modules/photo-art";
+import { PhotoArtModule } from "Modules/photo-art";
+import { PhotoJob } from "PhotoArt/delivery";
 import { canSendPhotoOf, choosePhotoLevel, photoAccessPending, photoLevelChosen, settlePhotoAccess } from "PhotoArt/permission";
 import { ASK_TIMEOUT_MS, forgetPhotoAccess } from "PhotoArt/access";
 import { cleanOwnText, colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, selfOf, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf } from "PhotoArt/describe";
@@ -341,7 +342,7 @@ describe("content level", () => {
 			expect(promptFor(backend)).not.toMatch(/crotchless/i);
 		}
 		// A tag model is also told what to keep out; a service that moderates isn't sent the word at all.
-		const avoidFor = (backend: string) => (photos as unknown as { compose(j: PhotoJob, b: string): { avoid: string } }).compose(job, backend).avoid;
+		const avoidFor = (backend: string) => composePrompt(job, backend as PhotoBackend, { settings: photos.settings, config: backendConfig(backend as PhotoBackend) }).avoid;
 		expect(avoidFor("novelai")).toContain("cut-away skirt");
 		expect(avoidFor("openai")).not.toMatch(/crotchless|upskirt/);
 		// Wearing nothing open, nothing extra is kept out.
@@ -2206,7 +2207,7 @@ describe("sending", () => {
 	});
 
 	it("makes no request for a photo over the limit", async () => {
-		await expect(photos.send(job({ level: ContentLevel.Restrained }), "openai")).rejects.toThrow("over the limit");
+		await expect(photos.delivery.send(job({ level: ContentLevel.Restrained }), "openai")).rejects.toThrow("over the limit");
 		put(player(), "ItemArms", "HempRope");
 		photos.OnPhoto(player() as unknown as Character, PNG);
 		expect(document.body.textContent).toContain("Not sent to OpenAI");
@@ -2551,7 +2552,7 @@ describe("sending", () => {
 		fetchMock.mockImplementation(async () => json({ data: [{ b64_json: "aGVsbG8=" }] }));
 		const sentPrompt = async (template: string) => {
 			photos.settings.promptTemplate = template;
-			await photos.send(job(), "openai");
+			await photos.delivery.send(job(), "openai");
 			return (fetchMock.mock.lastCall![1]!.body as FormData).get("prompt") as string;
 		};
 		expect(await sentPrompt("run my workflow")).toContain("\nCharacter, as seen in the reference (notes only: where they differ, the picture is right): shirt\nPosition: standing\nDemeanour: relaxed\nSetting: plain");
@@ -2564,7 +2565,7 @@ describe("sending", () => {
 		setBackendValue("novelai", "key", "pst-test");
 		fetchMock.mockImplementation(async () => new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]) as BodyInit));
 		const sentPrompt = async () => {
-			await photos.send(job(), "novelai");
+			await photos.delivery.send(job(), "novelai");
 			const form = fetchMock.mock.lastCall![1]!.body as FormData;
 			const text = await new Promise<string>(resolve => {
 				const reader = new FileReader();
@@ -2589,14 +2590,14 @@ describe("sending", () => {
 		fetchMock.mockResolvedValue(json({ data: [{ b64_json: "aGVsbG8=" }] }));
 		photos.settings.promptTemplate = "draw {{tags}}";
 		photos.settings.addDetails = false;
-		await photos.send(job(), "openai");
+		await photos.delivery.send(job(), "openai");
 		expect((fetchMock.mock.calls[0][1]!.body as FormData).get("prompt")).toBe(`draw shirt\n${ONE_CHARACTER}\nThe character is an adult.`);
 	});
 
 	it("won't send a prompt with a word for a child in it", async () => {
 		for (const word of ["a young girl", "teenage", "loli", "child"]) {
 			photos.settings.promptTemplate = `draw ${word}`;
-			await expect(photos.send(job(), "openai"), word).rejects.toThrow("words for children");
+			await expect(photos.delivery.send(job(), "openai"), word).rejects.toThrow("words for children");
 		}
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
@@ -2605,15 +2606,15 @@ describe("sending", () => {
 		put(player(), "Panties", "Diapers1");
 		photos.OnPhoto(player() as unknown as Character, PNG);
 		expect(document.body.textContent).toContain("doesn't send photos with age-play");
-		await expect(photos.send(job({ barred: "Diaper" }), "openai")).rejects.toThrow("age-play");
+		await expect(photos.delivery.send(job({ barred: "Diaper" }), "openai")).rejects.toThrow("age-play");
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
 	it("pauses a backend after three refusals in a row", async () => {
 		setBackendValue("openrouter", "key", "or-test");
 		fetchMock.mockImplementation(async () => json({ error: { code: "moderation_blocked", message: "no" } }, 400));
-		for (let i = 0; i < 3; i++) await expect(photos.send(job(), "openrouter")).rejects.toThrow("moderation_blocked");
-		await expect(photos.send(job(), "openrouter")).rejects.toThrow("paused");
+		for (let i = 0; i < 3; i++) await expect(photos.delivery.send(job(), "openrouter")).rejects.toThrow("moderation_blocked");
+		await expect(photos.delivery.send(job(), "openrouter")).rejects.toThrow("paused");
 		expect(fetchMock).toHaveBeenCalledTimes(3);
 	});
 });

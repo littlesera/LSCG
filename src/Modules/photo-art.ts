@@ -4,10 +4,10 @@ import { ModuleCategory, Subscreen } from "Settings/setting_definitions";
 import { canLeaveForSettings, openLscgScreen, settingsLockReason } from "changelog/navigate";
 import { PhotoArtSettingsModel, PhotoBackend } from "Settings/Models/photoArt";
 import { answeredPhotoAccess, forgetPhotoAccess } from "PhotoArt/access";
-import { barredReason, photoAccessFor, photoAccessPending, settlePhotoAccess, whyNot } from "PhotoArt/permission";
+import { photoAccessFor, photoAccessPending, settlePhotoAccess, whyNot } from "PhotoArt/permission";
 import { GuiPhotoArt } from "Settings/photoArt";
 import { getCharacter, hookFunction, LSCG_SendLocal, removeAllHooksByModule, SendChat, sendLSCGCommand, settingsSave } from "../utils";
-import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, forModeration, isRestrained, PromptValues, promptValues, frameSelfie, DescribeOptions } from "PhotoArt/describe";
+import { CONTENT_LEVEL_NAMES, contentCheck, ContentLevel, isRestrained, promptValues, frameSelfie, DescribeOptions } from "PhotoArt/describe";
 import { BACKENDS, dataUrlToBlob, PhotoError, SELFIE_ANGLE, MIRROR_ANGLE } from "PhotoArt/providers";
 import { bindSettingsSave } from "PhotoArt/accountBlock";
 import { backendConfig, migrateShare, shareConfig } from "PhotoArt/localConfig";
@@ -17,29 +17,19 @@ import { afterLogin } from "changelog/updateToast";
 import { backendList } from "PhotoArt/backendList";
 import { asksFirst, cannotGo, cannotGoShort, cannotGoText, contentLimit, otherBackends, suiteBackends, targetsOf } from "PhotoArt/backendStatus";
 import { fetchHistory, historyAvailable, removalAvailable, removeUpload, ShareLabels, shareConfigured, uploadPhoto } from "PhotoArt/share";
-import { HandOff, MakeOption, PhotoAbout, PhotoEntry, photoPanel, RenderKind, PhotoSharer, shortForLink } from "PhotoArt/panel";
+import { MakeOption, PhotoAbout, PhotoEntry, photoPanel, RenderKind, PhotoSharer } from "PhotoArt/panel";
 import type { ItemUseModule } from "./item-use";
 import type { CollarModule } from "./collar";
 import type { StateModule } from "./states";
-import { DEFAULT_HANDOFF_STYLE, ONE_CHARACTER, PERSPECTIVE_GUARD, QUALITY_GUARD, SELFIE_VIEWPOINT, styleHold } from "PhotoArt/quality";
-import { composePrompt, isChatGpt } from "PhotoArt/prompt";
+import { DEFAULT_HANDOFF_STYLE, ONE_CHARACTER, PERSPECTIVE_GUARD, QUALITY_GUARD, SELFIE_VIEWPOINT } from "PhotoArt/quality";
+import { composePrompt } from "PhotoArt/prompt";
+import { MAX_REFUSALS, PhotoDelivery, PhotoJob } from "PhotoArt/delivery";
 import { ANATOMY_GUARD_DUO } from "PhotoArt/anatomy";
 import { NOTES_LABEL } from "PhotoArt/shot";
 import { PartPose, PHOTO_ZONES, PhotoZone, poseLabel, ZONE_CHOICE, ZONE_NOUN } from "PhotoArt/framing";
 import { indexedDbStore, SavedJob } from "PhotoArt/store";
 import { attachGallery } from "PhotoArt/gallery";
-import { Distance, Duo, duoCaptions, getDown } from "PhotoArt/duo";
-
-/** What went to a backend, to read afterwards in the flyout: the prompt, what was kept out, and each one's own tags if two. */
-function sentText(label: string, prompt: string, avoid: string, characters?: { prompt: string; avoid: string }[] | false): string {
-    const section = (title: string, text: string) => `=== ${title} ===\n${text || "(none)"}`;
-    return [
-        `Sent to ${label}, with the photo.`,
-        section("Prompt", prompt),
-        section("Avoid", avoid),
-        ...(characters || []).map((c, i) => section(`Character ${i + 1}`, `${c.prompt}\nAvoid: ${c.avoid || "(none)"}`)),
-    ].join("\n\n");
-}
+import { Distance, getDown } from "PhotoArt/duo";
 
 /** How someone is named on a photo and in a list of people: "Nickname [Name]", or just the name when they have no other. */
 const fullName = (C: Character) => {
@@ -51,29 +41,6 @@ const fullName = (C: Character) => {
 const savedJob = ({ memberNumber, level, why, barred, values, zone, duo }: PhotoJob): SavedJob =>
     ({ memberNumber, level, why, barred, values: { ...values }, zone, duo });
 
-
-const DEFAULT_TIMEOUT_MINUTES = 3;
-/** After this many refusals in a row, a backend is left alone until reload, to spare the account. */
-const MAX_REFUSALS = 3;
-
-export interface PhotoJob {
-    memberNumber: number;
-    level: ContentLevel;
-    /** What made it that level, to show the player. */
-    why?: string;
-    /** An item or room that means it may not be sent anywhere. */
-    barred?: string;
-    values: PromptValues;
-    photo: Blob;
-    /** The character alone on white, for backends that take a character reference. */
-    character?: Blob;
-    /** What it's a photo of. */
-    zone?: PhotoZone;
-    /** Makes the values again with a given pose, or a random one if none: for choosing the pose of the next rendering. */
-    repose?: (pose?: PartPose) => PromptValues;
-    /** A "selfie with": `values` is then you, and this is the other, whose number is `memberNumber`. */
-    duo?: Duo;
-}
 
 /** A photo suite: what the one picture was taken as for each part, what's ticked, and the run that's going, if one is. */
 interface Suite {
@@ -91,12 +58,10 @@ const suiteType = (zone: PhotoZone): string => zone === "body" ? "full body phot
 export class PhotoArtModule extends BaseModule {
     private readonly _suites = new WeakMap<PhotoEntry, Suite>();
     private readonly _suiteRuns = new Set<NonNullable<Suite["run"]>>();
-    /** What's being made right now, by backend: one request each at a time, but the backends don't wait for one another. */
-    private readonly _running = new Map<PhotoBackend, AbortController>();
+    readonly delivery = new PhotoDelivery(() => this.settings);
     /** Which of a photo's backends are waiting to be sent to, being sent to now, and what to say about it. */
     private readonly _makes = new WeakMap<PhotoEntry, { waiting: Set<PhotoBackend>; busy: Set<PhotoBackend>; notes: string[] }>();
     private readonly _picked = new WeakMap<PhotoEntry, PartPose>();
-    private _refusals: Partial<Record<PhotoBackend, number>> = {};
 
     get settingsScreen(): Subscreen | null {
         return GuiPhotoArt;
@@ -211,7 +176,7 @@ export class PhotoArtModule extends BaseModule {
             // A hand-off has buttons of its own rather than a row to tick.
             const targets = targetsOf(this.settings);
             const byHand = targets.find(id => !BACKENDS[id].generate && !cannotGo(job.level, id, targets[0]));
-            if (byHand) photoPanel.update(entry, { handOff: this.handOff(job, byHand) });
+            if (byHand) photoPanel.update(entry, { handOff: this.delivery.handOff(job, byHand) });
         }
     }
 
@@ -233,7 +198,7 @@ export class PhotoArtModule extends BaseModule {
 
     safeword(): void {
         this._suiteRuns.forEach(run => { run.stopped = true; });
-        this._running.forEach(running => running.abort());
+        this.delivery.stopAll();
     }
 
     /** When each member last asked whether they may send photos of you: one answer a second each, however often they ask. */
@@ -399,7 +364,7 @@ export class PhotoArtModule extends BaseModule {
         const run = suite.run;
         const again = () => this.publishSuite(entry);
         photoPanel.update(entry, {
-            ...(open ? { menu: "make" as const, note: this.blockedReason(job) ?? "" } : {}),
+            ...(open ? { menu: "make" as const, note: this.delivery.blockedReason(job) ?? "" } : {}),
             suite: {
                 backends: backends.map(id => ({ id, label: BACKENDS[id].label })),
                 backend,
@@ -424,7 +389,7 @@ export class PhotoArtModule extends BaseModule {
         if (!suite || !backend || suite.run) return;
         const zones = PHOTO_ZONES.filter(zone => suite.ticked.has(zone) && suite.jobs[zone] && !this.suiteBlock(suite.jobs[zone]!, backend));
         if (!zones.length) return;
-        const held = this.blockedReason(suite.jobs.body!) ?? (this._running.has(backend) ? `Still working on the last photo for ${BACKENDS[backend].label}.` : null);
+        const held = this.delivery.blockedReason(suite.jobs.body!) ?? (this.delivery.isRunning(backend) ? `Still working on the last photo for ${BACKENDS[backend].label}.` : null);
         if (held) return photoPanel.update(entry, { note: held });
 
         this.settings.suiteZones = PHOTO_ZONES.filter(zone => suite.ticked.has(zone));
@@ -453,18 +418,13 @@ export class PhotoArtModule extends BaseModule {
             suite.failed.set(zone, result.message);
             problems.push(`${ZONE_CHOICE[zone]}: ${result.message}`);
             // Nothing after this one would go either.
-            if ((this._refusals[backend] ?? 0) >= MAX_REFUSALS || this.blockedReason(job)) break;
+            if (this.delivery.refusals(backend) >= MAX_REFUSALS || this.delivery.blockedReason(job)) break;
         }
         this._suiteRuns.delete(run);
         suite.run = undefined;
         if (!photoPanel.has(entry)) return;
         photoPanel.update(entry, { note: made < zones.length ? [`Sent ${made} of ${zones.length}.`, ...problems].join(" ") : "" });
         this.publishSuite(entry);
-    }
-
-    /** Why this photo may not be sent anywhere right now. Checked again at send time, since a card can be clicked later. */
-    private blockedReason(job: PhotoJob): string | null {
-        return whyNot(job.barred, [job.memberNumber]);
     }
 
     private labelsOf(title: string, subjects: string[], type: string): ShareLabels {
@@ -605,7 +565,7 @@ export class PhotoArtModule extends BaseModule {
             void settlePhotoAccess(target).then(() => this.offer(entry, job));
             return;
         }
-        const blocked = this.blockedReason(job);
+        const blocked = this.delivery.blockedReason(job);
         if (blocked) return photoPanel.update(entry, { note: blocked });
 
         const targets = targetsOf(this.settings);
@@ -652,10 +612,10 @@ export class PhotoArtModule extends BaseModule {
     private async deliver(entry: PhotoEntry, job: PhotoJob, backend: PhotoBackend, kind?: RenderKind): Promise<{ message: string; retry: boolean; failed?: boolean }> {
         const info = BACKENDS[backend];
         try {
-            const blocked = this.blockedReason(job);
+            const blocked = this.delivery.blockedReason(job);
             if (blocked) return { message: blocked, retry: false, failed: true };
             if (!info.generate) {
-                photoPanel.update(entry, { note: "", handOff: this.handOff(job, backend) });
+                photoPanel.update(entry, { note: "", handOff: this.delivery.handOff(job, backend) });
                 return { message: "", retry: false };
             }
             let sent: string | undefined;
@@ -664,7 +624,7 @@ export class PhotoArtModule extends BaseModule {
             const stop = photoPanel.pending(entry, info.label, rank);
             let image: Blob | null;
             try {
-                image = await this.send(job, backend, text => {
+                image = await this.delivery.send(job, backend, text => {
                     sent = text;
                     photoPanel.update(entry, { sent });
                 }, shown => { reference = shown; });
@@ -682,33 +642,6 @@ export class PhotoArtModule extends BaseModule {
         }
     }
 
-    private handOff(job: PhotoJob, backend: PhotoBackend): HandOff {
-        const link = backendConfig(backend).url ?? "";
-        const { prompt } = this.compose(job, backend);
-        // General advice a link can do without, least missed first. What says who they are and how it's framed stays.
-        const style = backendConfig(backend).pictureStyle?.trim() || this.settings.handOffStyle?.trim() || DEFAULT_HANDOFF_STYLE;
-        // The guards one at a time, quality (the last) first. The one character rule stays: nothing else says it.
-        // Each also without the words on selfies, which the built-in prompt leaves out of other pictures.
-        const guards = job.values.guards.split("\n").filter(line => line && line !== ONE_CHARACTER);
-        const spare = [styleHold(style), ...(job.duo ? [QUALITY_GUARD, PERSPECTIVE_GUARD, ANATOMY_GUARD_DUO]
-            : [...guards.slice(-1), ...guards.slice(0, -1), job.values.posing])]
-            .flatMap(block => [block, block.replace(SELFIE_VIEWPOINT, "")]);
-        return {
-            prompt,
-            linkPrompt: shortForLink(link, prompt, spare.map(forModeration)),
-            link,
-            fill: this.settings.fillChat ?? true,
-            warning: job.level === ContentLevel.Exposed && isChatGpt(link)
-                ? "This photo is \"exposed\". ChatGPT is likely to refuse it, and repeats may count against your account." : undefined,
-            blocked: () => this.blockedReason(job),
-        };
-    }
-
-    /** The prompt and what to keep out of the picture, as they're sent to the backend. */
-    private compose(job: PhotoJob, backend: PhotoBackend): { prompt: string; avoid: string } {
-        return composePrompt(job, backend, { settings: this.settings, config: backendConfig(backend) });
-    }
-
     /** What a selfie would send to `backend` (the main one if none is given), shown in full and sent nowhere: for checking a prompt without
      *  paying for a picture. Takes no photo, so it needs no camera. */
     PreviewPrompt(zone: PhotoZone = "body", backend: PhotoBackend = this.settings.backend): string {
@@ -720,7 +653,7 @@ export class PhotoArtModule extends BaseModule {
         let sent: string;
         let length = "";
         try {
-            const { prompt, avoid } = this.compose(job, backend);
+            const { prompt, avoid } = composePrompt(job, backend, { settings: this.settings, config: backendConfig(backend) });
             length = ` The prompt is ${prompt.length} characters, roughly ${Math.round(prompt.length / 4)} tokens.`;
             sent = [section("Prompt", prompt), section("Avoid / negative prompt", avoid)].join("\n\n");
         } catch (error) {
@@ -737,51 +670,11 @@ export class PhotoArtModule extends BaseModule {
         ].join("\n\n");
     }
 
-    /** The one path to a backend: nothing over its content limit, one request at a time, no automatic retries. */
-    async send(job: PhotoJob, backend: PhotoBackend, onStart?: (sent: string) => void, onReference?: (image: Blob) => void): Promise<Blob | null> {
-        const info = BACKENDS[backend];
-        if (!info.generate) throw new PhotoError(`${info.label} doesn't send anything itself.`);
-        if (job.barred) throw new PhotoError(barredReason(job.barred));
-        if (job.level > contentLimit(backend))
-            throw new PhotoError(`This photo is "${CONTENT_LEVEL_NAMES[job.level]}", over the limit set for ${info.label}.`);
-        if ((this._refusals[backend] ?? 0) >= MAX_REFUSALS)
-            throw new PhotoError(`${info.label} refused ${MAX_REFUSALS} pictures in a row, so it's paused until you reload.`);
-        if (this._running.has(backend)) throw new PhotoError(`Still working on the last photo for ${info.label}.`);
-
-        const running = new AbortController();
-        this._running.set(backend, running);
-        const wait = Number(backendConfig(backend).timeout);
-        const timeout = setTimeout(() => running.abort(), (wait > 0 && wait <= 60 ? wait : DEFAULT_TIMEOUT_MINUTES) * 60_000);
-        try {
-            const config = backendConfig(backend);
-            const { prompt, avoid } = this.compose(job, backend);
-            const characters = job.duo && duoCaptions(job.values, job.duo);
-            onStart?.(sentText(info.label, prompt, [avoid, config.negative].filter(v => !!v).join(", "), characters));
-            const image = await info.generate({
-                prompt,
-                photo: job.photo,
-                character: job.character,
-                zone: job.zone,
-                onReference,
-                avoid,
-                characters,
-            }, config, running.signal);
-            this._refusals[backend] = 0;
-            return image;
-        } catch (error) {
-            if (error instanceof PhotoError && error.refused) this._refusals[backend] = (this._refusals[backend] ?? 0) + 1;
-            throw error;
-        } finally {
-            clearTimeout(timeout);
-            this._running.delete(backend);
-        }
-    }
-
     /** The settings screen's test: a selfie to `backend` (the main one if none is given). Costs the same as a real photo. */
     TestSelfie(backend: PhotoBackend = this.settings.backend): Promise<Blob | null> {
         const camera = getModule<ItemUseModule>("ItemUseModule");
         frameSelfie();
         const job = this.createJob(Player, camera.RenderPhoto(Player), camera.RenderPhoto(Player, false));
-        return this.send(job, backend);
+        return this.delivery.send(job, backend);
     }
 }
