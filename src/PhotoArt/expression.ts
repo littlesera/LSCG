@@ -56,7 +56,7 @@ const MOUTH: Partial<Record<string, Said>> = {
     // open mouth than Open.
     Ahegao: heated("sticking their tongue out, down over the lower lip", "tongue out, open mouth"),
     Moan: heated("mouth wide open", "open mouth, wide open mouth"),
-    LipBite: said("biting the lower lip", "lip biting"),
+    LipBite: said("clearly biting the lower lip: the upper front teeth press visibly into it, so the lip is pulled in under the teeth and the teeth show", "lip biting, biting own lip, teeth on lower lip"),
     Happy: said("a happy smile", "smile"),
     Devious: said("a sly, devious smile", "smug"),
     Laughing: said("laughing", "laughing, open mouth"),
