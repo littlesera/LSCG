@@ -35,6 +35,16 @@ export function whatsNewLayout(releases: Release[], unread: Set<string>): {
     return { since: { from: fresh[fresh.length - 1].version, to: fresh[0].version, notes: rankNotes(fresh) }, open: () => false };
 }
 
+/** A fix with nothing to press: it needs no card, only a line in the list of fixes. One that points somewhere (a setting, a tour, a
+ *  page) keeps its card, which is where its buttons are. */
+export const quietFix = (note: ReleaseNote): boolean =>
+    note.kind === "fix" && !note.setting && !(note.tour && TOURS[note.tour]) && !note.docs;
+
+/** The notes that get a card of their own, in order, and the fixes that are lines in one list. */
+export function groupNotes(notes: ReleaseNote[]): { cards: ReleaseNote[]; fixes: ReleaseNote[] } {
+    return { cards: notes.filter(note => !quietFix(note)), fixes: notes.filter(quietFix) };
+}
+
 const changes = (n: number) => `${n} ${n === 1 ? "change" : "changes"}`;
 
 /** The release notes bundled with this version. */
@@ -76,6 +86,23 @@ export class GuiWhatsNew extends GuiSubscreen {
         </div> as HTMLElement;
     }
 
+    /** The notes of one fold: a card each, then the small fixes together in a fold of their own, shut until it's wanted. */
+    private notes(notes: ReleaseNote[]): HTMLElement[] {
+        const { cards, fixes } = groupNotes(notes);
+        return [
+            ...cards.map(note => this.card(note)),
+            ...(fixes.length ? [<details class="lscg-news-release lscg-news-fixes">
+                <summary>
+                    <h2>Fixes</h2>
+                    <small class="lscg-kit-desc">{`${fixes.length} ${fixes.length === 1 ? "fix" : "fixes"}`}</small>
+                </summary>
+                <ul class="lscg-news-fix-list">
+                    {fixes.map(note => <li><b>{note.title}</b> {note.summary}</li>)}
+                </ul>
+            </details> as HTMLElement] : []),
+        ];
+    }
+
     private build(): Node {
         const releases = releasesSince("0.0.0", RELEASES);
         const unread = new Set(releasesSince(this._unreadSince ?? LSCG_VERSION).map(r => r.version));
@@ -89,7 +116,7 @@ export class GuiWhatsNew extends GuiSubscreen {
                     {Chip("New", { tone: "ok" })}
                     <small class="lscg-kit-desc">{`v${since.from} to v${since.to} · ${changes(since.notes.length)}`}</small>
                 </summary>
-                {since.notes.map(note => this.card(note))}
+                {this.notes(since.notes)}
             </details> as HTMLElement
             : null;
         // Each release folds away.
@@ -101,7 +128,7 @@ export class GuiWhatsNew extends GuiSubscreen {
                     {isNew ? Chip("New", { tone: "ok" }) : null}
                     <small class="lscg-kit-desc">{`${release.date} · ${changes(release.items.length)}`}</small>
                 </summary>
-                {release.items.map(note => this.card(note))}
+                {this.notes(release.items)}
             </details> as HTMLElement;
         })].filter((part): part is HTMLElement => !!part));
     }
