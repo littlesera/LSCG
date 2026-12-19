@@ -547,7 +547,7 @@ const REPLACED: Partial<Record<PhotoZone, string>> = {
 
 /** How to frame a photo: of a part of the character, taken by them or by someone else, with the part held as `part` if it
  *  has a pose. A whole-body photo of someone else needs no words, but a selfie of the whole body is framed from the knees up. */
-export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, worn: { blind?: boolean; shod?: boolean; shoes?: boolean; warmers?: boolean; mirror?: boolean; look?: Look; waist?: Waist; handsBehind?: boolean; armsPose?: string; handsDressed?: boolean; hogtied?: boolean; gagged?: boolean; closed?: boolean } = {}): Framing {
+export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, worn: { blind?: boolean; shod?: boolean; shoes?: boolean; warmers?: boolean; sleeves?: boolean; mirror?: boolean; look?: Look; waist?: Waist; handsBehind?: boolean; armsPose?: string; handsDressed?: boolean; hogtied?: boolean; gagged?: boolean; closed?: boolean } = {}): Framing {
     if (zone === "body")
         return selfie ? { words: SELFIE_FRAMING, tags: "cowboy shot", avoid: "full body" } : { words: "", tags: "", avoid: "" };
     const base = zone === "butt" && selfie && worn.mirror ? BUTT_MIRROR : ZONES[zone][selfie ? "selfie" : "other"];
@@ -609,8 +609,11 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
             + "toe loop, heel cup, sock or second layer of any colour, and no covering over the toes.";
         else if (worn.shod) framing.words += " The feet are in their socks or stockings: the fabric covers the toes and the foot, so no bare toes or toenails show, "
             + "only the faint shape of the toes under the fabric, and only where it is sheer.";
+        else if (worn.sleeves) framing.words += " The sheer chiffon leg sleeves are very light, nearly see-through, with the skin or any clothing under them visible through the fabric, not leggings or thick opaque tights, its fit as in the reference, and end at the ankle bone: below them the foot is entirely bare, the heel, the sole, the top of the foot "
+            + "and every toe, with nothing drawn over it, so no sock, stocking, stirrup or strap.";
         framing.avoid += ", bad feet, deformed feet, extra toes, missing toes, fused toes, extra legs, malformed legs, short legs, disembodied legs, detached legs, missing torso, floating limbs, mismatched feet, one big foot, huge foot, different sized feet";
         if (worn.warmers) framing.avoid += ", stirrup leggings, footless tights, foot strap, toe loop, black band under the foot, heel strap, extra legwear";
+        if (worn.sleeves && !worn.shod) framing.avoid += ", leggings, opaque tights, tight fabric, socks, covered feet, stockings over the feet, stirrup leggings, foot strap, toe loop, extra legwear";
         // Warmers leave the toes out, so the no-toes terms are only for feet that are covered.
         if (worn.shod && !worn.warmers) framing.avoid += ", visible toes, toenails, toes through shoes, bare toes";
         if (worn.shod && !worn.warmers) framing.avoid += ", bare feet, barefoot, toes";

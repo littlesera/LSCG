@@ -433,6 +433,7 @@ function slotName(item: Item, name: string): string {
     if (slot === "Eyes") return "Eyes"; // BC calls it "Left eye"
     if (slot === "Mouth") return "Lips"; // BC's mouth group is the lips, and the expression drawn on them
     if (slot === "Wings" && !/wing/i.test(name)) return `${name} wings`;
+    if (isLegSleeve(item)) return "Sheer chiffon leg sleeve"; // "stockings" would have the foot drawn covered
     return name;
 }
 
@@ -455,8 +456,14 @@ const NOT_SOCK = /knee ?pads?|nail ?(polish|paint|art|varnish)|jewel|chain|æŒ‡ç”
 /** Leg and foot warmers are worn where socks are, but cover no foot: the toes and the sole are bare below them. */
 const FOOTLESS = /warmer|footless/i;
 const isFootless = (item: Item) => SOCK_SLOTS.includes(slotOf(item)) && FOOTLESS.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`);
+/** Everything BC calls "harem" is a sheer, featherlight chiffon or silk: left unsaid, it's drawn as opaque, fitted leggings or briefs. */
+const HAREM = /harem/i;
+const isHarem = (item: Item) => HAREM.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`);
+/** BC's "Harem Stockings" are no stockings: a sleeve from the thigh to the ankle, like a long leg warmer, with the foot bare. */
+const LEG_SLEEVE = /harem ?stocking/i;
+const isLegSleeve = (item: Item) => SOCK_SLOTS.includes(slotOf(item)) && LEG_SLEEVE.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`);
 /** Whether it's a sock or stocking, going by what it's called: something that covers the foot. */
-const isSock = (item: Item) => SOCK_SLOTS.includes(slotOf(item)) && !isFootless(item)
+const isSock = (item: Item) => SOCK_SLOTS.includes(slotOf(item)) && !isFootless(item) && !isLegSleeve(item)
     && ![NOT_SOCK, NOT_FOOTWEAR].some(not => not.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`));
 
 /** "Hat: Bandana", so a name is never read without knowing what kind of thing it is. Left off where the name already
@@ -467,8 +474,8 @@ function withSlot(item: Item, name: string): string {
     // What is worn on the feet but isn't a shoe is "Feet", so it isn't taken for footwear.
     const label = grownUp(slotLabel(overless(group.Description)));
     const onFoot = (/^shoes$/i.test(label) && !isFootwear(item))
-        || (SOCK_SLOTS.includes(slotOf(item)) && !isSock(item) && !isFootless(item) && !/knee/i.test(item.Asset.Name));
-    const slot = onFoot ? "Feet" : label;
+        || (SOCK_SLOTS.includes(slotOf(item)) && !isSock(item) && !isFootless(item) && !isLegSleeve(item) && !/knee/i.test(item.Asset.Name));
+    const slot = onFoot ? "Feet" : isLegSleeve(item) ? "Legs" : label;
     const plain = (text: string) => text.toLowerCase().replace(/\s/g, "");
     const said = slot.split(" ").some(word => plain(name).includes(plain(word).replace(/s$/, "")));
     return !slot || said ? name : `${slot}: ${name}`;
@@ -1345,6 +1352,8 @@ function itemWording(C: Character, items: Item[], { zone, covered, mirrorButt }:
                 !isBody(item) && sheer(item) ? "see-through" : "",
                 under ? `under the ${under}${ONLY_AS_SHOWN}` : "",
                 isFootless(item) ? "loose and slouchy, covering the heel, ending above the toes, with nothing worn under or below it" : "",
+                isHarem(item) ? "sheer, featherlight chiffon, nearly see-through, with the skin or any clothing underneath clearly visible through it, light and fluid, fitting and draping as the reference shows, never opaque or thick" : "",
+                isLegSleeve(item) ? "a sleeve of it worn from the thigh down to the ankle, not leggings, ending at the ankle bone, with the whole foot bare: heel, sole and toes, and nothing worn under or below it" : "",
                 craft,
             ].filter(v => !!v);
             // Without its slot, too: "Body Markings" would have them drawn as a tattoo.
@@ -1438,6 +1447,7 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     const socked = items.some(isSock);
     const barefoot = !shod && !socked;
     const warmers = !shod && items.some(isFootless);
+    const sleeves = !shod && !warmers && items.some(isLegSleeve);
     // Close on the toes, open-toed shoes leave them as they'd be without: bare, or in their socks.
     const openShoes = zone === "toes" && !items.some(coversToes);
     const posed = free && !handsBehind;
@@ -1460,7 +1470,7 @@ export function promptValues(C: Character, options: DescribeOptions | boolean = 
     const named = self.hideItems ? stateTags([], poses) : inFrame;
     const listed = self.hideItems ? [] : shown;
     const placed = named.placed.length > 1 ? `${named.placed.slice(0, -1).join(", ")} and ${named.placed.at(-1)}` : named.placed[0];
-    const framing = framingFor(zone, !!selfieText, part, { blind: !!covered.eyes, shod: openShoes ? items.some(item => isSock(item) && !OPEN_TOED.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`)) : shod || socked, shoes: shod && !openShoes, warmers, mirror: mirrorShot, waist, handsBehind, armsPose: posesOf(C).find(pose => ARMS_BEHIND.includes(pose) && pose !== "Hogtied"), handsDressed: items.some(onHands), hogtied, look: drawn.look, gagged, closed });
+    const framing = framingFor(zone, !!selfieText, part, { blind: !!covered.eyes, shod: openShoes ? items.some(item => isSock(item) && !OPEN_TOED.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`)) : shod || socked, shoes: shod && !openShoes, warmers, sleeves, mirror: mirrorShot, waist, handsBehind, armsPose: posesOf(C).find(pose => ARMS_BEHIND.includes(pose) && pose !== "Hogtied"), handsDressed: items.some(onHands), hogtied, look: drawn.look, gagged, closed });
     // One worn thing in words: "Hemp Rope (box tie, on arms, white)".
     // What's drawn under a garment over the same part shows only as far as the reference shows it. Named plainly, a garter
     // under a skirt has a model hike the skirt up to show it, whatever the pose.

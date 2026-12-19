@@ -1330,6 +1330,26 @@ describe("content level", () => {
 			expect(both.avoid).toContain("stirrup leggings");
 		});
 
+		it("calls BC's Harem Stockings the sheer chiffon leg sleeves they are, thigh to ankle with the foot bare", () => {
+			const C = Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" });
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "Socks", Category: "Appearance", AllowNone: true, Description: "Socks" } as never), { Name: "HaremStockings", Description: "Harem Stockings" })));
+			const feet = promptValuesWithFeet(C as unknown as Character, false, "feet");
+			expect(feet.description).toContain("Sheer chiffon leg sleeve");
+			expect(feet.description).toContain("worn from the thigh down to the ankle");
+			expect(feet.description).toContain("the whole foot bare");
+			expect(feet.description).toContain("sheer, featherlight chiffon, nearly see-through, with the skin or any clothing underneath clearly visible through it");
+			expect(feet.frame).toContain("the skin or any clothing under them visible through the fabric");
+			expect(feet.description).toContain("not leggings");
+			expect(feet.avoid).toContain("opaque tights");
+			expect(feet.description).not.toMatch(/harem|stocking|Feet:/i);
+			expect(feet.frame).toContain("below them the foot is entirely bare");
+			expect(feet.frame).not.toContain("in their socks or stockings");
+			expect(feet.frame).toContain("five toes where bare");
+			expect(feet.avoid).toContain("stockings over the feet");
+			expect(feet.avoid).not.toContain("bare feet");
+			expect(feet.tags).toContain("barefoot");
+		});
+
 		it("says only what a shot needs: no hair, demeanour or bust in a hand, and a short perspective for a close shot", () => {
 			const C = Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" });
 			wear(C, makeItem(makeAsset(makeGroup({ Name: "HairFront", Category: "Appearance", AllowNone: false, Description: "Front hair" } as never), { Name: "Style1" })));
