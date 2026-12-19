@@ -1,0 +1,5 @@
+{
+    "kind": "fix",
+    "title": "No stray click spot on other players' profiles",
+    "summary": "On another player's profile, the old LSCG Remote Settings button spot in the upper left no longer opens the remote screens when you click it; the button is in the profile's menu on the right."
+}
