@@ -183,6 +183,8 @@ export interface PhotoEntry {
     /** What can be sent to a backend, for "Make a rendering", and what to do with the ones ticked. */
     makes?: MakeOption[];
     onMake?: (ids: string[]) => void;
+    /** A backend was ticked or unticked: remembered, so the choices stay as they are when something else redraws them (the pose, say). */
+    onTick?: (id: string, checked: boolean) => void;
     /** Being made from in the camera roll, so what comes back stays there rather than bringing up the flyout. */
     fromRoll?: boolean;
     /** Poses to pick from for the next rendering, where the photo has them: `selected` is -1 for a random one. */
@@ -346,7 +348,7 @@ class PhotoPanel {
         };
     }
 
-    update(entry: PhotoEntry, changes: Partial<Pick<PhotoEntry, "note" | "makes" | "onMake" | "pose" | "handOff" | "sent" | "suite" | "menu">>): void {
+    update(entry: PhotoEntry, changes: Partial<Pick<PhotoEntry, "note" | "makes" | "onMake" | "onTick" | "pose" | "handOff" | "sent" | "suite" | "menu">>): void {
         Object.assign(entry, changes);
         if (changes.sent !== undefined) this.save(entry);
         this.refresh(); // not reopened if you've closed it
@@ -1104,7 +1106,7 @@ class PhotoPanel {
                 </select></label> as HTMLElement;
             parts.push(title("Make a rendering with"), makes.map(m => {
                 const box = <input type="checkbox" checked={m.checked && !m.disabled} disabled={m.disabled}
-                    onChange={() => { m.checked = box.checked; relabel(); }} /> as HTMLInputElement;
+                    onChange={() => { m.checked = box.checked; entry.onTick?.(m.id, box.checked); relabel(); }} /> as HTMLInputElement;
                 return <label class="lscg-photo-check" aria-disabled={String(!!m.disabled)}>{box}
                     <span><b>{m.label}</b>{m.note ? <small>{m.note}</small> : null}</span></label> as HTMLElement;
             }), poseMenu ?? null, send);

@@ -471,6 +471,12 @@ const isFootless = (item: Item) => SOCK_SLOTS.includes(slotOf(item)) && FOOTLESS
 /** Everything BC calls "harem" is a sheer, featherlight chiffon or silk: left unsaid, it's drawn as opaque, fitted leggings or briefs. */
 const HAREM = /harem/i;
 const isHarem = (item: Item) => HAREM.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`);
+/** What is clipped to a collar (a pendant, amulet, tag, bell, bow): left with just "on collar", a model draws it as a necklace of its
+ *  own under the collar. The plain collar is the group's item with no name. */
+const isCollarCharm = (item: Item) => baseGroup(item) === "ItemNeckAccessories" && !!item.Asset.Name;
+const HANGS = /pendant|amulet|tag|key|bone|bell/i;
+/** A shock unit is a box on the collar's side, not something that hangs. */
+const SIDE_UNIT = /shock ?unit/i;
 /** BC's "Harem Stockings" are no stockings: a sleeve from the thigh to the ankle, like a long leg warmer, with the foot bare. */
 const LEG_SLEEVE = /harem ?stocking/i;
 const isLegSleeve = (item: Item) => SOCK_SLOTS.includes(slotOf(item)) && LEG_SLEEVE.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`);
@@ -996,20 +1002,27 @@ function variant(item: Item): string | undefined {
 }
 
 /** A crafted item's own name and description. They're players' own words, so only sent if asked for, and without
- *  member numbers or the names of anyone here. */
+ *  member numbers. Names stay: crafters use them in their descriptions ("a rose gold poinsettia"). */
 function craftText(item: Item): string | undefined {
     const craft = item.Craft;
     if (!craft) return undefined;
-    const clean = (text: string) => youthWord(text) ? "" : grownUp(withoutNames(plainText(text)).replace(/\s+/g, " ")).slice(0, 100);
+    const clean = (text: string) => youthWord(text) ? "" : grownUp(withoutNumbers(plainText(text)).replace(/\s+/g, " ")).slice(0, 100);
     const parts = [craft.Name ?? "", craft.Description ? CraftingDescription.Decode(craft.Description) : ""].map(clean).filter(p => !!p);
     return parts.length ? `"${parts.join(": ")}"` : undefined;
 }
 
-/** Text without member numbers or the names of anyone here: a player's own words may name people, who aren't for an outside service. */
+/** Text without member numbers, which identify a player. Crafted text keeps names: a nickname is often an ordinary word that a
+ *  description uses as one ("a rose gold poinsettia"), and cutting it out would leave the line broken. */
+function withoutNumbers(text: string): string {
+    return text.replace(/\d{4,}/g, "");
+}
+
+/** Text without member numbers or the names of anyone here: what someone says of themselves for photos of them may name people,
+ *  who aren't for an outside service. */
 function withoutNames(text: string): string {
     const names = [Player, ...(ChatRoomCharacter ?? [])].flatMap(c => [c?.Name, c?.Nickname]).filter((n): n is string => !!n);
     return names.reduce((result, name) => result.replace(
-        new RegExp(`(?<!\\p{L})${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:'s)?(?!\\p{L})`, "giu"), ""), text.replace(/\d{4,}/g, ""));
+        new RegExp(`(?<!\\p{L})${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:'s)?(?!\\p{L})`, "giu"), ""), withoutNumbers(text));
 }
 
 /** A player's own words for a prompt, made safe to put in one: on one line, without anything a template or the sent-prompt view
@@ -1364,6 +1377,11 @@ function itemWording(C: Character, items: Item[], { zone, covered, mirrorButt }:
                 // Faded part way: drawn solid, it would hide what the reference shows through it.
                 !isBody(item) && sheer(item) ? "see-through" : "",
                 under ? `under the ${under}${ONLY_AS_SHOWN}` : "",
+                isCollarCharm(item) ? (SIDE_UNIT.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`)
+                    ? "fastened to the side of the collar, on top of it, a part of the collar and never a separate necklace, never under the collar"
+                    : HANGS.test(`${item.Asset.Name} ${item.Asset.Description ?? ""}`)
+                    ? "hangs from a ring at the front of the collar, resting over the collar and the skin below it, joined to the collar and never a separate necklace or chain, never under the collar"
+                    : "fastened to the front of the collar, on top of it, a part of the collar and never a separate necklace, never under the collar") : "",
                 isFootless(item) ? "loose and slouchy, covering the heel, ending above the toes, with nothing worn under or below it" : "",
                 isHarem(item) ? "sheer, featherlight chiffon, nearly see-through, with the skin or any clothing underneath clearly visible through it, light and fluid, fitting and draping as the reference shows, never opaque or thick" : "",
                 isLegSleeve(item) ? "a sleeve of it worn from the thigh down to the ankle, not leggings, ending at the ankle bone, with the whole foot bare: heel, sole and toes, and nothing worn under or below it" : "",
