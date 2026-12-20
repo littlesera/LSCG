@@ -689,13 +689,15 @@ export function getPlayerVolume(modifier: number) {
 	return AudioVolumeFromModifier(modifier);
 }
 
-export function sendLSCGMessage(msg: LSCGMessageModel) {
+/** Sends an LSCG packet to the room, or only to `to` when given. A packet only one player needs shouldn't be delivered to everyone. */
+export function sendLSCGMessage(msg: LSCGMessageModel, to?: number) {
 	msg.IsLSCG = true;
 	msg.version = LSCG_VERSION;
 	const packet = {
 		Type: "Hidden",
 		Content: "LSCGMsg",
 		Sender: Player.MemberNumber,
+		...(to !== undefined ? { Target: to } : {}),
 		Dictionary: [
 			{
 				message: msg,

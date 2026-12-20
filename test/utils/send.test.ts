@@ -66,6 +66,15 @@ describe("outgoing packet shapes", () => {
 			expect(data.Sender).toBe(globalThis.Player.MemberNumber);
 		});
 
+		it("goes to the whole room unless a recipient is given, then only to them", () => {
+			sendLSCGMessage({ type: "sync", reply: false, settings: null, target: null } as LSCGMessageModel);
+			sendLSCGMessage({ type: "sync", reply: false, settings: null, target: null } as LSCGMessageModel, 777);
+			const [room, whisper] = sent.raw().map(([, data]) => data);
+			expect(room).not.toHaveProperty("Target");
+			expect(whisper.Target).toBe(777);
+			expect(whisper.Type).toBe("Hidden");
+		});
+
 		it("sendLSCGCommand addresses the command to the target's MemberNumber", () => {
 			const target = makeCharacter({ MemberNumber: 4242 });
 			sendLSCGCommand(target as unknown as Character, "consent-offer", [{ name: "id", value: "abc" }]);

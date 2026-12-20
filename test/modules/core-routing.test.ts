@@ -3,7 +3,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreModule } from "Modules/core";
 import { boot, resetWorld, addToRoom } from "../harness/world";
-import { receive } from "../harness/room";
+import { receive, sent } from "../harness/room";
 import { makeCharacter, snapshotCharacter } from "../harness/fixtures";
 
 describe("CoreModule incoming routing", () => {
@@ -133,7 +133,33 @@ describe("CoreModule incoming routing", () => {
 				target: null, version: "v0",
 			} as LSCGMessageModel);
 
-			expect(sendPublicPacket).toHaveBeenCalledWith(false, "sync");
+			expect(sendPublicPacket).toHaveBeenCalledWith(false, "sync", 111);
+		});
+
+		it("sends that reply only to the player who asked, not to the room", () => {
+			resetWorld({ MemberNumber: 1, LSCG: {} });
+			const sender = addToRoom(makeCharacter({ MemberNumber: 111 }));
+
+			receive.hidden(sender, {
+				IsLSCG: true, type: "init", reply: true, settings: {},
+				target: null, version: "v0",
+			} as LSCGMessageModel);
+
+			const replies = sent.raw().map(([, data]) => data).filter(data => data?.Content === "LSCGMsg");
+			expect(replies).toHaveLength(1);
+			expect(replies[0].Target).toBe(111);
+		});
+
+		it("answers a join without asking for an answer in turn", () => {
+			resetWorld({ MemberNumber: 1, LSCG: {} });
+			const sender = addToRoom(makeCharacter({ MemberNumber: 111 }));
+
+			receive.hidden(sender, {
+				IsLSCG: true, type: "init", reply: true, settings: {},
+				target: null, version: "v0",
+			} as LSCGMessageModel);
+
+			expect(sent.hidden().map(m => m.reply)).toEqual([false]);
 		});
 	});
 

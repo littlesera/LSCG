@@ -329,14 +329,15 @@ export class CoreModule extends BaseModule {
         return saveRequired;
     }
 
-    SendPublicPacket(replyRequested: boolean, type: LSCGMessageModelType = "init") {
+    /** Our public settings, to the whole room, or only to `to`: an answer to someone's join has no use for anyone else. */
+    SendPublicPacket(replyRequested: boolean, type: LSCGMessageModelType = "init", to?: number) {
         sendLSCGMessage(<LSCGMessageModel>{
             version: LSCG_VERSION,
             type: type,
             settings: this.publicSettings,
             target: null,
             reply: replyRequested,
-        });
+        }, to);
     }
 
     CheckForPublicPacket(data: ServerChatRoomMessage) {
@@ -387,8 +388,9 @@ export class CoreModule extends BaseModule {
         // An open spell menu shows what each spell can do to its target; keep that current.
         if (CurrentCharacter === Sender)
             getModule<MagicModule>("MagicModule")?.spellMenu.refreshStatus();
+        // Everyone else already has our settings, so the answer goes to whoever asked, not to the room
         if (msg.reply) {
-            this.SendPublicPacket(false, msg.type);
+            this.SendPublicPacket(false, msg.type, Sender.MemberNumber);
         }
     }
 
