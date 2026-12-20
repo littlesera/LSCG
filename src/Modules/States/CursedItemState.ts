@@ -241,7 +241,13 @@ export class CursedItemState extends BaseState {
         if (item.Name == "Kissmark") {
             if (incomingColor == "Default" && wornColor == '["#B42340"]') return true;
         }
-        return incomingColor == wornColor;
+        if (incomingColor == wornColor) return true;
+        // BC shortens colours when it saves an item: none at all if they're the asset's defaults, one string if every layer is
+        // the same. Wearing it fills every layer in again, so compare against that, or the curse sees the item as missing and
+        // strips and re-applies it forever
+        const wornColors = isArray(worn.Color) ? worn.Color : [worn.Color];
+        const expected = incomingColor == "Default" ? worn.Asset?.DefaultColor : isString(item.Color) ? wornColors.map(() => item.Color) : undefined;
+        return !!expected && JSON.stringify(expected) == JSON.stringify(wornColors);
     }
 
     Inexhaustable(item: CursedItemWorn) {
