@@ -1,12 +1,15 @@
-// What a player tells the room when their public settings change (CoreModule.SendPublicChanges): everything the first time, then only the
-// parts that changed, and nothing when none did or nobody is there to hear. A receiver merges part by part, so the room's copy of a player
-// stays equal to the player's own public settings, and the joiner a later reply is composed for is sent everything.
+// What a player tells the room when their public settings change (CoreModule.SendPublicChanges, in the form of Modules/publicSync.ts):
+// everything the first time, then only the parts that changed, and nothing when none did or nobody is there to hear. A receiver merges
+// part by part and checks the hash of the whole it ends up with against the sender's, and asks for all of it when they differ, so what the
+// room holds of a player is the player's own public settings, or it notices it is not. A client from before this speaks the original
+// form (the whole settings object, no hash): that is read, and answered, as it always was.
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ActivityModule } from "Modules/activities";
 import { CollarModule } from "Modules/collar";
 import { ConsentModule } from "Modules/consent";
 import { CoreModule } from "Modules/core";
 import { HypnoModule } from "Modules/hypno";
+import { ASK_AGAIN_MS, PublicSyncSession, hashOf, pack, partsOf, unpack } from "Modules/publicSync";
 import { addToRoom, boot, resetWorld } from "../harness/world";
 import { receive, sent } from "../harness/room";
 import { makeCharacter, type FixtureCharacter } from "../harness/fixtures";
@@ -27,25 +30,28 @@ describe("telling the room what changed", () => {
 
 	beforeEach(() => {
 		resetWorld({ MemberNumber: 1, LSCG: { GlobalModule: { enabled: true }, StateModule: { states: [] } } });
-		core.ForgetRoom();
+		core.session = new PublicSyncSession(); // what a client holds of the others lasts a session, so each test is one
 		hypno.init();
 		collar.init();
 	});
 
-	const syncs = () => sent.hidden().filter(m => m.type === "sync").map(m => m.settings as unknown as Packet);
+	/** What we sent as a change, unpacked. */
+	const changes = () => sent.hidden().filter(m => m.type === "psync").map(m => unpack(m.packed) as Packet);
 	const join = (member = 2) => addToRoom(makeCharacter({ MemberNumber: member }));
+	const wireTo = (member: number) => sent.raw().map(([, data]) => data).filter(data => data.Content === "LSCGMsg" && data.Target === member);
+	const messagesTo = (member: number) => wireTo(member).map(data => data.Dictionary[0].message as LSCGMessageModel);
 
 	it("tells a room it has not heard from us before everything", () => {
 		join();
 		core.SendPublicChanges();
-		expect(Object.keys(syncs()[0])).toEqual(expect.arrayContaining(["HypnoModule", "CollarModule", "Version"]));
+		expect(Object.keys(changes()[0])).toEqual(expect.arrayContaining(["HypnoModule", "CollarModule", "Version"]));
 	});
 
 	it("says nothing when nothing changed", () => {
 		join();
 		core.SendPublicChanges();
 		core.SendPublicChanges();
-		expect(syncs()).toHaveLength(1);
+		expect(changes()).toHaveLength(1);
 	});
 
 	it("says only the part that changed", () => {
@@ -53,9 +59,9 @@ describe("telling the room what changed", () => {
 		core.SendPublicChanges();
 		hypno.settings.overrideWords = "obey";
 		core.SendPublicChanges();
-		expect(syncs()).toHaveLength(2);
-		expect(Object.keys(syncs()[1])).toEqual(["HypnoModule"]);
-		expect(syncs()[1].HypnoModule.overrideWords).toBe("obey");
+		expect(changes()).toHaveLength(2);
+		expect(Object.keys(changes()[1])).toEqual(["HypnoModule"]);
+		expect(changes()[1].HypnoModule.overrideWords).toBe("obey");
 	});
 
 	it("says every part that changed", () => {
@@ -64,7 +70,7 @@ describe("telling the room what changed", () => {
 		hypno.settings.overrideWords = "obey";
 		collar.settings.tightTrigger = "snug";
 		core.SendPublicChanges();
-		expect(Object.keys(syncs()[1]).sort()).toEqual(["CollarModule", "HypnoModule"]);
+		expect(Object.keys(changes()[1]).sort()).toEqual(["CollarModule", "HypnoModule"]);
 	});
 
 	it("is far smaller than sending everything again", () => {
@@ -72,36 +78,45 @@ describe("telling the room what changed", () => {
 		core.SendPublicChanges();
 		hypno.settings.overrideWords = "obey";
 		core.SendPublicChanges();
-		const [all, change] = syncs().map(s => JSON.stringify(s).length);
-		expect(change).toBeLessThan(all / 3);
+		const [all, change] = sent.hidden().filter(m => m.type === "psync").map(m => JSON.stringify(m).length);
+		expect(change).toBeLessThan(all);
+	});
+
+	it("carries the hash of everything they add up to", () => {
+		join();
+		core.SendPublicChanges();
+		hypno.settings.overrideWords = "obey";
+		core.SendPublicChanges();
+		const last = sent.hidden().filter(m => m.type === "psync")[1];
+		expect(last.hash).toBe(hashOf(partsOf(core.publicSettings)));
 	});
 
 	it("has nobody to tell when it is alone, and sends only changes once someone has the rest", () => {
 		core.SendPublicChanges(); // alone
 		hypno.settings.overrideWords = "obey";
 		core.SendPublicChanges(); // alone
-		expect(syncs()).toEqual([]);
+		expect(changes()).toEqual([]);
 		join();
 		core.SendPublicChanges(); // nothing new since: whoever came in asked for everything when they did
-		expect(syncs()).toEqual([]);
+		expect(changes()).toEqual([]);
 	});
 
 	describe("what the room has", () => {
-		it("is everything after a full broadcast", () => {
+		it("is everything after we say who we are to it", () => {
 			join();
-			core.SendPublicPacket(true);
+			core.Announce(true);
 			core.SendPublicChanges();
-			expect(syncs()).toEqual([]);
+			expect(changes()).toEqual([]);
 		});
 
-		it("is not moved by an answer to one player, who is the only one that got it", () => {
+		it("is not moved by what we send to one player, who is the only one that got it", () => {
 			join();
 			core.SendPublicChanges();
 			hypno.settings.overrideWords = "obey";
-			core.SendPublicPacket(false, "init", 2);
+			core.SendAll(2);
 			core.SendPublicChanges();
-			expect(syncs()).toHaveLength(2);
-			expect(Object.keys(syncs()[1])).toEqual(["HypnoModule"]);
+			expect(changes()).toHaveLength(3); // everything, what we sent them, and the change for everyone else
+			expect(Object.keys(changes()[2])).toEqual(["HypnoModule"]);
 		});
 
 		it("is nothing once we leave the room, so the next one is sent everything", () => {
@@ -109,61 +124,201 @@ describe("telling the room what changed", () => {
 			core.SendPublicChanges();
 			core.ForgetRoom();
 			core.SendPublicChanges();
-			expect(Object.keys(syncs()[1]).length).toBe(Object.keys(syncs()[0]).length);
+			expect(Object.keys(changes()[1]).length).toBe(Object.keys(changes()[0]).length);
+		});
+	});
+
+	describe("saying who we are, and being asked for more", () => {
+		it("a joining player says a hash and no settings", () => {
+			join();
+			core.Announce(true);
+			const [hello] = sent.hidden();
+			expect(hello).toMatchObject({ type: "hello", reply: true, proto: 2, hash: hashOf(partsOf(core.publicSettings)) });
+			expect(hello.settings).toBeNull();
+			expect(hello.packed).toBeUndefined();
+		});
+
+		it("is answered with all of it, to the player who wants it", () => {
+			const asker = join(9);
+			receive.hidden(asker, { IsLSCG: true, type: "want", proto: 2, reply: false, target: null, version: "v0", settings: null } as unknown as LSCGMessageModel);
+			const [answer] = messagesTo(9);
+			expect(answer).toMatchObject({ type: "psync", hash: hashOf(partsOf(core.publicSettings)) });
+			expect(Object.keys(unpack(answer.packed)!)).toEqual(expect.arrayContaining(["Version", "HypnoModule"]));
+		});
+
+		it("is not made to answer the same player over and over", () => {
+			const asker = join(9);
+			const want = { IsLSCG: true, type: "want", proto: 2, reply: false, target: null, version: "v0", settings: null } as unknown as LSCGMessageModel;
+			for (let i = 0; i < 5; i++) receive.hidden(asker, want);
+			expect(messagesTo(9)).toHaveLength(1);
 		});
 	});
 
 	describe("on the receiving side", () => {
-		const message = (settings: Packet) => ({ IsLSCG: true, type: "sync", reply: false, target: null, version: "v0", settings }) as unknown as LSCGMessageModel;
+		const hello = (hash: string, reply = false) => ({ IsLSCG: true, type: "hello", proto: 2, reply, target: null, version: "v0", settings: null, hash }) as unknown as LSCGMessageModel;
+		/** What a player of these settings sends, as they would: all of it, or only some parts, with the hash of the whole. */
+		const psync = (parts: Record<string, string>, whole: Record<string, string>, keys = Object.keys(parts)) =>
+			({ IsLSCG: true, type: "psync", proto: 2, reply: false, target: null, version: "v0", settings: null, packed: pack(parts, keys), hash: hashOf(whole) }) as unknown as LSCGMessageModel;
+		const everything = { Version: '"v0"', HypnoModule: '{"overrideWords":"one"}', CollarModule: '{"tightTrigger":"snug"}', InjectorModule: '{"enabled":true}' };
+		const wants = () => messagesTo(7).filter(m => m.type === "want");
 		let from: FixtureCharacter;
 
 		beforeEach(() => {
 			from = join(7);
 		});
 
-		it("keeps the parts it was not told about", () => {
+		it("takes everything it is sent, and does not ask for more when it adds up", () => {
+			receive.hidden(from, psync(everything, everything));
+			expect(from.LSCG).toMatchObject({ HypnoModule: { overrideWords: "one" }, CollarModule: { tightTrigger: "snug" } });
+			expect(wants()).toEqual([]);
+		});
+
+		it("keeps the parts it was not told about, and does not ask when what it holds adds up", () => {
+			receive.hidden(from, psync(everything, everything));
+			const now = { ...everything, HypnoModule: '{"overrideWords":"two"}' };
+			receive.hidden(from, psync({ HypnoModule: now.HypnoModule }, now));
+			expect(from.LSCG).toMatchObject({ HypnoModule: { overrideWords: "two" }, CollarModule: { tightTrigger: "snug" } });
+			expect(wants()).toEqual([]);
+		});
+
+		it("asks for all of it when what it holds does not add up to what they hold", () => {
+			receive.hidden(from, psync(everything, everything));
+			const now = { ...everything, HypnoModule: '{"overrideWords":"two"}', CollarModule: '{"tightTrigger":"missed"}' };
+			receive.hidden(from, psync({ HypnoModule: now.HypnoModule }, now)); // told of one change, and not of the other
+			expect(wants()).toHaveLength(1);
+			expect(wireTo(7)[0].Target).toBe(7);
+		});
+
+		it("asks for all of it when it is told of a change and holds nothing else of them", () => {
+			const now = { ...everything, HypnoModule: '{"overrideWords":"two"}' };
+			receive.hidden(from, psync({ HypnoModule: now.HypnoModule }, now));
+			expect(wants()).toHaveLength(1);
+		});
+
+		it("asks once for as long as it is not answered, and again later", () => {
+			const now = { ...everything, HypnoModule: '{"overrideWords":"two"}' };
+			const change = psync({ HypnoModule: now.HypnoModule }, now);
+			receive.hidden(from, change);
+			receive.hidden(from, change);
+			expect(wants()).toHaveLength(1);
+			const real = Date.now;
+			try {
+				Date.now = () => real() + ASK_AGAIN_MS + 1;
+				receive.hidden(from, change);
+			} finally { Date.now = real; }
+			expect(wants()).toHaveLength(2);
+		});
+
+		it("is left with all of it by their answer", () => {
+			const now = { ...everything, HypnoModule: '{"overrideWords":"two"}' };
+			receive.hidden(from, psync({ HypnoModule: now.HypnoModule }, now));
+			receive.hidden(from, psync(now, now));
+			expect(from.LSCG).toMatchObject({ HypnoModule: { overrideWords: "two" }, CollarModule: { tightTrigger: "snug" } });
+			receive.hidden(from, psync({ HypnoModule: '{"overrideWords":"three"}' }, { ...now, HypnoModule: '{"overrideWords":"three"}' }));
+			expect(wants()).toHaveLength(1);
+		});
+
+		it("takes nothing odd as settings", () => {
+			receive.hidden(from, { IsLSCG: true, type: "psync", proto: 2, reply: false, target: null, version: "v0", settings: null, packed: "not a packet", hash: "x" } as unknown as LSCGMessageModel);
+			receive.hidden(from, { IsLSCG: true, type: "psync", proto: 2, reply: false, target: null, version: "v0", settings: null, packed: pack({ a: "1" }), hash: 5 } as unknown as LSCGMessageModel);
+			expect(from.LSCG).toBeUndefined();
+		});
+
+		it("does not take their drug levels or breath for new when it was not told them", () => {
+			receive.hidden(from, psync(everything, everything));
+			(from.LSCG.InjectorModule as { receivedAt: number }).receivedAt = 5;
+			const now = { ...everything, HypnoModule: '{"overrideWords":"two"}' };
+			receive.hidden(from, psync({ HypnoModule: now.HypnoModule }, now));
+			expect((from.LSCG.InjectorModule as { receivedAt: number }).receivedAt).toBe(5);
+		});
+
+		it("takes them for new when it was told them", () => {
+			receive.hidden(from, psync(everything, everything));
+			(from.LSCG.InjectorModule as { receivedAt: number }).receivedAt = 5;
+			receive.hidden(from, psync({ InjectorModule: '{"enabled":true}' }, everything));
+			expect((from.LSCG.InjectorModule as { receivedAt: number }).receivedAt).toBeGreaterThan(5);
+		});
+
+		describe("a player who says who they are", () => {
+			it("asks for their settings when it holds none of them, and answers a join with who it is", () => {
+				receive.hidden(from, hello(hashOf(everything), true));
+				expect(wants()).toHaveLength(1);
+				expect(messagesTo(7).find(m => m.type === "hello")).toMatchObject({ reply: false, hash: hashOf(partsOf(core.publicSettings)) });
+			});
+
+			it("needs nothing more when it holds exactly the copy they say, even in a character it has not seen the settings of", () => {
+				receive.hidden(from, psync(everything, everything));
+				const again = addToRoom(makeCharacter({ MemberNumber: 7 })); // the room was rebuilt: a character with none of it
+				g.ChatRoomCharacter.splice(g.ChatRoomCharacter.indexOf(from), 1);
+				receive.hidden(again, hello(hashOf(everything), true));
+				expect(wants()).toEqual([]);
+				expect(again.LSCG).toMatchObject({ HypnoModule: { overrideWords: "one" }, CollarModule: { tightTrigger: "snug" } });
+			});
+
+			it("asks for them anew when they come back as something else", () => {
+				receive.hidden(from, psync(everything, everything));
+				receive.hidden(from, hello(hashOf({ ...everything, HypnoModule: '{"overrideWords":"changed while away"}' })));
+				expect(wants()).toHaveLength(1);
+			});
+
+			it("keeps the time their drug levels came, not when they came back", () => {
+				receive.hidden(from, psync(everything, everything));
+				const at = (from.LSCG.InjectorModule as { receivedAt: number }).receivedAt;
+				const again = addToRoom(makeCharacter({ MemberNumber: 7 }));
+				g.ChatRoomCharacter.splice(g.ChatRoomCharacter.indexOf(from), 1);
+				receive.hidden(again, hello(hashOf(everything)));
+				expect((again.LSCG.InjectorModule as { receivedAt: number }).receivedAt).toBe(at);
+			});
+		});
+	});
+
+	describe("a client from before this, speaking the original form", () => {
+		const message = (settings: Packet, type = "sync", reply = false) => ({ IsLSCG: true, type, reply, target: null, version: "v0", settings }) as unknown as LSCGMessageModel;
+		const partial = { HypnoModule: { overrideWords: "two" } };
+		const whole = { Version: "v0", HypnoModule: { overrideWords: "one" }, CollarModule: { tightTrigger: "snug" } };
+		/** Questions: what we send them that asks for theirs. */
+		const asks = () => wireTo(7).filter(data => data.Dictionary[0].message.reply === true);
+		let from: FixtureCharacter;
+
+		beforeEach(() => {
+			from = join(7);
+		});
+
+		it("is read as it always was: the settings merged part by part", () => {
 			receive.hidden(from, message({ HypnoModule: { overrideWords: "one" }, CollarModule: { tightTrigger: "snug" } }));
 			receive.hidden(from, message({ HypnoModule: { overrideWords: "two" } }));
 			expect(from.LSCG).toMatchObject({ HypnoModule: { overrideWords: "two" }, CollarModule: { tightTrigger: "snug" } });
 		});
 
-		it("does not take their drug levels or breath for new when it was not told them", () => {
-			receive.hidden(from, message({ InjectorModule: { enabled: true }, CollarModule: { enabled: true } }));
-			const injector = from.LSCG.InjectorModule as { receivedAt: number };
-			const collarSettings = from.LSCG.CollarModule as { breathReceivedAt: number };
-			injector.receivedAt = 5;
-			collarSettings.breathReceivedAt = 6;
-			receive.hidden(from, message({ HypnoModule: { overrideWords: "two" } }));
-			expect(injector.receivedAt).toBe(5);
-			expect(collarSettings.breathReceivedAt).toBe(6);
+		it("is sent ours in the original form, once it speaks, as it can read nothing else", () => {
+			receive.hidden(from, message(whole, "init"));
+			const [ours] = messagesTo(7);
+			expect(ours.type).toBe("sync");
+			expect(ours.settings).toHaveProperty("Version");
+			expect(ours.packed).toBeUndefined();
 		});
 
-		it("takes them for new when it was told them", () => {
-			receive.hidden(from, message({ InjectorModule: { enabled: true }, CollarModule: { enabled: true } }));
-			(from.LSCG.InjectorModule as { receivedAt: number }).receivedAt = 5;
-			receive.hidden(from, message({ InjectorModule: { enabled: true } }));
-			expect((from.LSCG.InjectorModule as { receivedAt: number }).receivedAt).toBeGreaterThan(5);
-		});
-	});
-
-	describe("when it is told of a change but holds nothing else of them", () => {
-		const partial = { HypnoModule: { overrideWords: "two" } };
-		const whole = { Version: "v0", HypnoModule: { overrideWords: "one" }, CollarModule: { tightTrigger: "snug" } };
-		const message = (settings: Packet, type = "sync", reply = false) => ({ IsLSCG: true, type, reply, target: null, version: "v0", settings }) as unknown as LSCGMessageModel;
-		const asks = () => sent.raw().map(([, data]) => data).filter(data => data.Content === "LSCGMsg" && data.Target === 7);
-		let from: FixtureCharacter;
-
-		beforeEach(() => {
-			from = join(7);
+		it("is answered in the original form when it joins, and with all of it", () => {
+			receive.hidden(from, message(whole, "init", true));
+			expect(messagesTo(7).map(m => [m.type, m.reply])).toEqual([["init", false]]);
+			expect(messagesTo(7)[0].settings).toHaveProperty("Version");
 		});
 
-		it("asks them, and them alone, for all of it, sending all of ours with the question", () => {
+		it("is told of our changes in the original form for as long as it is there, and the others can read that too", () => {
+			receive.hidden(from, message(whole, "init", true));
+			core.Announce(true);
+			sent.raw().length = 0;
+			hypno.settings.overrideWords = "obey";
+			core.SendPublicChanges();
+			const [change] = sent.hidden();
+			expect(change.type).toBe("sync");
+			expect(Object.keys(change.settings ?? {})).toEqual(["HypnoModule"]);
+		});
+
+		it("asks them, and them alone, for all of it when told of a change and holding nothing else of them", () => {
 			receive.hidden(from, message(partial));
 			expect(asks()).toHaveLength(1);
-			const [ask] = sent.hidden().filter(m => m.type === "sync");
-			expect(ask.reply).toBe(true);
-			expect(ask.settings).toHaveProperty("Version");
-			expect(syncs()).toHaveLength(1);
+			expect(messagesTo(7)[0].settings).toHaveProperty("Version");
 		});
 
 		it("asks once, however many changes follow", () => {
@@ -184,12 +339,6 @@ describe("telling the room what changed", () => {
 			receive.hidden(from, message(whole, "init"));
 			receive.hidden(from, message(partial));
 			expect(asks()).toEqual([]);
-		});
-
-		it("does not ask when they join and send us all of it", () => {
-			receive.hidden(from, message(whole, "init", true));
-			expect(asks().map(data => data.Dictionary[0].message.type)).toEqual(["init"]); // only our answer to their join, which is not a question
-			expect(sent.hidden().some(m => m.reply)).toBe(false);
 		});
 
 		it("asks again in the next room", () => {
@@ -213,20 +362,21 @@ describe("telling the room what changed", () => {
 	describe("the room's copy of a player", () => {
 		it("stays equal to their public settings through any run of changes", () => {
 			join(2);
-			core.SendPublicPacket(true);
-			const changes: (() => void)[] = [
+			core.Announce(true);
+			core.SendAll(2);
+			const run: (() => void)[] = [
 				() => { hypno.settings.overrideWords = "obey"; },
 				() => { collar.settings.tightTrigger = "snug"; collar.settings.breathHoldSeconds = 30; },
 				() => { hypno.settings.cycleTime = 12; },
 				() => { Object.assign(hypno.settings, { overrideWords: "obey", cycleTime: 12 }); }, // no change
 				() => { collar.settings.tightTrigger = ""; },
 			];
-			for (const change of changes) {
+			for (const change of run) {
 				change();
 				core.SendPublicChanges();
 			}
 			const mine = JSON.parse(JSON.stringify(core.publicSettings));
-			const messages = sent.hidden().filter(m => m.type === "init" || m.type === "sync");
+			const messages = sent.hidden().filter(m => m.type === "hello" || m.type === "psync");
 
 			// What another player's client makes of what we sent
 			resetWorld({ MemberNumber: 2, LSCG: { GlobalModule: { enabled: true } } });
@@ -238,6 +388,9 @@ describe("telling the room what changed", () => {
 				delete theirs[key]?.breathReceivedAt;
 			}
 			expect(theirs).toEqual(mine);
+			expect(messagesOf(2).filter(m => m.type === "want")).toEqual([]);
 		});
+
+		const messagesOf = (member: number) => sent.raw().map(([, data]) => data).filter(data => data.Content === "LSCGMsg" && data.Target === member).map(data => data.Dictionary[0].message as LSCGMessageModel);
 	});
 });

@@ -239,7 +239,7 @@ describe("outgoing packet shapes", () => {
 
 		it("does not publish a sync packet when called without publish=true", () => {
 			settingsSave();
-			expect(sent.hidden().some(m => m.type === "sync")).toBe(false);
+			expect(sent.hidden().some(m => m.type === "psync" || m.type === "sync")).toBe(false);
 		});
 
 		it("publishes a sync packet (via CoreModule) when called with publish=true, once a CoreModule is registered", async () => {
@@ -251,7 +251,7 @@ describe("outgoing packet shapes", () => {
 			addToRoom(makeCharacter({ MemberNumber: 321 }));
 
 			settingsSave(true);
-			expect(sent.hidden().some(m => m.type === "sync")).toBe(true);
+			expect(sent.hidden().some(m => m.type === "psync")).toBe(true);
 		});
 
 		it("has nobody to tell when it is alone in the room", async () => {
@@ -262,7 +262,7 @@ describe("outgoing packet shapes", () => {
 			core.ForgetRoom();
 
 			settingsSave(true);
-			expect(sent.hidden().some(m => m.type === "sync")).toBe(false);
+			expect(sent.hidden().some(m => m.type === "psync" || m.type === "sync")).toBe(false);
 		});
 	});
 });

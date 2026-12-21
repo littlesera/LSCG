@@ -27,6 +27,7 @@ import type { InjectorModule } from "./injector";
 import { publishedExtensionData } from "api/publish";
 import { dispatchExtensionCommand } from "api/network";
 import { initGuideState } from "changelog/updateState";
+import { ANSWER_AGAIN_MS, ASK_AGAIN_MS, PublicSyncSession, WIRE_PROTO, hashOf, pack, partsOf, unpack } from "./publicSync";
 import { DEFAULT_REMOTE_LEVEL, canRemoteCollar, canRemoteHypno, canRemoteMagic, remoteCollarChanges, remoteHypnoChanges, remoteMagicChanges } from "./remoteAccess";
 
 /** The state extension keys other clients read, by state: what the others draw or check (the ghost, who someone is paired with, whether
@@ -181,7 +182,7 @@ export class CoreModule extends BaseModule {
         }
 
         hookFunction("ChatRoomSync", 1, (args, next) => {
-            this.SendPublicPacket(true);
+            this.Announce(true);
             return next(args);
         }, ModuleCategory.Core);
 
@@ -192,7 +193,7 @@ export class CoreModule extends BaseModule {
 
         hookFunction("ChatRoomMessage", 1, (args, next) => {
             if (IsBlockedSender(args[0].Sender) && args[0].Content == "LSCGMsg") {
-                if (args[0].Sender !== undefined) this.missedFrom.add(args[0].Sender); // what they changed in the meantime, we were not told
+                if (args[0].Sender !== undefined) this.session.missedFrom.add(args[0].Sender); // what they changed in the meantime, we were not told
                 return next(args);
             }
             this.CheckForPublicPacket(args[0]);
@@ -358,75 +359,66 @@ export class CoreModule extends BaseModule {
         return saveRequired;
     }
 
-    /** What the room last had of each part of our public settings, as text to compare with: none until the room has been sent them all. */
-    private roomHas: Record<string, string> | null = null;
+    /** What this client knows of the room's settings traffic: what it holds of the other players, and what the room holds of it. */
+    session = new PublicSyncSession();
 
     /** Nobody in the next room has heard from us yet: the first thing sent there is everything. */
     ForgetRoom() {
-        this.roomHas = null;
-        this.missedFrom.clear();
-        this.askedForAll.clear();
-    }
-
-    /** Players whose settings we have been sent only part of: we hold their changes, but not all they have. */
-    private missedFrom = new Set<number>();
-    private askedForAll = new Set<number>();
-
-    /** A player's change reached us, but we do not hold the rest of their settings: that is every change after the first, so it might have
-     *  been missed (we joined their room before our mod loaded, or blocked them for a while). Ask for all of it, once, from them alone. */
-    private AskForAll(Sender: OtherCharacter, msg: LSCGMessageModel) {
-        const member = Sender.MemberNumber;
-        if (member === undefined) return;
-        const whole = msg.settings != null && Object.hasOwn(msg.settings, "Version");
-        if (whole) {
-            this.missedFrom.delete(member);
-            this.askedForAll.delete(member);
-            return;
-        }
-        if (this.askedForAll.has(member)) return;
-        this.askedForAll.add(member);
-        // Our own settings go with the question, so each side is left with the other's
-        this.SendPublicPacket(true, "sync", member);
+        this.session.forgetRoom();
     }
 
     private static OthersInRoom(): boolean {
         return (typeof ChatRoomCharacter !== "undefined" ? ChatRoomCharacter : []).some(C => C.MemberNumber !== Player.MemberNumber);
     }
 
-    /** Our public settings, to the whole room, or only to `to`: an answer to someone's join has no use for anyone else. */
+    /** Whether someone here still speaks the form from before hello and psync, and so can read nothing else. */
+    private LegacyInRoom(): boolean {
+        return (typeof ChatRoomCharacter !== "undefined" ? ChatRoomCharacter : []).some(C => C.MemberNumber !== undefined && this.session.legacy.has(C.MemberNumber));
+    }
+
+    private static Message(fields: Partial<LSCGMessageModel>): LSCGMessageModel {
+        return <LSCGMessageModel>{ version: LSCG_VERSION, proto: WIRE_PROTO, settings: null, target: null, reply: false, ...fields };
+    }
+
+    /** Our public settings whole, in the original form: to the whole room, or only to `to`. What a client from before hello and psync can
+     *  read, and what answers one. */
     SendPublicPacket(replyRequested: boolean, type: LSCGMessageModelType = "init", to?: number) {
         const settings = this.publicSettings;
         // Everyone in the room has all of it now, so a later change only has to say what changed
-        if (to === undefined) this.roomHas = CoreModule.Serialized(settings);
-        sendLSCGMessage(<LSCGMessageModel>{
-            version: LSCG_VERSION,
-            type: type,
-            settings: settings,
-            target: null,
-            reply: replyRequested,
-        }, to);
+        if (to === undefined) this.session.roomHas = partsOf(settings);
+        sendLSCGMessage(CoreModule.Message({ type, settings, reply: replyRequested }), to);
     }
 
-    private static Serialized(settings: object): Record<string, string> {
-        return Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, JSON.stringify(value ?? null)]));
+    /** Says who we are and what our settings hash to, and no more: whoever already holds that copy of us needs nothing else. */
+    Announce(replyRequested: boolean, to?: number) {
+        const parts = partsOf(this.publicSettings);
+        if (to === undefined) this.session.roomHas = parts;
+        sendLSCGMessage(CoreModule.Message({ type: "hello", reply: replyRequested, hash: hashOf(parts) }), to);
+    }
+
+    /** All of our public settings to one player, compressed (or in the original form, for one who cannot read that). */
+    SendAll(to: number) {
+        const parts = partsOf(this.publicSettings);
+        const packed = this.session.legacy.has(to) ? undefined : pack(parts);
+        if (!packed) return this.SendPublicPacket(false, "sync", to);
+        sendLSCGMessage(CoreModule.Message({ type: "psync", packed, hash: hashOf(parts) }), to);
     }
 
     /** Tells the room what changed in our public settings since it last heard: only the parts that differ, and nothing at all if none do
      *  or nobody is there to hear. Whoever joins later is sent everything, and a receiver merges what arrives part by part. */
     SendPublicChanges() {
-        const settings = this.publicSettings;
-        const now = CoreModule.Serialized(settings);
-        const before = this.roomHas;
-        this.roomHas = now;
+        const settings = this.publicSettings as unknown as Record<string, unknown>;
+        const now = partsOf(settings);
+        const before = this.session.roomHas;
+        this.session.roomHas = now;
         if (!CoreModule.OthersInRoom()) return;
-        if (!before) {
-            sendLSCGMessage(<LSCGMessageModel>{ version: LSCG_VERSION, type: "sync", settings: settings, target: null, reply: false });
-            return;
-        }
-        const changed = Object.keys(now).filter(key => now[key] !== before[key]);
-        if (!changed.length) return;
-        const part = Object.fromEntries(changed.map(key => [key, (settings as unknown as Record<string, unknown>)[key]]));
-        sendLSCGMessage(<LSCGMessageModel><unknown>{ version: LSCG_VERSION, type: "sync", settings: part, target: null, reply: false });
+        const keys = Object.keys(now).filter(key => !before || now[key] !== before[key]);
+        if (!keys.length) return;
+        const packed = this.LegacyInRoom() ? undefined : pack(now, keys);
+        if (packed)
+            sendLSCGMessage(CoreModule.Message({ type: "psync", packed, hash: hashOf(now) }));
+        else
+            sendLSCGMessage(CoreModule.Message({ type: "sync", settings: Object.fromEntries(keys.map(key => [key, settings[key]])) as never }));
     }
 
     CheckForPublicPacket(data: ServerChatRoomMessage) {
@@ -440,6 +432,15 @@ export class CoreModule extends BaseModule {
                         break;
                     case "sync":
                         this.Sync(C, msg);
+                        break;
+                    case "hello":
+                        this.Hello(C, msg);
+                        break;
+                    case "psync":
+                        this.PartSync(C, msg);
+                        break;
+                    case "want":
+                        this.IncomingWant(C, msg);
                         break;
                     case "command":
                         this.Command(data.Sender, msg);
@@ -464,21 +465,131 @@ export class CoreModule extends BaseModule {
         this.Sync(Sender, msg);
     }
 
-    Sync(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
-        if (!Sender)
-            return;
-        const heldAll = !!Sender.LSCG && Object.hasOwn(Sender.LSCG, "Version") && !this.missedFrom.has(Sender.MemberNumber ?? -1);
-        Sender.LSCG = Object.assign(Sender.LSCG ?? {}, msg.settings ?? {});
-        if (!heldAll) this.AskForAll(Sender, msg);
-        // Their drug levels and breath were current as of now, if this told us them: bars animate from here until they are told again.
-        if (msg.settings?.InjectorModule && Sender.LSCG.InjectorModule)
-            Sender.LSCG.InjectorModule.receivedAt = Date.now();
-        if (msg.settings?.CollarModule && Sender.LSCG.CollarModule)
-            Sender.LSCG.CollarModule.breathReceivedAt = Date.now();
+    /** A player's settings from our copy of them, or what they sent, merged onto the character: part by part, as a change names only the parts it changed. */
+    private Hydrate(Sender: OtherCharacter, settings: Record<string, unknown>, at: Record<string, number>) {
+        const held = (Sender.LSCG ?? {}) as unknown as Record<string, Record<string, unknown>>;
+        for (const key of Object.keys(settings)) {
+            if (key === "__proto__") continue; // an own key of that name would set the prototype of what we hold of them
+            held[key] = settings[key] as Record<string, unknown>;
+        }
+        Sender.LSCG = held as unknown as typeof Sender.LSCG;
+        // Their drug levels and breath were current when this told us them: bars animate from there until they are told again.
+        if (settings.InjectorModule && Sender.LSCG.InjectorModule)
+            Sender.LSCG.InjectorModule.receivedAt = at.InjectorModule ?? Date.now();
+        if (settings.CollarModule && Sender.LSCG.CollarModule)
+            Sender.LSCG.CollarModule.breathReceivedAt = at.CollarModule ?? Date.now();
+    }
+
+    private Refresh(Sender: OtherCharacter) {
         CharacterRefresh(Sender, false);
         // An open spell menu shows what each spell can do to its target; keep that current.
         if (CurrentCharacter === Sender)
             getModule<MagicModule>("MagicModule")?.spellMenu.refreshStatus();
+    }
+
+    /** Asks a player for all of their settings, them alone. At most every few seconds, so that two clients that cannot agree do not keep at it. */
+    private Want(member: number) {
+        const now = Date.now();
+        const last = this.session.askedAt.get(member);
+        if (last !== undefined && now - last < ASK_AGAIN_MS) return;
+        this.session.askedAt.set(member, now);
+        sendLSCGMessage(CoreModule.Message({ type: "want" }), member);
+    }
+
+    IncomingWant(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
+        const member = Sender?.MemberNumber;
+        if (member === undefined) return;
+        const now = Date.now();
+        const last = this.session.answeredAt.get(member);
+        if (last !== undefined && now - last < ANSWER_AGAIN_MS) return;
+        this.session.answeredAt.set(member, now);
+        this.SendAll(member);
+    }
+
+    /** Someone says who they are and what their settings hash to. If we hold exactly that copy of them there is nothing to receive. */
+    Hello(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
+        const member = Sender?.MemberNumber;
+        if (!Sender || member === undefined || typeof msg.hash !== "string" || msg.hash.length > 32) return;
+        this.session.legacy.delete(member);
+        const copy = this.session.copyOf(member);
+        if (copy && copy.hash === msg.hash) {
+            if (!Sender.LSCG || !Object.hasOwn(Sender.LSCG, "Version")) {
+                this.Hydrate(Sender, Object.fromEntries(Object.entries(copy.parts).map(([key, text]) => [key, JSON.parse(text)])), copy.at);
+                this.Refresh(Sender);
+            }
+            this.session.askedAt.delete(member);
+        } else
+            this.Want(member);
+        // The answer is only a hello: theirs to compare, and to ask us for what they lack
+        if (msg.reply)
+            this.Announce(false, member);
+    }
+
+    /** Someone's settings, whole or only the parts that changed, with the hash of the whole they add up to: if what we hold of them adds up
+     *  to something else, we missed something, and we ask for all of it. */
+    PartSync(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
+        const member = Sender?.MemberNumber;
+        if (!Sender || member === undefined || typeof msg.hash !== "string" || msg.hash.length > 32) return;
+        const settings = unpack(msg.packed);
+        if (!settings) return;
+        this.session.legacy.delete(member);
+        const copy = Object.hasOwn(settings, "Version") ? undefined : this.session.copyOf(member);
+        const parts = { ...(copy?.parts ?? {}), ...partsOf(settings) };
+        const now = Date.now();
+        const at = { ...(copy?.at ?? {}), ...Object.fromEntries(Object.keys(settings).map(key => [key, now])) };
+        const hash = hashOf(parts);
+        this.session.keep(member, { hash, parts, at });
+        this.Hydrate(Sender, settings, at);
+        if (hash !== msg.hash)
+            this.Want(member);
+        else
+            this.session.askedAt.delete(member);
+        this.Refresh(Sender);
+    }
+
+    /** A player's change reached us in the original form, but we do not hold the rest of their settings: that is every change after the first,
+     *  so it might have been missed (we joined their room before our mod loaded, or blocked them for a while). Ask for all of it, once, from
+     *  them alone. */
+    private AskForAll(Sender: OtherCharacter, msg: LSCGMessageModel) {
+        const member = Sender.MemberNumber;
+        if (member === undefined) return;
+        const whole = msg.settings != null && Object.hasOwn(msg.settings, "Version");
+        if (whole) {
+            this.session.missedFrom.delete(member);
+            this.session.askedForAll.delete(member);
+            return;
+        }
+        if (msg.proto !== undefined) return this.Want(member);
+        if (this.session.askedForAll.has(member)) return;
+        this.session.askedForAll.add(member);
+        // Our own settings go with the question, so each side is left with the other's
+        this.SendPublicPacket(true, "sync", member);
+    }
+
+    /** Settings in the original form: the whole object, or only the parts that changed. */
+    Sync(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
+        if (!Sender)
+            return;
+        const member = Sender.MemberNumber;
+        const heldAll = !!Sender.LSCG && Object.hasOwn(Sender.LSCG, "Version") && !this.session.missedFrom.has(member ?? -1);
+        if (member !== undefined) {
+            // Our copy of them is kept by hash, which this form cannot keep up
+            this.session.drop(member);
+            if (msg.proto === undefined && !this.session.legacy.has(member)) {
+                // From before hello and psync: all that reaches them is the original form, and they have none of ours yet. If we lack theirs,
+                // ours asks for it. (Their join, which asks us, is answered below.)
+                this.session.legacy.add(member);
+                if (!msg.reply) {
+                    const lack = !heldAll && !(msg.settings != null && Object.hasOwn(msg.settings, "Version"));
+                    this.SendPublicPacket(lack, "sync", member);
+                    if (lack) this.session.askedForAll.add(member);
+                }
+            }
+        }
+        const incoming = (msg.settings ?? {}) as unknown as Record<string, unknown>;
+        this.Hydrate(Sender, incoming, {});
+        if (!heldAll) this.AskForAll(Sender, msg);
+        this.Refresh(Sender);
         // Everyone else already has our settings, so the answer goes to whoever asked, not to the room
         if (msg.reply) {
             this.SendPublicPacket(false, msg.type, Sender.MemberNumber);

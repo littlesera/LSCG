@@ -12,6 +12,7 @@ import { CoreModule } from "Modules/core";
 import { Leashing, LeashingModule } from "Modules/leashing";
 import { registerExtension } from "api/extensions";
 import { registerModule } from "modules";
+import { unpack } from "Modules/publicSync";
 import { addToRoom, boot, currentBcLite, player, resetWorld } from "../harness/world";
 import { receive, sent } from "../harness/room";
 import { makeAsset, makeCharacter, makeGroup, makeItem, wear, type FixtureAsset, type FixtureCharacter, type FixtureItem } from "../harness/fixtures";
@@ -164,7 +165,7 @@ describe("LeashingModule clasped leashes", () => {
 	}
 
 	function publicPackets() {
-		return sent.hidden().filter(m => m.type === "sync").map(m => (m.settings as { LeashingModule: { clasps: number[] } }).LeashingModule.clasps);
+		return sent.hidden().filter(m => m.type === "psync").map(m => (unpack(m.packed) as { LeashingModule: { clasps: number[] } }).LeashingModule.clasps);
 	}
 
 	describe("who a clasp can join", () => {
