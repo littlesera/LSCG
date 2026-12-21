@@ -163,6 +163,14 @@ describe("LSCG traffic in a public room", () => {
 			expect(perJoin(19)).toBe(perJoin(5));
 		});
 
+		it("an observer's bytes per join stay within the budget of one lean packet", () => {
+			// The fixture players carry no more than their defaults. 3.4 KB was 3.8 KB before the settings only a player's own client reads
+			// (and the states not in effect) were left out of the packet; a new field that is public by default shows up here.
+			const room = roomOf(10);
+			join(room, JOINER);
+			expect(room.bytesTo(OBSERVER)).toBeLessThanOrEqual(3500);
+		});
+
 		it("leaving costs nothing", () => {
 			const room = roomOf(10);
 			leave(room, 5);
