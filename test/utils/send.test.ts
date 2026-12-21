@@ -88,6 +88,18 @@ describe("outgoing packet shapes", () => {
 			sendLSCGCommand(target, "consent-answer");
 			expect(sent.hidden()[0].target).toBe(-1);
 		});
+
+		it("sends the command to the target alone, not to the room", () => {
+			sendLSCGCommand(makeCharacter({ MemberNumber: 4242 }) as unknown as Character, "collar-tighten");
+			const [, data] = sent.raw()[0];
+			expect(data.Type).toBe("Hidden");
+			expect(data.Target).toBe(4242);
+		});
+
+		it("has nobody to address when the character has no MemberNumber", () => {
+			sendLSCGCommand({ MemberNumber: undefined } as unknown as Character, "consent-answer");
+			expect(sent.raw()[0][1]).not.toHaveProperty("Target");
+		});
 	});
 
 	describe("sendLSCGBeep / sendLSCGCommandBeep", () => {

@@ -37,18 +37,19 @@ export abstract class RemoteGuiSubscreen extends GuiSubscreen {
 	}
 
 	settingsSave() {
-		if (!this.Character || !this.dirty)
+		if (!this.Character || !this.dirty || !this.module.settingsStorage)
 			return;
 		sendLSCGMessage(<LSCGMessageModel>{
             type: "command",
             reply: false,
             target: this.Character?.MemberNumber!,
             version: LSCG_VERSION,
-			settings: this.Character.LSCG,
+			// Only this screen's module goes out: the wearer's client reads nothing else, and the rest of the cached copy is theirs to send
+			settings: { [this.module.settingsStorage]: this.settings } as unknown as LSCGMessageModel["settings"],
             command: {
                 name: "remote",
             },
-        });
+        }, this.Character.MemberNumber);
 	}
 
 	Load(): void {

@@ -718,7 +718,9 @@ export function sendLSCGBeep(target: number, msg: LSCGMessageModel) {
 	} as unknown as ServerAccountBeepRequest);
 }
 
+/** A command is only for its target: the server hands it to them alone, instead of to everyone in the room to ignore. */
 export function sendLSCGCommand(target: Character, commandName: LSCGCommandName | LSCGExtensionCommandName, commandArgs: {name: string, value: any}[] = []) {
+	const to = target?.MemberNumber;
 	sendLSCGMessage(<LSCGMessageModel>{
 		IsLSCG: true,
 		type: "command",
@@ -730,7 +732,7 @@ export function sendLSCGCommand(target: Character, commandName: LSCGCommandName 
 			name: commandName,
 			args: commandArgs,
 		},
-	});
+	}, typeof to === "number" && Number.isInteger(to) && to > 0 ? to : undefined);
 }
 
 export function sendLSCGCommandBeep(target: number, commandName: LSCGCommandName | LSCGExtensionCommandName, commandArgs: {name: string, value: any}[] = []) {
