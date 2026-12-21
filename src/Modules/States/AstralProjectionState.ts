@@ -1,9 +1,12 @@
-import { ApplyBundleToCharacter, ApplyItem, BC_ItemToItemBundle, CopyCharacter, GetConfiguredItemBundlesFromOutfitKey, GetItemNameAndDescriptionConcat, hookFunction, isBind, isPhraseInString, settingsSave, StripCharacterNoRedraw } from "utils";
+import { ApplyBundleToCharacter, ApplyItem, BC_ItemToItemBundle, CopyCharacter, GetConfiguredItemBundlesFromOutfitKey, GetItemNameAndDescriptionConcat, getCharacter, hookFunction, isBind, isPhraseInString, sendLSCGMessage, settingsSave, StripCharacterNoRedraw } from "utils";
+import { getModule } from "modules";
+import type { CommandListener, CoreModule } from "Modules/core";
 import { BaseState } from "./BaseState";
 import { StateModule } from "Modules/states";
 import { ModuleCategory } from "Settings/setting_definitions";
 import { debounce } from "lodash-es";
 import { GetDotedPathType, PatchHook } from "bondage-club-mod-sdk";
+import { packGhostBundle, unpackGhostBundle } from "./ghostBundle";
 
 // TODO:
 // - Allow 'soulbind' bindings to be added to ghost and carry over from corporeal form if applied there.
@@ -21,7 +24,7 @@ export function IsSoulBind(item: Item): boolean {
 }
 
 export interface GhostConfig {
-    a: AppearanceBundle;
+    z: string | undefined; // the ghost's outfit, slimmed and compressed (ghostBundle.ts)
     p: Partial<Record<AssetPoseCategory, AssetPoseName>>;
     e: ExpressionName | undefined, // eyes at time of activate
     m: ExpressionName | undefined, // mouth at time of activate
@@ -64,7 +67,42 @@ export class AstralProjectionState extends BaseState {
     }
 
     GetGhostConfig(C: OtherCharacter | PlayerCharacter): GhostConfig {
-        return C.LSCG?.StateModule.states.find(state => state.type === "astral-projection")?.extensions["ghost"] as GhostConfig;
+        const config = C.LSCG?.StateModule.states.find(state => state.type === "astral-projection")?.extensions["ghost"] as (GhostConfig & { a?: AppearanceBundle }) | undefined;
+        // A projection begun before the outfit was packed holds it whole: pack it once, so it is not kept twice
+        if (config?.a && C.IsPlayer()) {
+            config.z = packGhostBundle(config.a);
+            delete config.a;
+        }
+        return config as GhostConfig;
+    }
+
+    /** Tells the room how the ghost looks now, without sending everyone the whole settings packet again with its outfit in it. */
+    SendGhostUpdate() {
+        const config = this.GetGhostConfig(Player);
+        if (!config) return;
+        settingsSave();
+        sendLSCGMessage(<LSCGMessageModel>{
+            type: "broadcast",
+            reply: false,
+            command: { name: "ghost-update", args: [{ name: "p", value: config.p }, { name: "ge", value: config.ge }, { name: "gm", value: config.gm }] },
+        });
+    }
+
+    /** Someone else's ghost changed pose or expression: take over what it says it looks like now. */
+    IncomingGhostUpdate(sender: number, msg: LSCGMessageModel) {
+        if (sender === Player.MemberNumber) return;
+        const C = getCharacter(sender) as OtherCharacter | null;
+        const config = C ? this.GetGhostConfig(C) : undefined;
+        if (!C || !config) return;
+        const arg = (name: string) => msg.command?.args.find(a => a.name === name)?.value;
+        const text = (value: unknown) => typeof value === "string" && value.length <= 40 ? value as ExpressionName : undefined;
+        const pose = arg("p");
+        if (pose && typeof pose === "object" && !Array.isArray(pose) && Object.keys(pose).length <= 8)
+            config.p = Object.fromEntries(Object.entries(pose).filter(([k, v]) => typeof v === "string" && k.length <= 40 && v.length <= 40)) as GhostConfig["p"];
+        config.ge = text(arg("ge"));
+        config.gm = text(arg("gm"));
+        this.GetGhostCharacter(C as OtherCharacter, true);
+        CharacterRefresh(C, false);
     }
 
     SetGhostConfig(C: OtherCharacter | PlayerCharacter, ghostChar: GhostConfig) {
@@ -103,7 +141,7 @@ export class AstralProjectionState extends BaseState {
         if (!char) {
             const ghostChar = CopyCharacter(C, charKey, true, true);
             const soulBindings = C.Appearance.filter(i => isBind(i) && SoulbindKeywords.some(key => isPhraseInString(GetItemNameAndDescriptionConcat(i) ?? "", key)));
-            ApplyBundleToCharacter(ghostChar, ghostConfig?.a ?? []);
+            ApplyBundleToCharacter(ghostChar, unpackGhostBundle(ghostConfig?.z) ?? []);
             for (const binding of soulBindings) {
                 ApplyItem(BC_ItemToItemBundle(binding), undefined, true, true, ghostChar);
             }
@@ -153,6 +191,12 @@ export class AstralProjectionState extends BaseState {
     }
 
     Init(): void {
+        getModule<CoreModule>("CoreModule")?.RegisterCommandListener(<CommandListener>{
+            id: "astral_ghost_update",
+            command: "ghost-update",
+            func: (sender: number, msg: LSCGMessageModel) => this.IncomingGhostUpdate(sender, msg),
+        });
+
         // Limit animation frames if actively projected
         hookFunction("AnimationRequestDraw", 4, (args, next) => {
             const C = args[0] as OtherCharacter;
@@ -332,7 +376,7 @@ export class AstralProjectionState extends BaseState {
                 next(args);
                 activeStateConfig.extensions["ghost"].p = ghostChar.PoseMapping;
                 CharacterRefresh(C, false);
-                settingsSave(true);
+                this.SendGhostUpdate();
             } else {
                 next(args);
             }
@@ -514,7 +558,7 @@ export class AstralProjectionState extends BaseState {
                     this.SetGhostConfig(C, config);
                     this.GetGhostCharacter(C, true);
                     CharacterLoadCanvas(C);
-                    settingsSave(true);
+                    this.SendGhostUpdate();
                     return;
                 } else {
                     return next(args);
@@ -623,7 +667,7 @@ export class AstralProjectionState extends BaseState {
         const ghostBundle = ServerAppearanceBundle(dummyChar.Appearance);
 
         this.SetGhostConfig(Player, { 
-            a: spiritForm || ghostBundle, 
+            z: packGhostBundle(spiritForm || ghostBundle),
             p: ghostPose, 
             e: InventoryGet(Player, "Eyes")?.Property?.Expression,
             m: InventoryGet(Player, "Mouth")?.Property?.Expression,

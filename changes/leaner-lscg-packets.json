@@ -1,5 +1,5 @@
 {
     "kind": "fix",
     "title": "Smaller LSCG packets, and commands go only to who they are for",
-    "summary": "The settings packet LSCG sends to the room no longer carries settings only you read or states that are not in effect, and commands such as the remote screens' now go only to the player they are for, which cuts LSCG's server traffic further."
+    "summary": "The settings packet LSCG sends to the room no longer carries settings only you read, states that are not in effect or the details of a state nobody else reads, and an astral projection's ghost outfit is slimmed and compressed and no longer re-sent whenever its pose or expression changes. Commands such as the remote screens' now go only to the player they are for, which cuts LSCG's server traffic further."
 }

@@ -7,10 +7,11 @@ import { CoreModule } from "Modules/core";
 import { StateModule } from "Modules/states";
 import { OutfitCollectionModule } from "Modules/outfitCollection";
 import { IsSoulBind } from "Modules/States/AstralProjectionState";
+import { packGhostBundle, unpackGhostBundle } from "Modules/States/ghostBundle";
 import { boot, resetWorld, player, addToRoom } from "../harness/world";
 import { makeAsset, makeCharacter, makeGroup, makeItem, wear, type FixtureCharacter } from "../harness/fixtures";
 import { rawStub } from "../harness/bc-lite";
-import { sent } from "../harness/room";
+import { receive, sent } from "../harness/room";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const g = globalThis as any;
@@ -70,7 +71,7 @@ describe("AstralProjectionState", () => {
 			expect(astral().Active).toBe(true);
 			const ghost = astral().GetGhostConfig(asChar(player()));
 			expect(ghost.p).toEqual({ BodyUpper: "BaseUpper", BodyLower: "BaseLower" });
-			expect(ghost.a.map(b => b.Name)).toContain("Dress");
+			expect(unpackGhostBundle(ghost.z)?.map(b => b.Name)).toContain("Dress");
 			expect(ghost.e).toBe("Angry");
 			expect(rawStub("PoseSetActive")).toHaveBeenCalledWith(player(), "Kneel");
 			expect(g.CharacterDelete).toHaveBeenCalledWith(copies[0]);
@@ -94,7 +95,7 @@ describe("AstralProjectionState", () => {
 			outfits.data.SetOutfitCode("spirit", outfits.data.EncodeBundle([{ Group: "Cloth", Name: "Robe" }]), undefined, false);
 			player().LSCG.MagicModule.spiritFormOutfitKey = "spirit";
 			astral().Activate(2, undefined, false);
-			expect(astral().GetGhostConfig(asChar(player())).a).toEqual([{ Group: "Cloth", Name: "Robe" }]);
+			expect(unpackGhostBundle(astral().GetGhostConfig(asChar(player())).z)).toEqual([{ Group: "Cloth", Name: "Robe" }]);
 			expect(g.ServerAppearanceLoadFromBundle).toHaveBeenCalled();
 		});
 	});
@@ -109,7 +110,7 @@ describe("AstralProjectionState", () => {
 			const C = makeCharacter({ MemberNumber: 5, LSCG: { StateModule: { states: [{ type: "astral-projection", active: true, extensions: {} }] } } });
 			const soulRope = wear(C, makeItem(makeAsset(makeGroup({ Name: "ItemArms" }), { Name: "Rope" }), { Craft: { Name: "Soulbind Rope", Description: "" } }));
 			wear(C, makeItem(makeAsset(makeGroup({ Name: "ItemLegs" }), { Name: "Rope" }), { Craft: { Name: "Plain Rope", Description: "" } }));
-			astral().SetGhostConfig(asChar(C), { a: [], p: { BodyUpper: "BaseUpper" }, e: undefined, m: undefined, ge: "Dazed" as never, gm: undefined });
+			astral().SetGhostConfig(asChar(C), { z: undefined, p: { BodyUpper: "BaseUpper" }, e: undefined, m: undefined, ge: "Dazed" as never, gm: undefined });
 			const ghost = astral().GetGhostCharacter(asChar(C)) as unknown as FixtureCharacter & { PoseMapping: object };
 			expect(ghost).toBe(copies[0]);
 			expect(ghost.PoseMapping).toEqual({ BodyUpper: "BaseUpper" });
@@ -119,7 +120,7 @@ describe("AstralProjectionState", () => {
 		});
 
 		it("a cached ghost is reused, or rebuilt when forced", () => {
-			const C = Object.assign(makeCharacter({ MemberNumber: 5, LSCG: { StateModule: { states: [{ type: "astral-projection", active: true, extensions: { ghost: { a: [], p: {} } } }] } } }), { CharacterID: "Ghost-5" });
+			const C = Object.assign(makeCharacter({ MemberNumber: 5, LSCG: { StateModule: { states: [{ type: "astral-projection", active: true, extensions: { ghost: { z: undefined, p: {} } } }] } } }), { CharacterID: "Ghost-5" });
 			g.Character.push(C);
 			expect(astral().GetCachedChar(asChar(C), "Ghost-5")).toBe(C);
 			expect(astral().GetCachedChar(asChar(C), "Ghost-5", true)).toBeUndefined();
@@ -128,8 +129,8 @@ describe("AstralProjectionState", () => {
 
 		it("SetGhostConfig needs the character's state", () => {
 			const C = makeCharacter({ LSCG: { StateModule: { states: [] } } });
-			astral().SetGhostConfig(asChar(C), { a: [] } as never);
-			astral().SetGhostConfig(asChar(makeCharacter()), { a: [] } as never);
+			astral().SetGhostConfig(asChar(C), { z: undefined } as never);
+			astral().SetGhostConfig(asChar(makeCharacter()), { z: undefined } as never);
 			expect(astral().GetGhostConfig(asChar(C))).toBeUndefined();
 		});
 
@@ -137,6 +138,70 @@ describe("AstralProjectionState", () => {
 			eyes("Angry");
 			expect(astral().GetCorporealCharacter(asChar(player()))).toBe(player());
 			expect(player().Appearance[0].Property?.Expression).toBe("Closed");
+		});
+	});
+
+	describe("the ghost in the room", () => {
+		const projecting = (member: number, ghost: Record<string, unknown>) => makeCharacter({
+			MemberNumber: member, LSCG: { StateModule: { states: [{ type: "astral-projection", active: true, extensions: { ghost } }] } },
+		});
+		const update = (from: FixtureCharacter, args: Record<string, unknown>) => receive.hidden(from, {
+			IsLSCG: true, type: "broadcast", reply: false, target: null, settings: null, version: "v0",
+			command: { name: "ghost-update", args: Object.entries(args).map(([name, value]) => ({ name, value })) },
+		} as unknown as LSCGMessageModel);
+
+		it("packs its outfit, and does not hold it a second time", () => {
+			wear(player(), makeItem(makeAsset(makeGroup({ Name: "Cloth", Category: "Appearance" }), { Name: "Dress" })));
+			astral().Activate(2, undefined, false);
+			const ghost = astral().GetGhostConfig(asChar(player())) as unknown as Record<string, unknown>;
+			expect(typeof ghost.z).toBe("string");
+			expect(ghost).not.toHaveProperty("a");
+		});
+
+		it("packs the outfit of a projection begun before the outfit was packed", () => {
+			const old = { a: [{ Group: "Cloth", Name: "Robe" }], p: {}, e: "Angry", m: undefined, ge: undefined, gm: undefined };
+			player().LSCG.StateModule.states = [{ type: "astral-projection", active: true, extensions: { ghost: old } }];
+			const ghost = astral().GetGhostConfig(asChar(player()));
+			expect(unpackGhostBundle(ghost.z)).toEqual([{ Group: "Cloth", Name: "Robe" }]);
+			expect(ghost).not.toHaveProperty("a");
+		});
+
+		it("tells the room a changed pose or expression without sending the whole settings packet", () => {
+			astral().Activate(2, undefined, false);
+			sent.raw().length = 0;
+			g.Player.LSCG.StateModule.states.find((st: { type: string }) => st.type === "astral-projection").extensions.ghost.ge = "Angry";
+			astral().SendGhostUpdate();
+			const messages = sent.hidden();
+			expect(messages.map(m => m.type)).toEqual(["broadcast"]);
+			expect(messages[0].command?.name).toBe("ghost-update");
+			expect(messages[0].command?.args.find(a => a.name === "ge")?.value).toBe("Angry");
+			expect(messages[0].settings ?? null).toBeNull();
+		});
+
+		it("takes over another player's ghost pose and expressions", () => {
+			const other = addToRoom(projecting(5, { z: packGhostBundle([{ Group: "Cloth", Name: "Robe" }] as never), p: { BodyLower: "Kneel" }, ge: undefined, gm: undefined }));
+			update(other, { p: { BodyLower: "BaseLower" }, ge: "Dazed", gm: "Smirk" });
+			const ghost = astral().GetGhostConfig(asChar(other));
+			expect(ghost.p).toEqual({ BodyLower: "BaseLower" });
+			expect(ghost.ge).toBe("Dazed");
+			expect(ghost.gm).toBe("Smirk");
+			expect(unpackGhostBundle(ghost.z)).toEqual([{ Group: "Cloth", Name: "Robe" }]);
+		});
+
+		it("takes nothing odd from another player's update", () => {
+			const other = addToRoom(projecting(5, { z: undefined, p: { BodyLower: "Kneel" }, ge: "Dazed", gm: undefined }));
+			update(other, { p: ["x"], ge: { evil: true }, gm: "x".repeat(500) });
+			const ghost = astral().GetGhostConfig(asChar(other));
+			expect(ghost.p).toEqual({ BodyLower: "Kneel" });
+			expect(ghost.ge).toBeUndefined();
+			expect(ghost.gm).toBeUndefined();
+		});
+
+		it("ignores an update from someone who isn't projecting, and the player's own", () => {
+			const plain = addToRoom(makeCharacter({ MemberNumber: 6, LSCG: { StateModule: { states: [] } } }));
+			update(plain, { p: { BodyLower: "Kneel" }, ge: "Dazed" });
+			expect(astral().GetGhostConfig(asChar(plain))).toBeUndefined();
+			expect(plain.LSCG.StateModule.states).toEqual([]);
 		});
 	});
 

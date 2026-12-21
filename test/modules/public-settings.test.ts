@@ -137,6 +137,16 @@ describe("the public settings packet", () => {
 			]);
 		});
 
+		it("carries a ghost as its packed outfit, pose and current expressions", () => {
+			setStates([{ type: "astral-projection", active: true, extensions: { ghost: { z: "packed", p: { BodyLower: "Kneel" }, ge: "Dazed", gm: "Smirk", e: "Angry", m: "Grin" } } }]);
+			expect(published()[0].extensions).toEqual({ ghost: { z: "packed", p: { BodyLower: "Kneel" }, ge: "Dazed", gm: "Smirk" } });
+		});
+
+		it("does not carry an outfit a ghost still holds whole from before it was packed", () => {
+			setStates([{ type: "astral-projection", active: true, extensions: { ghost: { a: [{ Group: "Cloth", Name: "Robe" }], p: {} } } }]);
+			expect(published()[0].extensions.ghost).not.toHaveProperty("a");
+		});
+
 		it("does not carry what a state keeps for its own bookkeeping", () => {
 			setStates([{ type: "buffed", active: true, activatedBy: 9, activatedAt: 1766230000123, recoveredAt: 1766220000456, activationCount: 14, duration: 600000, extensions: { negative: false } }]);
 			expect(published()).toEqual([{ type: "buffed", active: true, extensions: { negative: false } }]);

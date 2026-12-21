@@ -47,6 +47,12 @@ function publicState(state: StateConfig): Partial<StateConfig> {
     const extensions: Record<string, unknown> = {};
     for (const key of PUBLIC_STATE_EXTENSIONS[state.type] ?? [])
         if (state.extensions && Object.hasOwn(state.extensions, key)) extensions[key] = state.extensions[key];
+    // The ghost is its outfit, pose and current expressions: its expressions from before the projection only put the wearer's own face back
+    const ghost = extensions["ghost"] as Record<string, unknown> | undefined;
+    if (state.type === "astral-projection" && ghost) {
+        const { z, p, ge, gm } = ghost;
+        extensions["ghost"] = { z, p, ge, gm };
+    }
     return { type: state.type, active: state.active, ...(state.type === "hypnotized" ? { activatedBy: state.activatedBy } : {}), extensions };
 }
 
@@ -418,7 +424,7 @@ export class CoreModule extends BaseModule {
     ];
 
     // Broadcasts carry no target, so only the commands that are genuinely room-wide may arrive that way.
-    static readonly BroadcastCommands: LSCGCommandName[] = ["craft-share", "h5-execute"];
+    static readonly BroadcastCommands: LSCGCommandName[] = ["craft-share", "h5-execute", "ghost-update"];
 
     // The vanilla activity a grab type comes from, so the Player's own BC activity preferences apply to it.
     static readonly GrabActivities: Partial<Record<string, string>> = {
