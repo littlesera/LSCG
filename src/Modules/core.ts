@@ -28,8 +28,12 @@ import { dispatchExtensionCommand } from "api/network";
 import { initGuideState } from "changelog/updateState";
 import { DEFAULT_REMOTE_LEVEL, canRemoteCollar, canRemoteHypno, canRemoteMagic, remoteCollarChanges, remoteHypnoChanges, remoteMagicChanges } from "./remoteAccess";
 
-/** State extension keys holding compressed outfit snapshots (cursed outfits, redress slots, polymorph/redress originals). */
-const PRIVATE_STATE_EXTENSIONS = ["outfits", "slot-snapshot", "stored", "stored-outfit", "spell-effects"];
+/** State extension keys only the wearer's own client reads: compressed outfit snapshots (cursed outfits, redress slots, polymorph/redress
+ *  originals), and the eyes a trance puts back afterwards. */
+const PRIVATE_STATE_EXTENSIONS = [
+    "outfits", "slot-snapshot", "stored", "stored-outfit", "spell-effects",
+    "existingEye1Name", "existingEye1Color", "existingEye2Name", "existingEye2Color", "existingEyeExpression",
+];
 
 declare let DialogMenuMapping: { items: ScreenFunctions & { C: null | Character } };
 
@@ -58,9 +62,11 @@ export class CoreModule extends BaseModule {
             }
             settings.enabled = Player.LSCG.GlobalModule.enabled;
         }
-        // Outfit snapshots are only read by their owner; leave them out of every room broadcast (#680)
+        // A state that isn't in effect is only the owner's own bookkeeping, and everyone reads a missing entry as inactive. Hypnotized is the
+        // exception: who last hypnotized the wearer still decides who a remote screen set to the hypnotizer lets in, trance or not.
+        // Outfit snapshots are only read by their owner either; leave them out of every room broadcast (#680)
         if (settings.StateModule?.states)
-            settings.StateModule.states = settings.StateModule.states.map(state => {
+            settings.StateModule.states = settings.StateModule.states.filter(state => state.active || state.type === "hypnotized").map(state => {
                 if (!state.extensions) return state;
                 const extensions = { ...state.extensions };
                 for (const key of PRIVATE_STATE_EXTENSIONS) delete extensions[key];

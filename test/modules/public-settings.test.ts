@@ -21,9 +21,10 @@ describe("the public settings packet", () => {
 	let cursed: CursedItemModule;
 	let hypno: HypnoModule;
 	let splatter: SplatterModule;
+	let states: StateModule;
 
 	beforeAll(() => {
-		[core, , , hypno, collar, cursed, , splatter] = boot(
+		[core, , , hypno, collar, cursed, , splatter, states] = boot(
 			new CoreModule(), new ConsentModule(), new ActivityModule(), new HypnoModule(), new CollarModule(), new CursedItemModule(), new OutfitCollectionModule(), new SplatterModule(), new StateModule(),
 		);
 	});
@@ -83,6 +84,49 @@ describe("the public settings packet", () => {
 			// A module's settings are copied key by key, and only the keys the packet's model has
 			collar.settings.stats.chokeCount = 99;
 			expect(packet().CollarModule).not.toHaveProperty("stats");
+		});
+	});
+
+	describe("the states", () => {
+		type PublishedState = { type: string; active: boolean; extensions?: Record<string, unknown> };
+		const setStates = (list: Partial<PublishedState & { activatedBy: number }>[]) => { states.settings.states = list as typeof states.settings.states; };
+		const published = () => (packet().StateModule.states as PublishedState[]);
+		const publishedTypes = () => published().map(s => s.type);
+
+		it("publishes only the states that are in effect", () => {
+			setStates([
+				{ type: "ghost", active: true, extensions: {} },
+				{ type: "negative", active: false, extensions: {} },
+				{ type: "enlarged", active: true, extensions: {} },
+				{ type: "pairings", active: false, extensions: {} },
+			]);
+			expect(publishedTypes()).toEqual(["ghost", "enlarged"]);
+		});
+
+		it("keeps the hypnotized state when the trance is over, as the remote screen still reads who hypnotized the wearer", () => {
+			setStates([{ type: "hypnotized", active: false, activatedBy: 7, extensions: {} }, { type: "ghost", active: false, extensions: {} }]);
+			expect(published()).toEqual([expect.objectContaining({ type: "hypnotized", active: false, activatedBy: 7 })]);
+		});
+
+		it("leaves out the eyes a trance restores afterwards, and keeps the extensions others read", () => {
+			setStates([{
+				type: "hypnotized", active: true, extensions: {
+					existingEye1Name: "Eyes", existingEye1Color: "#fff", existingEye2Name: "Eyes2", existingEye2Color: "#eee", existingEyeExpression: "Closed", level: 3,
+				},
+			}]);
+			expect(published()[0].extensions).toEqual({ level: 3 });
+		});
+
+		it("still leaves the outfit snapshots out", () => {
+			setStates([{ type: "polymorphed", active: true, extensions: { stored: "abc", outfits: "def", "spell-effects": "ghi", kept: 1 } }]);
+			expect(published()[0].extensions).toEqual({ kept: 1 });
+		});
+
+		it("does not change the wearer's own states while publishing", () => {
+			setStates([{ type: "ghost", active: false, extensions: { existingEye1Name: "Eyes" } }]);
+			published();
+			expect(states.settings.states).toHaveLength(1);
+			expect(states.settings.states[0].extensions).toEqual({ existingEye1Name: "Eyes" });
 		});
 	});
 
