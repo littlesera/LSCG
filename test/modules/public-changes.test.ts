@@ -13,6 +13,8 @@ import { makeCharacter, type FixtureCharacter } from "../harness/fixtures";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Packet = Record<string, any>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const g = globalThis as any;
 
 describe("telling the room what changed", () => {
 	let core: CoreModule;
@@ -141,6 +143,70 @@ describe("telling the room what changed", () => {
 			(from.LSCG.InjectorModule as { receivedAt: number }).receivedAt = 5;
 			receive.hidden(from, message({ InjectorModule: { enabled: true } }));
 			expect((from.LSCG.InjectorModule as { receivedAt: number }).receivedAt).toBeGreaterThan(5);
+		});
+	});
+
+	describe("when it is told of a change but holds nothing else of them", () => {
+		const partial = { HypnoModule: { overrideWords: "two" } };
+		const whole = { Version: "v0", HypnoModule: { overrideWords: "one" }, CollarModule: { tightTrigger: "snug" } };
+		const message = (settings: Packet, type = "sync", reply = false) => ({ IsLSCG: true, type, reply, target: null, version: "v0", settings }) as unknown as LSCGMessageModel;
+		const asks = () => sent.raw().map(([, data]) => data).filter(data => data.Content === "LSCGMsg" && data.Target === 7);
+		let from: FixtureCharacter;
+
+		beforeEach(() => {
+			from = join(7);
+		});
+
+		it("asks them, and them alone, for all of it, sending all of ours with the question", () => {
+			receive.hidden(from, message(partial));
+			expect(asks()).toHaveLength(1);
+			const [ask] = sent.hidden().filter(m => m.type === "sync");
+			expect(ask.reply).toBe(true);
+			expect(ask.settings).toHaveProperty("Version");
+			expect(syncs()).toHaveLength(1);
+		});
+
+		it("asks once, however many changes follow", () => {
+			receive.hidden(from, message(partial));
+			receive.hidden(from, message({ CollarModule: { tightTrigger: "snug" } }));
+			expect(asks()).toHaveLength(1);
+		});
+
+		it("is left with all of it by their answer, and does not ask again", () => {
+			receive.hidden(from, message(partial));
+			receive.hidden(from, message(whole));
+			receive.hidden(from, message({ HypnoModule: { overrideWords: "three" } }));
+			expect(asks()).toHaveLength(1);
+			expect(from.LSCG).toMatchObject({ HypnoModule: { overrideWords: "three" }, CollarModule: { tightTrigger: "snug" } });
+		});
+
+		it("does not ask someone it holds all of", () => {
+			receive.hidden(from, message(whole, "init"));
+			receive.hidden(from, message(partial));
+			expect(asks()).toEqual([]);
+		});
+
+		it("does not ask when they join and send us all of it", () => {
+			receive.hidden(from, message(whole, "init", true));
+			expect(asks().map(data => data.Dictionary[0].message.type)).toEqual(["init"]); // only our answer to their join, which is not a question
+			expect(sent.hidden().some(m => m.reply)).toBe(false);
+		});
+
+		it("asks again in the next room", () => {
+			receive.hidden(from, message(partial));
+			core.ForgetRoom();
+			receive.hidden(from, message(partial));
+			expect(asks()).toHaveLength(2);
+		});
+
+		it("asks after someone we had blocked is unblocked, as what they changed meanwhile never reached us", () => {
+			receive.hidden(from, message(whole, "init"));
+			g.Player.GhostList = [7];
+			receive.hidden(from, message({ HypnoModule: { overrideWords: "while blocked" } }));
+			expect(from.LSCG.HypnoModule).toMatchObject({ overrideWords: "one" });
+			g.Player.GhostList = [];
+			receive.hidden(from, message({ CollarModule: { tightTrigger: "after" } }));
+			expect(asks()).toHaveLength(1);
 		});
 	});
 

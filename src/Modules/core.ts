@@ -191,8 +191,10 @@ export class CoreModule extends BaseModule {
         }, ModuleCategory.Core);
 
         hookFunction("ChatRoomMessage", 1, (args, next) => {
-            if (IsBlockedSender(args[0].Sender) && args[0].Content == "LSCGMsg")
+            if (IsBlockedSender(args[0].Sender) && args[0].Content == "LSCGMsg") {
+                if (args[0].Sender !== undefined) this.missedFrom.add(args[0].Sender); // what they changed in the meantime, we were not told
                 return next(args);
+            }
             this.CheckForPublicPacket(args[0]);
             return next(args);
         }, ModuleCategory.Core);
@@ -362,6 +364,29 @@ export class CoreModule extends BaseModule {
     /** Nobody in the next room has heard from us yet: the first thing sent there is everything. */
     ForgetRoom() {
         this.roomHas = null;
+        this.missedFrom.clear();
+        this.askedForAll.clear();
+    }
+
+    /** Players whose settings we have been sent only part of: we hold their changes, but not all they have. */
+    private missedFrom = new Set<number>();
+    private askedForAll = new Set<number>();
+
+    /** A player's change reached us, but we do not hold the rest of their settings: that is every change after the first, so it might have
+     *  been missed (we joined their room before our mod loaded, or blocked them for a while). Ask for all of it, once, from them alone. */
+    private AskForAll(Sender: OtherCharacter, msg: LSCGMessageModel) {
+        const member = Sender.MemberNumber;
+        if (member === undefined) return;
+        const whole = msg.settings != null && Object.hasOwn(msg.settings, "Version");
+        if (whole) {
+            this.missedFrom.delete(member);
+            this.askedForAll.delete(member);
+            return;
+        }
+        if (this.askedForAll.has(member)) return;
+        this.askedForAll.add(member);
+        // Our own settings go with the question, so each side is left with the other's
+        this.SendPublicPacket(true, "sync", member);
     }
 
     private static OthersInRoom(): boolean {
@@ -442,7 +467,9 @@ export class CoreModule extends BaseModule {
     Sync(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
         if (!Sender)
             return;
+        const heldAll = !!Sender.LSCG && Object.hasOwn(Sender.LSCG, "Version") && !this.missedFrom.has(Sender.MemberNumber ?? -1);
         Sender.LSCG = Object.assign(Sender.LSCG ?? {}, msg.settings ?? {});
+        if (!heldAll) this.AskForAll(Sender, msg);
         // Their drug levels and breath were current as of now, if this told us them: bars animate from here until they are told again.
         if (msg.settings?.InjectorModule && Sender.LSCG.InjectorModule)
             Sender.LSCG.InjectorModule.receivedAt = Date.now();
