@@ -370,7 +370,7 @@ const executeSettingsSave = () => {
     ServerPlayerExtensionSettingsSync("LSCG");
 
     if (shouldPublish) {
-        getModule<CoreModule>("CoreModule")?.SendPublicPacket(false, "sync");
+        getModule<CoreModule>("CoreModule")?.SendPublicChanges();
     }
     emit("settings.saved", { published: shouldPublish });
 };

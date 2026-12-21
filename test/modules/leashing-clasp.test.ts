@@ -28,6 +28,7 @@ function original(name: string): Mock {
 }
 
 describe("LeashingModule clasped leashes", () => {
+	let core: CoreModule;
 	let leashing: LeashingModule;
 	let activities: ActivityModule;
 	let collarLeash: FixtureAsset;
@@ -36,7 +37,7 @@ describe("LeashingModule clasped leashes", () => {
 	let other: FixtureAsset;
 
 	beforeAll(() => {
-		[, , leashing, activities] = boot(new CoreModule(), new ConsentModule(), new LeashingModule(), new ActivityModule());
+		[core, , leashing, activities] = boot(new CoreModule(), new ConsentModule(), new LeashingModule(), new ActivityModule());
 		// Escapes always win here
 		class ItemUseModule {
 			MakeActivityCheck() {
@@ -47,6 +48,7 @@ describe("LeashingModule clasped leashes", () => {
 	});
 
 	beforeEach(() => {
+		core.ForgetRoom();
 		resetWorld({ MemberNumber: 1, Nickname: "PlayerA", LSCG: lscgOn() });
 		leashing.Pairings = [];
 		leashing.claspChangeQueued = false;

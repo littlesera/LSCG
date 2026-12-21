@@ -11,7 +11,7 @@ import {
 	sendLSCGMessage,
 	settingsSave,
 } from "utils";
-import { resetWorld } from "../harness/world";
+import { addToRoom, resetWorld } from "../harness/world";
 import { sent } from "../harness/room";
 import { makeCharacter } from "../harness/fixtures";
 import type { SettingsModel } from "Settings/Models/settings";
@@ -247,9 +247,22 @@ describe("outgoing packet shapes", () => {
 			const { CoreModule } = await import("Modules/core");
 			const core = registerModule(new CoreModule());
 			core.init();
+			core.ForgetRoom();
+			addToRoom(makeCharacter({ MemberNumber: 321 }));
 
 			settingsSave(true);
 			expect(sent.hidden().some(m => m.type === "sync")).toBe(true);
+		});
+
+		it("has nobody to tell when it is alone in the room", async () => {
+			const { registerModule } = await import("modules");
+			const { CoreModule } = await import("Modules/core");
+			const core = registerModule(new CoreModule());
+			core.init();
+			core.ForgetRoom();
+
+			settingsSave(true);
+			expect(sent.hidden().some(m => m.type === "sync")).toBe(false);
 		});
 	});
 });

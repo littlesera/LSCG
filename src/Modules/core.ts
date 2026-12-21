@@ -185,6 +185,11 @@ export class CoreModule extends BaseModule {
             return next(args);
         }, ModuleCategory.Core);
 
+        hookFunction("ChatRoomLeave", 1, (args, next) => {
+            this.ForgetRoom();
+            return next(args);
+        }, ModuleCategory.Core);
+
         hookFunction("ChatRoomMessage", 1, (args, next) => {
             if (IsBlockedSender(args[0].Sender) && args[0].Content == "LSCGMsg")
                 return next(args);
@@ -351,15 +356,52 @@ export class CoreModule extends BaseModule {
         return saveRequired;
     }
 
+    /** What the room last had of each part of our public settings, as text to compare with: none until the room has been sent them all. */
+    private roomHas: Record<string, string> | null = null;
+
+    /** Nobody in the next room has heard from us yet: the first thing sent there is everything. */
+    ForgetRoom() {
+        this.roomHas = null;
+    }
+
+    private static OthersInRoom(): boolean {
+        return (typeof ChatRoomCharacter !== "undefined" ? ChatRoomCharacter : []).some(C => C.MemberNumber !== Player.MemberNumber);
+    }
+
     /** Our public settings, to the whole room, or only to `to`: an answer to someone's join has no use for anyone else. */
     SendPublicPacket(replyRequested: boolean, type: LSCGMessageModelType = "init", to?: number) {
+        const settings = this.publicSettings;
+        // Everyone in the room has all of it now, so a later change only has to say what changed
+        if (to === undefined) this.roomHas = CoreModule.Serialized(settings);
         sendLSCGMessage(<LSCGMessageModel>{
             version: LSCG_VERSION,
             type: type,
-            settings: this.publicSettings,
+            settings: settings,
             target: null,
             reply: replyRequested,
         }, to);
+    }
+
+    private static Serialized(settings: object): Record<string, string> {
+        return Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, JSON.stringify(value ?? null)]));
+    }
+
+    /** Tells the room what changed in our public settings since it last heard: only the parts that differ, and nothing at all if none do
+     *  or nobody is there to hear. Whoever joins later is sent everything, and a receiver merges what arrives part by part. */
+    SendPublicChanges() {
+        const settings = this.publicSettings;
+        const now = CoreModule.Serialized(settings);
+        const before = this.roomHas;
+        this.roomHas = now;
+        if (!CoreModule.OthersInRoom()) return;
+        if (!before) {
+            sendLSCGMessage(<LSCGMessageModel>{ version: LSCG_VERSION, type: "sync", settings: settings, target: null, reply: false });
+            return;
+        }
+        const changed = Object.keys(now).filter(key => now[key] !== before[key]);
+        if (!changed.length) return;
+        const part = Object.fromEntries(changed.map(key => [key, (settings as unknown as Record<string, unknown>)[key]]));
+        sendLSCGMessage(<LSCGMessageModel><unknown>{ version: LSCG_VERSION, type: "sync", settings: part, target: null, reply: false });
     }
 
     CheckForPublicPacket(data: ServerChatRoomMessage) {
@@ -401,10 +443,10 @@ export class CoreModule extends BaseModule {
         if (!Sender)
             return;
         Sender.LSCG = Object.assign(Sender.LSCG ?? {}, msg.settings ?? {});
-        // Their drug levels were current as of now: bars animate from here until the next sync.
-        if (Sender.LSCG.InjectorModule)
+        // Their drug levels and breath were current as of now, if this told us them: bars animate from here until they are told again.
+        if (msg.settings?.InjectorModule && Sender.LSCG.InjectorModule)
             Sender.LSCG.InjectorModule.receivedAt = Date.now();
-        if (Sender.LSCG.CollarModule)
+        if (msg.settings?.CollarModule && Sender.LSCG.CollarModule)
             Sender.LSCG.CollarModule.breathReceivedAt = Date.now();
         CharacterRefresh(Sender, false);
         // An open spell menu shows what each spell can do to its target; keep that current.
