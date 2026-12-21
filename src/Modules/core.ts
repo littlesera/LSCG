@@ -14,6 +14,7 @@ import { StateMigrator } from "./Migrators/StateMigrator";
 import { MagicModule } from "./magic";
 import type { PhotoArtModule } from "./photo-art";
 import { StateModule } from "./states";
+import type { StateConfig } from "Settings/Models/states";
 import { GrabType, LeashingModule } from "./leashing";
 import { OpacityMigrator } from "./Migrators/OpacityMigrator";
 import { SuggestionSettingMigrator } from "./Migrators/SuggestionSettingMigrator";
@@ -28,12 +29,26 @@ import { dispatchExtensionCommand } from "api/network";
 import { initGuideState } from "changelog/updateState";
 import { DEFAULT_REMOTE_LEVEL, canRemoteCollar, canRemoteHypno, canRemoteMagic, remoteCollarChanges, remoteHypnoChanges, remoteMagicChanges } from "./remoteAccess";
 
-/** State extension keys only the wearer's own client reads: compressed outfit snapshots (cursed outfits, redress slots, polymorph/redress
- *  originals), and the eyes a trance puts back afterwards. */
-const PRIVATE_STATE_EXTENSIONS = [
-    "outfits", "slot-snapshot", "stored", "stored-outfit", "spell-effects",
-    "existingEye1Name", "existingEye1Color", "existingEye2Name", "existingEye2Color", "existingEyeExpression",
-];
+/** The state extension keys other clients read, by state: what the others draw or check (the ghost, who someone is paired with, whether
+ *  a buff is a curse, the effects a spell could lift). Everything else a state keeps there is the wearer's own bookkeeping: outfit snapshots,
+ *  the eyes a trance puts back, the height to return to. A key someone adds is private until it is listed here. */
+const PUBLIC_STATE_EXTENSIONS: Partial<Record<LSCGState, string[]>> = {
+    "astral-projection": ["ghost"],
+    "buffed": ["negative"],
+    "resized": ["enlarged"],
+    "arousal-paired": ["pairings"],
+    "orgasm-siphoned": ["pairings"],
+    "spell-effects": ["active-effects"],
+};
+
+/** What another client reads of a state. When it began, how often and for how long are only read by the wearer's own client, and who
+ *  activated it only for the trance, where a remote screen set to the hypnotizer checks it. A reader indexes into `extensions`, so it stays. */
+function publicState(state: StateConfig): Partial<StateConfig> {
+    const extensions: Record<string, unknown> = {};
+    for (const key of PUBLIC_STATE_EXTENSIONS[state.type] ?? [])
+        if (state.extensions && Object.hasOwn(state.extensions, key)) extensions[key] = state.extensions[key];
+    return { type: state.type, active: state.active, ...(state.type === "hypnotized" ? { activatedBy: state.activatedBy } : {}), extensions };
+}
 
 declare let DialogMenuMapping: { items: ScreenFunctions & { C: null | Character } };
 
@@ -64,14 +79,9 @@ export class CoreModule extends BaseModule {
         }
         // A state that isn't in effect is only the owner's own bookkeeping, and everyone reads a missing entry as inactive. Hypnotized is the
         // exception: who last hypnotized the wearer still decides who a remote screen set to the hypnotizer lets in, trance or not.
-        // Outfit snapshots are only read by their owner either; leave them out of every room broadcast (#680)
+        // And of those, only what others read (outfit snapshots stay out of every room broadcast, #680)
         if (settings.StateModule?.states)
-            settings.StateModule.states = settings.StateModule.states.filter(state => state.active || state.type === "hypnotized").map(state => {
-                if (!state.extensions) return state;
-                const extensions = { ...state.extensions };
-                for (const key of PRIVATE_STATE_EXTENSIONS) delete extensions[key];
-                return { ...state, extensions };
-            });
+            settings.StateModule.states = settings.StateModule.states.filter(state => state.active || state.type === "hypnotized").map(state => publicState(state) as StateConfig);
         // Runtime capability, not a stored setting: which non-legacy spell effects this client can apply.
         if (settings.MagicModule)
             settings.MagicModule.knownEffects = advertisedEffectIds();

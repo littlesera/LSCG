@@ -108,18 +108,49 @@ describe("the public settings packet", () => {
 			expect(published()).toEqual([expect.objectContaining({ type: "hypnotized", active: false, activatedBy: 7 })]);
 		});
 
-		it("leaves out the eyes a trance restores afterwards, and keeps the extensions others read", () => {
+		it("leaves out the eyes a trance restores afterwards", () => {
 			setStates([{
 				type: "hypnotized", active: true, extensions: {
-					existingEye1Name: "Eyes", existingEye1Color: "#fff", existingEye2Name: "Eyes2", existingEye2Color: "#eee", existingEyeExpression: "Closed", level: 3,
+					existingEye1Name: "Eyes", existingEye1Color: "#fff", existingEye2Name: "Eyes2", existingEye2Color: "#eee", existingEyeExpression: "Closed",
 				},
 			}]);
-			expect(published()[0].extensions).toEqual({ level: 3 });
+			expect(published()[0].extensions).toEqual({});
 		});
 
 		it("still leaves the outfit snapshots out", () => {
-			setStates([{ type: "polymorphed", active: true, extensions: { stored: "abc", outfits: "def", "spell-effects": "ghi", kept: 1 } }]);
-			expect(published()[0].extensions).toEqual({ kept: 1 });
+			setStates([{ type: "polymorphed", active: true, extensions: { stored: "abc", outfits: "def", "slot-snapshot": "ghi", "stored-outfit": "jkl" } }]);
+			expect(published()[0].extensions).toEqual({});
+		});
+
+		it("carries only the extensions other players read, by state", () => {
+			const pairings = [{ id: 5, since: 1 }];
+			setStates([
+				{ type: "buffed", active: true, extensions: { negative: true, note: "mine" } },
+				{ type: "resized", active: true, extensions: { enlarged: true, originalHeightRatio: 0.9 } },
+				{ type: "orgasm-siphoned", active: true, extensions: { pairings, other: 1 } },
+				{ type: "arousal-paired", active: true, extensions: { pairings } },
+				{ type: "spell-effects", active: true, extensions: { "active-effects": [{ id: "a", effect: "web" }], "spell-effects": "gone" } },
+				{ type: "ghost", active: true, extensions: { negative: true } },
+			]);
+			expect(published().map(s => s.extensions)).toEqual([
+				{ negative: true }, { enlarged: true }, { pairings }, { pairings }, { "active-effects": [{ id: "a", effect: "web" }] }, {},
+			]);
+		});
+
+		it("does not carry what a state keeps for its own bookkeeping", () => {
+			setStates([{ type: "buffed", active: true, activatedBy: 9, activatedAt: 1766230000123, recoveredAt: 1766220000456, activationCount: 14, duration: 600000, extensions: { negative: false } }]);
+			expect(published()).toEqual([{ type: "buffed", active: true, extensions: { negative: false } }]);
+		});
+
+		it("keeps who hypnotized the wearer, and only for the trance", () => {
+			setStates([
+				{ type: "hypnotized", active: true, activatedBy: 7, activatedAt: 5, extensions: {} },
+				{ type: "frozen", active: true, activatedBy: 8, extensions: {} },
+			]);
+			expect(published()).toEqual([
+				{ type: "hypnotized", active: true, activatedBy: 7, extensions: {} },
+				{ type: "frozen", active: true, extensions: {} },
+			]);
 		});
 
 		it("does not change the wearer's own states while publishing", () => {
