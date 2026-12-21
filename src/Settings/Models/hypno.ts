@@ -35,6 +35,8 @@ export interface HypnoSettingsModel extends HypnoPublicSettingsModel {
     hypnoEyeColor: string | undefined;
     hypnoEyeType: number | undefined;
     enableArousal: boolean;
+    /** Whether the trigger is picked at random from common words, rather than set by the player. */
+    randomTrigger: boolean;
     enableSpirals: boolean;
     /** Draw a slowly turning purple spiral over the screen while hypnotized. */
     enableSpiralOverlay: boolean;
@@ -60,7 +62,6 @@ export interface HypnoPublicSettingsModel extends BaseSettingsModel {
     enableCycle: boolean;
     cycleTime: number;
     awakeners: string;
-    randomTrigger: boolean;
     overrideWords: string;
     overrideMemberIds: string;
     remoteAccess: boolean;
