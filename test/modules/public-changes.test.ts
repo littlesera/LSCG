@@ -3,7 +3,7 @@
 // part by part and checks the hash of the whole it ends up with against the sender's, and asks for all of it when they differ, so what the
 // room holds of a player is the player's own public settings, or it notices it is not. A client from before this speaks the original
 // form (the whole settings object, no hash): that is read, and answered, as it always was.
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityModule } from "Modules/activities";
 import { CollarModule } from "Modules/collar";
 import { ConsentModule } from "Modules/consent";
@@ -154,6 +154,76 @@ describe("telling the room what changed", () => {
 		});
 	});
 
+	describe("when what we send does not fit the new form", () => {
+		const tooBig = () => {
+			const noise = () => Math.random().toString(36).slice(2);
+			vi.spyOn(core, "publicSettings", "get").mockReturnValue({ Version: "v0", Big: Array.from({ length: 4000 }, noise) } as never);
+		};
+		afterEach(() => vi.restoreAllMocks());
+
+		it("sends all of it to a player of the original form in the original form", () => {
+			join(9);
+			core.session.legacy.add(9);
+			core.SendAll(9);
+			const [only] = messagesTo(9);
+			expect(only.type).toBe("sync");
+			expect(only.settings).toHaveProperty("Version");
+			expect(only.packed).toBeUndefined();
+		});
+
+		it("sends all of it in the original form when it is too big to pack", () => {
+			join(9);
+			tooBig();
+			core.SendAll(9);
+			expect(messagesTo(9).map(m => m.type)).toEqual(["sync"]);
+		});
+
+		it("tells the room of a change in the original form when it is too big to pack", () => {
+			join(9);
+			tooBig();
+			core.SendPublicChanges();
+			expect(sent.hidden().map(m => m.type)).toEqual(["sync"]);
+		});
+	});
+
+	describe("messages that are not usable", () => {
+		const stranger = () => makeCharacter({ MemberNumber: 77 }); // not in the room, so there is no one to take them from
+		const wire = (fields: Packet) => ({ IsLSCG: true, reply: false, target: null, version: "v0", settings: null, ...fields }) as unknown as LSCGMessageModel;
+
+		it.each(["hello", "psync", "want", "sync", "init"])("takes nothing from a %s from a player who is not in the room, and sends nothing", type => {
+			join();
+			expect(() => receive.hidden(stranger(), wire({ type, proto: 2, hash: "h", packed: pack({ A: "1" }), reply: true, settings: { A: 1 } }))).not.toThrow();
+			expect(sent.hidden()).toEqual([]);
+		});
+
+		it("takes a hello with a hash that is not a short string for nothing", () => {
+			const from = join(7);
+			for (const hash of [undefined, 5, "x".repeat(33)]) receive.hidden(from, wire({ type: "hello", proto: 2, hash, reply: true }));
+			expect(sent.hidden()).toEqual([]);
+		});
+
+		it("takes a settings message with no settings as saying nothing", () => {
+			const from = join(7);
+			receive.hidden(from, wire({ type: "sync", settings: null, proto: undefined }));
+			expect(from.LSCG).toEqual({});
+		});
+
+		it("does not let a part named __proto__ change what it holds of a player", () => {
+			const from = join(7);
+			receive.hidden(from, wire({ type: "sync", proto: 2, settings: JSON.parse('{"__proto__":{"polluted":true},"HypnoModule":{"overrideWords":"x"}}') }));
+			expect((from.LSCG as Packet).polluted).toBeUndefined();
+			expect(Object.getPrototypeOf(from.LSCG)).toBe(Object.prototype);
+			expect(from.LSCG).toMatchObject({ HypnoModule: { overrideWords: "x" } });
+		});
+
+		it("asks a player of the new form for all of it when they use the original form for a change we hold nothing else of", () => {
+			const from = join(7);
+			receive.hidden(from, wire({ type: "sync", proto: 2, settings: { HypnoModule: { overrideWords: "x" } } }));
+			expect(messagesTo(7).map(m => m.type)).toEqual(["want"]);
+			expect(core.session.legacy.has(7)).toBe(false);
+		});
+	});
+
 	describe("on the receiving side", () => {
 		const hello = (hash: string, reply = false) => ({ IsLSCG: true, type: "hello", proto: 2, reply, target: null, version: "v0", settings: null, hash }) as unknown as LSCGMessageModel;
 		/** What a player of these settings sends, as they would: all of it, or only some parts, with the hash of the whole. */
@@ -253,6 +323,14 @@ describe("telling the room what changed", () => {
 				receive.hidden(again, hello(hashOf(everything), true));
 				expect(wants()).toEqual([]);
 				expect(again.LSCG).toMatchObject({ HypnoModule: { overrideWords: "one" }, CollarModule: { tightTrigger: "snug" } });
+			});
+
+			it("leaves what a character already holds of them alone when it holds exactly the copy they say", () => {
+				receive.hidden(from, psync(everything, everything));
+				(from.LSCG.HypnoModule as Packet).kept = true; // something set in this client's own view of them
+				receive.hidden(from, hello(hashOf(everything)));
+				expect(from.LSCG.HypnoModule).toMatchObject({ overrideWords: "one", kept: true });
+				expect(wants()).toEqual([]);
 			});
 
 			it("asks for them anew when they come back as something else", () => {
@@ -382,7 +460,7 @@ describe("telling the room what changed", () => {
 			resetWorld({ MemberNumber: 2, LSCG: { GlobalModule: { enabled: true } } });
 			const us = addToRoom(makeCharacter({ MemberNumber: 1 }));
 			for (const msg of messages) receive.hidden(us, msg);
-			const theirs = JSON.parse(JSON.stringify(us.LSCG));
+			const theirs = JSON.parse(JSON.stringify(us.LSCG)) as Packet;
 			for (const key of ["InjectorModule", "CollarModule"]) {
 				delete theirs[key]?.receivedAt;
 				delete theirs[key]?.breathReceivedAt;

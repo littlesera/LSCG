@@ -193,7 +193,7 @@ export class CoreModule extends BaseModule {
 
         hookFunction("ChatRoomMessage", 1, (args, next) => {
             if (IsBlockedSender(args[0].Sender) && args[0].Content == "LSCGMsg") {
-                if (args[0].Sender !== undefined) this.session.missedFrom.add(args[0].Sender); // what they changed in the meantime, we were not told
+                this.session.missedFrom.add(args[0].Sender as number); // what they changed in the meantime, we were not told
                 return next(args);
             }
             this.CheckForPublicPacket(args[0]);
@@ -368,12 +368,12 @@ export class CoreModule extends BaseModule {
     }
 
     private static OthersInRoom(): boolean {
-        return (typeof ChatRoomCharacter !== "undefined" ? ChatRoomCharacter : []).some(C => C.MemberNumber !== Player.MemberNumber);
+        return ChatRoomCharacter.some(C => C.MemberNumber !== Player.MemberNumber);
     }
 
     /** Whether someone here still speaks the form from before hello and psync, and so can read nothing else. */
     private LegacyInRoom(): boolean {
-        return (typeof ChatRoomCharacter !== "undefined" ? ChatRoomCharacter : []).some(C => C.MemberNumber !== undefined && this.session.legacy.has(C.MemberNumber));
+        return ChatRoomCharacter.some(C => this.session.legacy.has(C.MemberNumber as number));
     }
 
     private static Message(fields: Partial<LSCGMessageModel>): LSCGMessageModel {
@@ -497,8 +497,8 @@ export class CoreModule extends BaseModule {
     }
 
     IncomingWant(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
-        const member = Sender?.MemberNumber;
-        if (member === undefined) return;
+        if (!Sender) return;
+        const member = Sender.MemberNumber as number;
         const now = Date.now();
         const last = this.session.answeredAt.get(member);
         if (last !== undefined && now - last < ANSWER_AGAIN_MS) return;
@@ -508,8 +508,8 @@ export class CoreModule extends BaseModule {
 
     /** Someone says who they are and what their settings hash to. If we hold exactly that copy of them there is nothing to receive. */
     Hello(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
-        const member = Sender?.MemberNumber;
-        if (!Sender || member === undefined || typeof msg.hash !== "string" || msg.hash.length > 32) return;
+        if (!Sender || typeof msg.hash !== "string" || msg.hash.length > 32) return;
+        const member = Sender.MemberNumber as number;
         this.session.legacy.delete(member);
         const copy = this.session.copyOf(member);
         if (copy && copy.hash === msg.hash) {
@@ -528,8 +528,8 @@ export class CoreModule extends BaseModule {
     /** Someone's settings, whole or only the parts that changed, with the hash of the whole they add up to: if what we hold of them adds up
      *  to something else, we missed something, and we ask for all of it. */
     PartSync(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
-        const member = Sender?.MemberNumber;
-        if (!Sender || member === undefined || typeof msg.hash !== "string" || msg.hash.length > 32) return;
+        if (!Sender || typeof msg.hash !== "string" || msg.hash.length > 32) return;
+        const member = Sender.MemberNumber as number;
         const settings = unpack(msg.packed);
         if (!settings) return;
         this.session.legacy.delete(member);
@@ -551,8 +551,7 @@ export class CoreModule extends BaseModule {
      *  so it might have been missed (we joined their room before our mod loaded, or blocked them for a while). Ask for all of it, once, from
      *  them alone. */
     private AskForAll(Sender: OtherCharacter, msg: LSCGMessageModel) {
-        const member = Sender.MemberNumber;
-        if (member === undefined) return;
+        const member = Sender.MemberNumber as number;
         const whole = msg.settings != null && Object.hasOwn(msg.settings, "Version");
         if (whole) {
             this.session.missedFrom.delete(member);
@@ -570,20 +569,18 @@ export class CoreModule extends BaseModule {
     Sync(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
         if (!Sender)
             return;
-        const member = Sender.MemberNumber;
-        const heldAll = !!Sender.LSCG && Object.hasOwn(Sender.LSCG, "Version") && !this.session.missedFrom.has(member ?? -1);
-        if (member !== undefined) {
-            // Our copy of them is kept by hash, which this form cannot keep up
-            this.session.drop(member);
-            if (msg.proto === undefined && !this.session.legacy.has(member)) {
-                // From before hello and psync: all that reaches them is the original form, and they have none of ours yet. If we lack theirs,
-                // ours asks for it. (Their join, which asks us, is answered below.)
-                this.session.legacy.add(member);
-                if (!msg.reply) {
-                    const lack = !heldAll && !(msg.settings != null && Object.hasOwn(msg.settings, "Version"));
-                    this.SendPublicPacket(lack, "sync", member);
-                    if (lack) this.session.askedForAll.add(member);
-                }
+        const member = Sender.MemberNumber as number;
+        const heldAll = !!Sender.LSCG && Object.hasOwn(Sender.LSCG, "Version") && !this.session.missedFrom.has(member);
+        // Our copy of them is kept by hash, which this form cannot keep up
+        this.session.drop(member);
+        if (msg.proto === undefined && !this.session.legacy.has(member)) {
+            // From before hello and psync: all that reaches them is the original form, and they have none of ours yet. If we lack theirs,
+            // ours asks for it. (Their join, which asks us, is answered below.)
+            this.session.legacy.add(member);
+            if (!msg.reply) {
+                const lack = !heldAll && !(msg.settings != null && Object.hasOwn(msg.settings, "Version"));
+                this.SendPublicPacket(lack, "sync", member);
+                if (lack) this.session.askedForAll.add(member);
             }
         }
         const incoming = (msg.settings ?? {}) as unknown as Record<string, unknown>;

@@ -197,6 +197,38 @@ describe("AstralProjectionState", () => {
 			expect(ghost.gm).toBeUndefined();
 		});
 
+		it("has nothing to tell the room when the player is not projecting", () => {
+			astral().SendGhostUpdate();
+			expect(sent.hidden()).toEqual([]);
+		});
+
+		it("ignores an update from someone who has left the room", () => {
+			expect(() => update(makeCharacter({ MemberNumber: 77 }), { p: { BodyLower: "Kneel" } })).not.toThrow();
+		});
+
+		it("ignores an update that claims to be from the player", () => {
+			astral().Activate(2, undefined, false);
+			const before = JSON.stringify(astral().GetGhostConfig(asChar(player())));
+			astral().IncomingGhostUpdate(player().MemberNumber as number, { command: { name: "ghost-update", args: [{ name: "ge", value: "Angry" }] } } as LSCGMessageModel);
+			expect(JSON.stringify(astral().GetGhostConfig(asChar(player())))).toBe(before);
+		});
+
+		it("tells the room when the projecting player changes their expression, without the whole settings packet", () => {
+			astral().Activate(2, undefined, false);
+			sent.raw().length = 0;
+			g.CharacterSetFacialExpression(player(), "Eyes", "Angry");
+			expect(astral().GetGhostConfig(asChar(player())).ge).toBe("Angry");
+			expect(sent.hidden().map(m => [m.type, m.command?.name])).toEqual([["broadcast", "ghost-update"]]);
+		});
+
+		it("tells the room when the projecting player's pose changes, without the whole settings packet", () => {
+			astral().Activate(2, undefined, false);
+			sent.raw().length = 0;
+			g.PoseSetActive(player(), "Kneel");
+			expect(sent.hidden().filter(m => m.type === "psync" || m.type === "sync")).toEqual([]);
+			expect(sent.hidden().map(m => m.command?.name)).toContain("ghost-update");
+		});
+
 		it("ignores an update from someone who isn't projecting, and the player's own", () => {
 			const plain = addToRoom(makeCharacter({ MemberNumber: 6, LSCG: { StateModule: { states: [] } } }));
 			update(plain, { p: { BodyLower: "Kneel" }, ge: "Dazed" });

@@ -72,6 +72,13 @@ describe("the ghost's outfit", () => {
 			expect(unpackGhostBundle(pack(many))).toBeUndefined();
 		});
 
+		it("keeps unpacking correctly after it has seen more outfits than it remembers", () => {
+			const outfits = Array.from({ length: 40 }, (_, i) => [{ Group: "Cloth", Name: `Dress${i}` }]);
+			for (const outfit of outfits) expect(unpackGhostBundle(pack(outfit))).toEqual(outfit);
+			expect(unpackGhostBundle(pack(outfits[0]))).toEqual(outfits[0]); // the first, long since forgotten
+			expect(unpackGhostBundle(pack(outfits[39]))).toEqual(outfits[39]); // the last, still remembered
+		});
+
 		it("takes nothing bigger than a packet carries, before trying to unpack it", () => {
 			expect(unpackGhostBundle("A".repeat(GHOST_MAX_PACKED + 1))).toBeUndefined();
 		});

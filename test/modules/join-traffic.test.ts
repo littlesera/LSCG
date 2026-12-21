@@ -260,7 +260,7 @@ describe("LSCG traffic in a public room", () => {
 	});
 
 	// Written out when TRAFFIC_REPORT is set: the figures behind the budgets above, for judging a change by.
-	it.skipIf(!process.env.TRAFFIC_REPORT)("report", () => {
+	it.skipIf(!(globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.TRAFFIC_REPORT)("report", () => {
 		const rows = [3, 5, 10, 15, 19].map(count => {
 			const whole = roomOf(count, true);
 			join(whole, JOINER);

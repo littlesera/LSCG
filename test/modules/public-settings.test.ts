@@ -82,14 +82,14 @@ describe("the public settings packet", () => {
 
 		it("never carries more than the model defines", () => {
 			// A module's settings are copied key by key, and only the keys the packet's model has
-			collar.settings.stats.chokeCount = 99;
+			collar.settings.stats.collarPassoutCount = 99;
 			expect(packet().CollarModule).not.toHaveProperty("stats");
 		});
 	});
 
 	describe("the states", () => {
 		type PublishedState = { type: string; active: boolean; extensions?: Record<string, unknown> };
-		const setStates = (list: Partial<PublishedState & { activatedBy: number }>[]) => { states.settings.states = list as typeof states.settings.states; };
+		const setStates = (list: Partial<PublishedState & { activatedBy: number; activatedAt: number; recoveredAt: number; activationCount: number; duration: number }>[]) => { states.settings.states = list as typeof states.settings.states; };
 		const published = () => (packet().StateModule.states as PublishedState[]);
 		const publishedTypes = () => published().map(s => s.type);
 
@@ -144,7 +144,7 @@ describe("the public settings packet", () => {
 
 		it("does not carry an outfit a ghost still holds whole from before it was packed", () => {
 			setStates([{ type: "astral-projection", active: true, extensions: { ghost: { a: [{ Group: "Cloth", Name: "Robe" }], p: {} } } }]);
-			expect(published()[0].extensions.ghost).not.toHaveProperty("a");
+			expect(published()[0].extensions?.ghost).not.toHaveProperty("a");
 		});
 
 		it("does not carry what a state keeps for its own bookkeeping", () => {
