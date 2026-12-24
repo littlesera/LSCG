@@ -4302,6 +4302,11 @@ describe("sharing photos", () => {
 			expect(new Headers(init?.headers).get("Authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=AKID1234\//);
 			// Not one of this bucket's files, or not allowed: an error without the keys in it.
 			await expect(removeUpload("https://elsewhere.example.com/x.png", shareConfig())).rejects.toThrow("isn't under this bucket");
+			// Under its address, but pointing out of the folder it's in, or at nothing: refused before anything is sent.
+			fetchMock.mockClear();
+			for (const odd of ["https://pics.example.com/../other/x.png", "https://pics.example.com/photos/%2E%2E/x.png", "https://pics.example.com/a/./b.png", "https://pics.example.com/%E0%A4%A", "https://pics.example.com/"])
+				await expect(removeUpload(odd, shareConfig()), odd).rejects.toThrow("isn't a file in this bucket");
+			expect(fetchMock).not.toHaveBeenCalled();
 			fetchMock.mockResolvedValue(new Response("<Error><Code>AccessDenied</Code><Message>nope s3cr3tvalue</Message></Error>", { status: 403 }));
 			const failure = await removeUpload("https://pics.example.com/x.png", shareConfig()).catch((e: Error) => e);
 			expect((failure as Error).message).toContain("AccessDenied");
