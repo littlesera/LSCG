@@ -38,7 +38,11 @@ class Room {
 	views = new Map<number, Map<number, FixtureCharacter>>();
 	words = new Map<number, string>();
 	/** Clients that say who they are by sending their whole settings, as they did before hello: the cost this one is compared with. */
-	constructor(readonly wholeSettings = false) {}
+	constructor(
+		readonly wholeSettings = false,
+		/** Clients that answer a joiner's announcement to the whole room, as every client did before replies were addressed. */
+		readonly broadcastReplies = false,
+	) {}
 
 	to(id: number) { return this.deliveries.filter(d => d.to === id); }
 	of(type: string) { return this.deliveries.filter(d => d.msg.type === type); }
@@ -89,7 +93,10 @@ function drain(room: Room, queue: Pending[]) {
 		const { from, to, wire } = queue.shift() as Pending;
 		const msg = wire.Dictionary[0].message as LSCGMessageModel;
 		room.deliveries.push({ from, to, bytes: JSON.stringify(wire).length, msg, targeted: typeof wire.Target === "number" });
-		const replies = runAs(room, to, view => receive.hidden(view.get(from)!, msg));
+		// The original client: told who someone is with a reply asked for, it answered with its own whole settings, to everyone
+		const replies = room.broadcastReplies
+			? runAs(room, to, () => { if (msg.reply) core.SendPublicPacket(false, "init"); })
+			: runAs(room, to, view => receive.hidden(view.get(from)!, msg));
 		route(room, to, replies, queue);
 	}
 }
@@ -111,8 +118,8 @@ function leave(room: Room, id: number) {
 }
 
 /** A room with `count` LSCG players already in it, numbered from 1, without counting what their arrival cost. */
-function roomOf(count: number, wholeSettings = false): Room {
-	const room = new Room(wholeSettings);
+function roomOf(count: number, wholeSettings = false, broadcastReplies = false): Room {
+	const room = new Room(wholeSettings, broadcastReplies);
 	for (let id = 1; id <= count; id++) join(room, id);
 	room.deliveries = [];
 	return room;
@@ -259,9 +266,40 @@ describe("LSCG traffic in a public room", () => {
 		});
 	});
 
+	describe("against the original protocol, where everyone in the room answered a joiner to everyone", () => {
+		const joined = (count: number, broadcast: boolean) => {
+			const room = roomOf(count, true, broadcast);
+			join(room, JOINER);
+			return room;
+		};
+
+		it.each([3, 10, 19])("costs an observer a whole packet from each player there, in a room of %i", count => {
+			const room = joined(count, true);
+			expect(room.to(OBSERVER)).toHaveLength(count); // the joiner's, and a reply from each of the others
+			expect(room.of("init").every(d => !d.targeted)).toBe(true);
+		});
+
+		it("costs the room the square of the players there, where it now costs a multiple of them", () => {
+			const packets = (count: number, broadcast: boolean) => joined(count, broadcast).deliveries.length;
+			// count * (count + 1) deliveries: the joiner's announcement and each reply, all to every other player
+			expect(packets(10, true)).toBe(10 * 11);
+			expect(packets(19, true)).toBe(19 * 20);
+			expect(packets(19, false) / 19).toBe(packets(10, false) / 10);
+		});
+
+		it.each([3, 10, 19])("is far more than a new player now costs an observer, in a room of %i", count => {
+			const original = joined(count, true).bytesTo(OBSERVER);
+			const now = roomOf(count);
+			join(now, JOINER);
+			expect(now.bytesTo(OBSERVER)).toBeLessThan(original);
+		});
+	});
+
 	// Written out when TRAFFIC_REPORT is set: the figures behind the budgets above, for judging a change by.
 	it.skipIf(!(globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.TRAFFIC_REPORT)("report", () => {
 		const rows = [3, 5, 10, 15, 19].map(count => {
+			const original = roomOf(count, true, true);
+			join(original, JOINER);
 			const whole = roomOf(count, true);
 			join(whole, JOINER);
 			const cold = roomOf(count);
@@ -273,12 +311,15 @@ describe("LSCG traffic in a public room", () => {
 			join(first, JOINER);
 			return {
 				"players there": count,
+				"observer bytes (original protocol)": original.bytesTo(OBSERVER),
 				"observer bytes (whole settings)": whole.bytesTo(OBSERVER),
 				"observer bytes (new player)": first.bytesTo(OBSERVER),
 				"observer bytes (returning player)": cold.bytesTo(OBSERVER),
+				"room bytes (original protocol)": original.totalBytes,
 				"room bytes (whole settings)": whole.totalBytes,
 				"room bytes (new player)": first.totalBytes,
 				"room bytes (returning player)": cold.totalBytes,
+				"room packets (original protocol)": original.deliveries.length,
 				"room packets (new player)": first.deliveries.length,
 				"room packets (returning player)": cold.deliveries.length,
 			};
