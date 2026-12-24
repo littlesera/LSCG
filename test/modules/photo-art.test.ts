@@ -5,7 +5,7 @@ import { PhotoArtModule } from "Modules/photo-art";
 import { PhotoJob } from "PhotoArt/delivery";
 import { canSendPhotoOf, choosePhotoLevel, photoAccessPending, photoLevelChosen, settlePhotoAccess } from "PhotoArt/permission";
 import { ASK_TIMEOUT_MS, forgetPhotoAccess } from "PhotoArt/access";
-import { cleanOwnText, colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, selfOf, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf } from "PhotoArt/describe";
+import { cleanOwnText, colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, selfOf, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf, youthWord } from "PhotoArt/describe";
 import { ANATOMY_AVOID } from "PhotoArt/anatomy";
 import { faceOf, faceShown, faceWords } from "PhotoArt/expression";
 import { FOOT_POSES, framingFor, MOUTH_POSES, partPoolFor, poseLabel, HAND_POSES, HAND_VIEWS, NECK_POSES, partPoseFor, PHOTO_ZONES, PhotoZone, REFERENCE_BAND, THIGH_POSES, TUMMY_POSES, viewFor, ZONE_ACTIVITIES } from "PhotoArt/framing";
@@ -992,6 +992,14 @@ describe("content level", () => {
 			expect(cleanOwnText("looks like a little girl", 500)).toBe("");
 			expect(cleanOwnText("wears a pacifier", 500)).toBe("");
 			expect(cleanOwnText("a".repeat(600), 500)).toHaveLength(500);
+		});
+
+		it("finds an age-themed word however it's spelled to hide it, and leaves other alphabets alone", () => {
+			for (const hidden of ["a lo\u200Bli", "a l\u00F6li", "a \uFF4Co\uFF4Ci", "a l\u043Eli", "a ch\u0456ld", "a sh\u200D\u2060ota", "wears a pac\u200Bifier", "a b\u0430by"])
+				expect(cleanOwnText(hidden, 500), JSON.stringify(hidden)).toBe("");
+			expect(youthWord("lo\u200Bli")).toBe("loli");
+			expect(cleanOwnText("fox ears, \u043F\u0440\u0438\u0432\u0435\u0442", 500)).toBe("fox ears, \u043F\u0440\u0438\u0432\u0435\u0442");
+			expect(cleanOwnText("fox\u200B ears", 500)).toBe("fox ears");
 		});
 
 		it("keeps the items list out, restraints included, where they ask", () => {
