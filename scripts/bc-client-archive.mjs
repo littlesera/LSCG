@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { ALL_FILES, cacheDirFor, readPinnedConfig } from "./bc-client.mjs";
+import { ALL_FILES, OPTIONAL_FILES, cacheDirFor, readPinnedConfig } from "./bc-client.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CACHE_ROOT = join(ROOT, ".cache");
@@ -29,9 +29,9 @@ export function archiveUrl(pin = readPinnedConfig(), base = process.env.BC_CLIEN
 	return `${base.replace(/\/+$/, "")}/${archiveName(pin)}`;
 }
 
-/** The client files a directory is missing (all of them, for a directory that isn't there). */
+/** The client files a directory is missing (all of them, for a directory that isn't there), not counting ones this BC version predates. */
 export function missingFiles(dir) {
-	return ALL_FILES.filter(relPath => !existsSync(join(dir, ...relPath.split("/"))));
+	return ALL_FILES.filter(relPath => !OPTIONAL_FILES.has(relPath) && !existsSync(join(dir, ...relPath.split("/"))));
 }
 
 export function pack(pin = readPinnedConfig()) {
