@@ -23,7 +23,7 @@ interface LSCGMessageDictionaryEntry {
     message: LSCGMessageModel;
 }
 
-type LSCGMessageModelType = "init" | "sync" | "command" | "broadcast";
+type LSCGMessageModelType = "init" | "sync" | "hello" | "psync" | "want" | "command" | "broadcast";
 
 /** A command sent by an extension: "<extension id>.<name>". Built-in command names never contain a ".". */
 type LSCGExtensionCommandName = `${string}.${string}`;
@@ -60,6 +60,7 @@ type LSCGCommandName = "debug"
     | "cursed-item-request"
     | "cursed-item-response"
     | "h5-execute"
+    | "ghost-update"
     | "consent-offer"
     | "consent-answer"
     | "consent-force"
@@ -77,6 +78,12 @@ interface LSCGMessageModel {
     type: LSCGMessageModelType;
     version: string;
     settings: import("Settings/Models/settings").IPublicSettingsModel | null,
+    /** The form of the packet: set by clients that send hello, psync and want, and not by the ones before them. */
+    proto?: number,
+    /** A hash of the sender's whole public settings (see Modules/publicSync.ts). */
+    hash?: string,
+    /** The sender's public settings, whole or only the parts that changed, compressed. */
+    packed?: string,
     target: number | null,
     reply: boolean,
     command?: {

@@ -1,0 +1,5 @@
+{
+    "kind": "fix",
+    "title": "Far less LSCG traffic when someone joins a room",
+    "summary": "When you join a room, everyone's LSCG answer now goes only to you instead of to the whole room, which cuts the server traffic LSCG causes in busy rooms."
+}

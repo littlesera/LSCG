@@ -11,7 +11,7 @@ import {
 	sendLSCGMessage,
 	settingsSave,
 } from "utils";
-import { resetWorld } from "../harness/world";
+import { addToRoom, resetWorld } from "../harness/world";
 import { sent } from "../harness/room";
 import { makeCharacter } from "../harness/fixtures";
 import type { SettingsModel } from "Settings/Models/settings";
@@ -66,6 +66,15 @@ describe("outgoing packet shapes", () => {
 			expect(data.Sender).toBe(globalThis.Player.MemberNumber);
 		});
 
+		it("goes to the whole room unless a recipient is given, then only to them", () => {
+			sendLSCGMessage({ type: "sync", reply: false, settings: null, target: null } as LSCGMessageModel);
+			sendLSCGMessage({ type: "sync", reply: false, settings: null, target: null } as LSCGMessageModel, 777);
+			const [room, whisper] = sent.raw().map(([, data]) => data);
+			expect(room).not.toHaveProperty("Target");
+			expect(whisper.Target).toBe(777);
+			expect(whisper.Type).toBe("Hidden");
+		});
+
 		it("sendLSCGCommand addresses the command to the target's MemberNumber", () => {
 			const target = makeCharacter({ MemberNumber: 4242 });
 			sendLSCGCommand(target as unknown as Character, "consent-offer", [{ name: "id", value: "abc" }]);
@@ -78,6 +87,18 @@ describe("outgoing packet shapes", () => {
 			const target = { MemberNumber: undefined } as unknown as Character;
 			sendLSCGCommand(target, "consent-answer");
 			expect(sent.hidden()[0].target).toBe(-1);
+		});
+
+		it("sends the command to the target alone, not to the room", () => {
+			sendLSCGCommand(makeCharacter({ MemberNumber: 4242 }) as unknown as Character, "collar-tighten");
+			const [, data] = sent.raw()[0];
+			expect(data.Type).toBe("Hidden");
+			expect(data.Target).toBe(4242);
+		});
+
+		it("has nobody to address when the character has no MemberNumber", () => {
+			sendLSCGCommand({ MemberNumber: undefined } as unknown as Character, "consent-answer");
+			expect(sent.raw()[0][1]).not.toHaveProperty("Target");
 		});
 	});
 
@@ -218,7 +239,7 @@ describe("outgoing packet shapes", () => {
 
 		it("does not publish a sync packet when called without publish=true", () => {
 			settingsSave();
-			expect(sent.hidden().some(m => m.type === "sync")).toBe(false);
+			expect(sent.hidden().some(m => m.type === "psync" || m.type === "sync")).toBe(false);
 		});
 
 		it("publishes a sync packet (via CoreModule) when called with publish=true, once a CoreModule is registered", async () => {
@@ -226,9 +247,22 @@ describe("outgoing packet shapes", () => {
 			const { CoreModule } = await import("Modules/core");
 			const core = registerModule(new CoreModule());
 			core.init();
+			core.ForgetRoom();
+			addToRoom(makeCharacter({ MemberNumber: 321 }));
 
 			settingsSave(true);
-			expect(sent.hidden().some(m => m.type === "sync")).toBe(true);
+			expect(sent.hidden().some(m => m.type === "psync")).toBe(true);
+		});
+
+		it("has nobody to tell when it is alone in the room", async () => {
+			const { registerModule } = await import("modules");
+			const { CoreModule } = await import("Modules/core");
+			const core = registerModule(new CoreModule());
+			core.init();
+			core.ForgetRoom();
+
+			settingsSave(true);
+			expect(sent.hidden().some(m => m.type === "psync" || m.type === "sync")).toBe(false);
 		});
 	});
 });

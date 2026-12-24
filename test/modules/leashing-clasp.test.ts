@@ -12,6 +12,7 @@ import { CoreModule } from "Modules/core";
 import { Leashing, LeashingModule } from "Modules/leashing";
 import { registerExtension } from "api/extensions";
 import { registerModule } from "modules";
+import { unpack } from "Modules/publicSync";
 import { addToRoom, boot, currentBcLite, player, resetWorld } from "../harness/world";
 import { receive, sent } from "../harness/room";
 import { makeAsset, makeCharacter, makeGroup, makeItem, wear, type FixtureAsset, type FixtureCharacter, type FixtureItem } from "../harness/fixtures";
@@ -28,6 +29,7 @@ function original(name: string): Mock {
 }
 
 describe("LeashingModule clasped leashes", () => {
+	let core: CoreModule;
 	let leashing: LeashingModule;
 	let activities: ActivityModule;
 	let collarLeash: FixtureAsset;
@@ -36,7 +38,7 @@ describe("LeashingModule clasped leashes", () => {
 	let other: FixtureAsset;
 
 	beforeAll(() => {
-		[, , leashing, activities] = boot(new CoreModule(), new ConsentModule(), new LeashingModule(), new ActivityModule());
+		[core, , leashing, activities] = boot(new CoreModule(), new ConsentModule(), new LeashingModule(), new ActivityModule());
 		// Escapes always win here
 		class ItemUseModule {
 			MakeActivityCheck() {
@@ -47,6 +49,7 @@ describe("LeashingModule clasped leashes", () => {
 	});
 
 	beforeEach(() => {
+		core.ForgetRoom();
 		resetWorld({ MemberNumber: 1, Nickname: "PlayerA", LSCG: lscgOn() });
 		leashing.Pairings = [];
 		leashing.claspChangeQueued = false;
@@ -162,7 +165,7 @@ describe("LeashingModule clasped leashes", () => {
 	}
 
 	function publicPackets() {
-		return sent.hidden().filter(m => m.type === "sync").map(m => (m.settings as { LeashingModule: { clasps: number[] } }).LeashingModule.clasps);
+		return sent.hidden().filter(m => m.type === "psync").map(m => (unpack(m.packed) as { LeashingModule: { clasps: number[] } }).LeashingModule.clasps);
 	}
 
 	describe("who a clasp can join", () => {

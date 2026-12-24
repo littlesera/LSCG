@@ -1,4 +1,4 @@
-import { BaseSettingsModel, GlobalPublicSettingsModel, GlobalSettingsModel, LeashingPublicSettingsModel, LipstickSettingsModel, MapSettingsModel, MiscPublicSettingsModel, MiscSettingsModel, OpacityPublicSettingsModel, OpacitySettingsModel, OutfitSettings, SplatterSettingsModel } from "./base";
+import { BaseSettingsModel, GlobalPublicSettingsModel, GlobalSettingsModel, LeashingPublicSettingsModel, LipstickSettingsModel, MapSettingsModel, MiscPublicSettingsModel, MiscSettingsModel, OpacityPublicSettingsModel, OpacitySettingsModel, OutfitSettings, SplatterPublicSettingsModel, SplatterSettingsModel } from "./base";
 import { CollarModel, CollarPublicSettingsModel, CollarSettingsModel } from "./collar";
 import { HypnoPublicSettingsModel, HypnoSettingsModel } from "./hypno";
 import { InjectorPublicSettingsModel, InjectorSettingsModel } from "./injector";
@@ -52,11 +52,10 @@ export interface IPublicSettingsModel extends BaseSettingsModel {
     InjectorModule: InjectorPublicSettingsModel;
     StateModule: StatePublicSettingsModel;
     MagicModule: MagicPublicSettingsModel;
-    CursedItemModule: CursedItemSettingsModel;
     OpacityModule: OpacityPublicSettingsModel;
     LeashingModule: LeashingPublicSettingsModel;
     ChaoticItemModule: BaseSettingsModel;
-    SplatterModule: SplatterSettingsModel;
+    SplatterModule: SplatterPublicSettingsModel;
     SpeechAnalysisModule: SpeechAnalysisPublicSettingsModel;
     PhotoArtModule: PhotoArtPublicSettingsModel;
 }
@@ -88,12 +87,9 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         allowSelfLoosening: false,
         allowButtons: false,
         anyCollar: false,
-        knockout: false,
-        knockoutMinutes: 2,
         breathHoldSeconds: 60,
         breathRecoverySeconds: 30,
         showBreathBar: true,
-        publicReminders: false,
         breath: undefined,
     };
     HypnoModule: HypnoPublicSettingsModel = <HypnoPublicSettingsModel>{
@@ -103,7 +99,6 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         cycleTime: 30,
         enableCycle: true,
         overrideMemberIds: "",
-        randomTrigger: false,
         overrideWords: "",
         awakeners: "",
         allowLocked: false,
@@ -115,8 +110,6 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         limitRemoteAccessToHypnotizer: false,
         allowRemoteModificationOfMemberOverride: false,
         cooldownTime: 0,
-        enableArousal: false,
-        immersive: false,
         triggerTime: 5,
         locked: false,
         hypnotized: false,
@@ -197,30 +190,18 @@ export class PublicSettingsModel implements IPublicSettingsModel {
         enabled: true,
         preventExternalMod: false,
     };
-    CursedItemModule: CursedItemSettingsModel = <CursedItemSettingsModel>{
-        enabled: false,
-        Allowed: "Public",
-        Vulnerable: false,
-        CursedItems: [],
-        SuppressEmote: false,
-        AlwaysExhaust: false,
-        BlockExistingGroups: false,
-    };
     ChaoticItemModule: BaseSettingsModel = <BaseSettingsModel>{enabled: false};
     SpeechAnalysisModule: SpeechAnalysisPublicSettingsModel = defaultSpeechPublicSettings();
     // Only these keys are shared with the room; backend, prompt and the rest stay private.
     PhotoArtModule: PhotoArtPublicSettingsModel = <PhotoArtPublicSettingsModel>{enabled: false, allowance: "Nobody", friends: undefined, allowMembers: undefined, blockMembers: undefined, self: undefined};
-    SplatterModule: SplatterSettingsModel = <SplatterSettingsModel>{
+    SplatterModule: SplatterPublicSettingsModel = <SplatterPublicSettingsModel>{
         enabled: false,
         giver: false,
         taker: false,
         colorOverride: null,
         opacityOverride: null,
-        uncontrollableWhenBound: true,
-        autoSplat: true,
         blacklist: [],
         whitelist: [],
         requireLover: false,
-        minArousal: 90,
     };
 }
