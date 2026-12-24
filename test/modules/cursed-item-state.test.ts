@@ -141,6 +141,25 @@ describe("CursedItemState", () => {
 			expect(state.equateColor({ Name: "Other" } as never, { Color: ["#B42340"] } as never)).toBe(false);
 		});
 
+		it("a default-coloured bundle matches an item worn in its asset's own default colours", () => {
+			makeAsset(makeGroup({ Name: "ItemDevices" }), { Name: "MedicalBed", DefaultColor: ["#909090", "#75B2C8", "#808284"] } as never);
+			const item = wearAsset("ItemDevices", "MedicalBed", {}) as FixtureItem & { Color?: string[] };
+			item.Color = ["#909090", "#75B2C8", "#808284"];
+			expect(state.itemBundleMatch({ Group: "ItemDevices", Name: "MedicalBed" } as never, item as never)).toBe(true);
+			expect(state.itemBundleMatch({ Group: "ItemDevices", Name: "MedicalBed", Color: "Default" } as never, item as never)).toBe(true);
+			// A recoloured item still isn't the default-coloured one in the outfit
+			item.Color = ["#ff0000", "#75B2C8", "#808284"];
+			expect(state.itemBundleMatch({ Group: "ItemDevices", Name: "MedicalBed" } as never, item as never)).toBe(false);
+		});
+
+		it("a bundle saved as one colour matches an item worn with every layer in that colour", () => {
+			const item = wearAsset("Cloth", "MaidOutfit", {}) as FixtureItem & { Color?: string[] };
+			item.Color = ["#123456", "#123456", "#123456"];
+			expect(state.itemBundleMatch({ Group: "Cloth", Name: "MaidOutfit", Color: "#123456" } as never, item as never)).toBe(true);
+			item.Color = ["#123456", "#ff0000", "#123456"];
+			expect(state.itemBundleMatch({ Group: "Cloth", Name: "MaidOutfit", Color: "#123456" } as never, item as never)).toBe(false);
+		});
+
 		it("a crafted bundle ignores colour; an uncrafted one must match it", () => {
 			const item = wearAsset("Cloth", "MaidOutfit", {}) as FixtureItem & { Color?: string };
 			item.Color = "#ff0000";

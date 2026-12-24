@@ -1,0 +1,5 @@
+{
+    "kind": "fix",
+    "title": "Cursed outfits no longer loop on some colours",
+    "summary": "A cursed outfit with items in their default colours, or in one colour all over, no longer strips and re-applies them forever. It now finishes as it should."
+}
