@@ -109,7 +109,7 @@ describe("server relay contract", () => {
 
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		const sentState = core.publicSettings.StateModule.states.find((st: any) => st.type === "polymorphed");
-		expect(sentState?.extensions).toEqual({ ghost: 1 });
+		expect(sentState?.extensions).toEqual({}); // a polymorphed state publishes no extensions: ghost is only read on an astral projection
 		expect(stored.extensions.stored).toHaveLength(50_000);
 	});
 });

@@ -42,16 +42,20 @@ export interface LipstickSettingsModel extends BaseSettingsModel {
     dry: boolean;
 }
 
-export interface SplatterSettingsModel extends BaseSettingsModel {
+/** What other players check before a splat: whether it's wanted, and by whom. */
+export interface SplatterPublicSettingsModel extends BaseSettingsModel {
     giver: boolean;
     taker: boolean;
-    autoSplat: boolean;
-    uncontrollableWhenBound: boolean;
     colorOverride: BCColor | null;
     opacityOverride: string | null;
     whitelist: number[] | null;
     blacklist: number[] | null;
     requireLover: boolean;
+}
+
+export interface SplatterSettingsModel extends SplatterPublicSettingsModel {
+    autoSplat: boolean;
+    uncontrollableWhenBound: boolean;
     minArousal: number;
 }
 

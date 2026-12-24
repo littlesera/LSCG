@@ -1026,7 +1026,7 @@ export class LeashingModule extends BaseModule {
         setTimeout(() => {
             this.claspChangeQueued = false;
             this.RefreshLeashLook();
-            getModule<CoreModule>("CoreModule")?.SendPublicPacket(false, "sync");
+            getModule<CoreModule>("CoreModule")?.SendPublicChanges();
         });
     }
 

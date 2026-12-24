@@ -6,6 +6,11 @@ export interface CollarSettingsModel extends CollarPublicSettingsModel {
     stats: CollarModuleStats;
     /** Low on air: darting eyes, struggling emotes, stuttering speech and a swaying screen. */
     breathErratic: boolean;
+    /** Pass out when the collar is tightened all the way, and for how long. Only the wearer's own client acts on these. */
+    knockout: boolean;
+    knockoutMinutes: number;
+    /** Whether the collar's now-and-then emotes go to the room, or only to the wearer. */
+    publicReminders: boolean;
 }
 
 export interface CollarModuleStats extends ModuleStats {
@@ -43,16 +48,12 @@ export interface CollarPublicSettingsModel extends BaseSettingsModel {
     allowSelfTightening: boolean;
     allowSelfLoosening: boolean;
     allowButtons: boolean;
-    knockout: boolean;
-    knockoutMinutes: number;
     /** Seconds a full breath lasts with no air. */
     breathHoldSeconds: number;
     /** Seconds to get a full breath back from empty. */
     breathRecoverySeconds: number;
     /** Whether others see this wearer's breath bar. */
     showBreathBar: boolean;
-    /** Whether the collar's now-and-then emotes go to the room, or only to the wearer. */
-    publicReminders: boolean;
     /** Built at sync time, never stored. */
     breath?: BreathStatus;
     /** When `breath` arrived, so others can carry it forward. */

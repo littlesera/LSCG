@@ -1,0 +1,5 @@
+{
+    "kind": "fix",
+    "title": "Far less LSCG traffic: players coming back to a room cost almost nothing",
+    "summary": "When you join a room, LSCG now only says who you are and a short fingerprint of your settings, and each player sends you their settings once, to you alone, compressed. Players who have already seen your current settings need nothing more, so someone leaving and coming back costs about a tenth of what it did. The settings packet no longer carries settings only you read or states that are not in effect, an astral projection's ghost outfit is slimmed and compressed, only the parts of your settings that changed are sent when something changes (and nothing when you are alone in a room), and commands go only to the player they are for. Players on older versions are still understood and answered in their own form."
+}
