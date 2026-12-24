@@ -106,6 +106,8 @@ const NEEDED_FILES = [
 	"Screens/Inventory/ItemDevices/BarStool/BarStool.js",
 	"Screens/Inventory/ItemDevices/GiantJar/GiantJar.js",
 	"Screens/Inventory/ItemHandheld/ToyHammer/ToyHammer.js",
+	"Screens/Inventory/ItemHandheld/Laptop/Laptop.js",
+	"Screens/Inventory/ItemVulvaPiercings/CockRingLeash/CockRingLeash.js",
 	"Assets/Female3DCG.js",
 	"Scripts/Drawing.js",
 	"Scripts/Server.js",
@@ -125,6 +127,17 @@ const NEEDED_FILES = [
 	// AssetCheck.js's vm context) already exist. Nothing else depends on it, so
 	// it's dropped here rather than replicating that CSV setup for no benefit.
 ];
+
+/**
+ * NEEDED_FILES entries that older BC commits do not have yet (a 404 there). They are skipped when absent, so the pinned
+ * version keeps loading while a newer one (BC_CLIENT=latest, or a pin that has moved on) gets them: a newer BC whose
+ * Female3DCGExtended.js references a file we do not load fails with "<Something> is not defined" before any test runs.
+ * When BC's own list gains a file, add it to NEEDED_FILES and here; drop it from here once the pin has caught up.
+ */
+export const OPTIONAL_FILES = new Set([
+	"Screens/Inventory/ItemHandheld/Laptop/Laptop.js", // R135
+	"Screens/Inventory/ItemVulvaPiercings/CockRingLeash/CockRingLeash.js", // R135
+]);
 
 /**
  * Loaded after NEEDED_FILES + AssetLoadAll(): character/inventory/activity/chat
@@ -162,6 +175,16 @@ export function rawUrl(repo, sha, path) {
 }
 
 const FETCH_ATTEMPTS = 5;
+
+/** The text of an OPTIONAL_FILES entry, or null when this BC commit does not have it. */
+async function fetchOptionalText(url) {
+	try {
+		return await fetchText(url);
+	} catch (err) {
+		if (/HTTP 404\b/.test(err.message)) return null;
+		throw err;
+	}
+}
 
 // gitgud.io intermittently returns 5xx/429, so retry those (and network
 // errors) with exponential backoff; other 4xx fail immediately.
@@ -213,7 +236,9 @@ async function downloadInto(dir, repo, sha, gameVersionForGuard, { allowVersionM
 	for (const relPath of [...ALL_FILES, ...FINGERPRINT_FILES]) {
 		const dest = join(dir, ...relPath.split("/"));
 		if (existsSync(dest)) continue;
-		const text = await fetchText(rawUrl(repo, sha, relPath));
+		const url = rawUrl(repo, sha, relPath);
+		const text = OPTIONAL_FILES.has(relPath) ? await fetchOptionalText(url) : await fetchText(url);
+		if (text === null) continue;
 		mkdirSync(dirname(dest), { recursive: true });
 		writeFileSync(dest, text);
 	}
@@ -237,6 +262,8 @@ export function resolveLatestSha(repo) {
  *   guard still runs (against Scripts/Game.js in that directory) but never
  *   throws -- a local dev checkout is the developer's own responsibility.
  * - BC_CLIENT=latest: resolve BondageClub's `master` HEAD instead of the pin.
+ *   BC_CLIENT=<40-character commit hash> does the same for that exact commit
+ *   (master moves on, so this is how to re-check the commit a bump issue names).
  *   Beta versions are allowed, and a GameVersion mismatch against
  *   test/bc-client.json only warns (that's the point -- to see breakage
  *   before the pin is bumped to match).
@@ -255,8 +282,9 @@ export async function ensureBcClient() {
 		return { dir: dirOverride, gameVersion, sha: "local", source: "BC_CLIENT_DIR" };
 	}
 
-	if (process.env.BC_CLIENT === "latest") {
-		const sha = resolveLatestSha(pin.repo);
+	const wanted = process.env.BC_CLIENT;
+	if (wanted === "latest" || /^[0-9a-f]{40}$/i.test(wanted ?? "")) {
+		const sha = wanted === "latest" ? resolveLatestSha(pin.repo) : wanted.toLowerCase();
 		const dir = cacheDirFor("latest", sha);
 		const gameVersion = await downloadInto(dir, pin.repo, sha, pin.gameVersion, { allowVersionMismatch: true });
 		return { dir, gameVersion, sha, source: "latest" };

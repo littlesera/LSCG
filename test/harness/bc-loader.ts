@@ -12,9 +12,9 @@
 // source modules see, unlike `window.eval()` (which does not attach top-level
 // declarations to `window` when called from outside jsdom's own script execution).
 import vm from "node:vm";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ALL_FILES } from "../../scripts/bc-client.mjs";
+import { ALL_FILES, OPTIONAL_FILES } from "../../scripts/bc-client.mjs";
 import { installHookTargetStubs, installNetworkCapture } from "./bc-lite";
 import * as LZStringLib from "lz-string";
 
@@ -28,10 +28,10 @@ import * as LZStringLib from "lz-string";
  */
 const HARMLESS_LOAD_TIME_STUBS = [
 	"ChatRoomCharacterViewRun", "ChatRoomCharacterViewDraw", "ChatRoomCharacterViewDrawUi",
-	"ChatRoomCharacterViewClick", "ChatRoomCharacterViewKeyDown", "ChatRoomCharacterViewCanLeave",
+	"ChatRoomCharacterViewClick", "ChatRoomCharacterViewRightClick", "ChatRoomCharacterViewKeyDown", "ChatRoomCharacterViewCanLeave",
 	"ChatRoomCharacterViewScreenshot", "ChatRoomMapViewActivate", "ChatRoomMapViewDeactivate",
 	"ChatRoomMapViewRun", "ChatRoomMapViewDraw", "ChatRoomMapViewDrawUi", "ChatRoomMapViewClick",
-	"ChatRoomMapViewMouseDown", "ChatRoomMapViewMouseUp", "ChatRoomMapViewMouseMove",
+	"ChatRoomMapViewRightClick", "ChatRoomMapViewMouseDown", "ChatRoomMapViewMouseUp", "ChatRoomMapViewMouseMove",
 	"ChatRoomMapViewMouseWheel", "ChatRoomMapViewKeyDown", "ChatRoomMapViewKeyUp",
 	"ChatRoomMapViewRoomUpdated", "ChatRoomMapViewCanStartWhisper", "ChatRoomMapViewCanLeave",
 	"ChatRoomMapViewScreenshot", "ChatRoomMapViewResize",
@@ -207,6 +207,10 @@ export function loadRealBc(dir: string, gameVersion: string): void {
 	for (const name of HARMLESS_LOAD_TIME_STUBS) {
 		vm.runInContext(`var ${name} = function() { return undefined; };`, ctx);
 	}
+	// Real BC's version (Appearance.js, a GUI file never loaded here) is true for any asset when the player is not in a chat
+	// room, which is always the case in this tier. R135's Character.Appearance setter asks it for every asset it might pad
+	// an outfit with, so it has to answer true: an undefined answer leaves it with no asset to pad with.
+	vm.runInContext(`var CharacterAppearanceGenderAllowed = function() { return true; };`, ctx);
 
 	// Real BC logs plenty of its own warnings while degrading gracefully around
 	// the stubs above (missing color layers, missing localized text, ...) --
@@ -225,7 +229,9 @@ export function loadRealBc(dir: string, gameVersion: string): void {
 	const newKeys = new Set<string>();
 	try {
 		for (const rel of ALL_FILES) {
-			const src = readFileSync(join(dir, ...rel.split("/")), "utf-8");
+			const path = join(dir, ...rel.split("/"));
+			if (OPTIONAL_FILES.has(rel) && !existsSync(path)) continue;
+			const src = readFileSync(path, "utf-8");
 			for (const key of runAndCollectNewKeys(ctx, src, rel).newKeys) newKeys.add(key);
 		}
 		for (const key of runAndCollectNewKeys(ctx, "AssetLoadAll();").newKeys) newKeys.add(key);
