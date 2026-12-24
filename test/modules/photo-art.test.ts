@@ -5198,6 +5198,16 @@ describe("picture links in chat", () => {
 		expect(message.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(false);
 	});
 
+	it("asks for a picture without saying where the game is being played, and the viewer does the same", () => {
+		HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.setAttribute("open", ""); }; // jsdom has none
+		const message = post(`${link(1)}\n${link(2)}`);
+		press(message, "Show");
+		expect(message.querySelector("img")!.getAttribute("referrerpolicy")).toBe("no-referrer");
+		message.querySelector<HTMLElement>(".lscg-chat-gallery-slide")!.click();
+		expect(document.querySelector(".lscg-photo-viewer img")!.getAttribute("referrerpolicy")).toBe("no-referrer");
+		document.querySelector(".lscg-photo-viewer")!.remove();
+	});
+
 	it("leaves a link on its own to something else, unless asked for those too", () => {
 		for (const message of [link(1), `look at this ${link(2)}`, `${link(3)} ${link(3)}`]) {
 			const left = post(message);

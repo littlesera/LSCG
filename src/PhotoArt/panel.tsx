@@ -225,7 +225,7 @@ export function viewImage(url: string, title = "Photo", all: string[] = [url]): 
     const modal = createModal({ label: "Photo", class: "lscg-photo-viewer", backdropCloses: true });
     const { dialog } = modal;
     const heading = <b>{title}</b> as HTMLElement;
-    const image = <img src={url} alt="Photo" /> as HTMLImageElement;
+    const image = <img src={url} alt="Photo" referrerPolicy="no-referrer" /> as HTMLImageElement;
     let at = all.indexOf(url);
     const step = (by: number) => {
         at = (at + by + all.length) % all.length;
