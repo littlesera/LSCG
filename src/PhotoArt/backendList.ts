@@ -1,11 +1,11 @@
 // The backends a photo is offered to, as one list: the main one first, then the others in the order they were added. It is
 // kept as `backend` and `alsoSend` so accounts from before there was a list still read right.
 import type { PhotoArtSettingsModel, PhotoBackend } from "Settings/Models/photoArt";
-import { BACKENDS } from "./providers";
+import { BACKENDS, isBackend } from "./providers";
 
 type Listed = Pick<PhotoArtSettingsModel, "backend" | "alsoSend">;
 
-const known = (id: PhotoBackend | undefined): id is PhotoBackend => !!id && id in BACKENDS;
+const known = (id: PhotoBackend | undefined): id is PhotoBackend => isBackend(id);
 
 /** The main backend, then the rest: each once, and none the game has never heard of. */
 export function backendList(s: Listed): PhotoBackend[] {

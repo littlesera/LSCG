@@ -2413,6 +2413,14 @@ describe("sending", () => {
 			expect(fetchMock).not.toHaveBeenCalled();
 		});
 
+		it("lists none but the backends there are, by name", () => {
+			photos.settings.backend = "constructor" as never;
+			photos.settings.alsoSend = ["toString", "__proto__", "openai"] as never;
+			expect(backendList(photos.settings)).toEqual(["manual", "openai"]);
+			addBackend(photos.settings, "hasOwnProperty" as never);
+			expect(backendList(photos.settings)).toEqual(["manual", "openai"]);
+		});
+
 		it("counts the chosen backend once, whatever's listed", () => {
 			photos.settings.alsoSend = ["openai", "gemini", "gemini"];
 			photos.OnPhoto(player() as unknown as Character, PNG);
@@ -4071,6 +4079,19 @@ describe("sharing photos", () => {
 			expect(second.salt).not.toBe(vault.salt);
 			expect(second.data).not.toBe(vault.data);
 			await expect(sealVault(secrets, "short", 1000)).rejects.toThrow("at least 10 characters");
+		});
+
+		it("unlocks only the backends there are, whatever else the locked copy names", async () => {
+			bucket();
+			// A copy can hold any names; "constructor" and "__proto__" are ones every object has.
+			localStorage.setItem("LSCG_1_PhotoArt", '{"openai":{"key":"sk-secret"},"constructor":{"key":"evil"},"toString":{"key":"evil"},"__proto__":{"key":"evil"}}');
+			await saveSecrets("correct horse battery");
+			localStorage.clear();
+			await unlockSecrets("correct horse battery");
+			const kept = JSON.parse(localStorage.getItem("LSCG_1_PhotoArt")!);
+			expect(Object.keys(kept)).toEqual(["openai"]);
+			expect(Object.getPrototypeOf(kept)).toBe(Object.prototype);
+			expect(backendConfig("openai").key).toBe("sk-secret");
 		});
 
 		it("asks for the passphrase on logging in, in a browser that has none of it, unless told not to", async () => {
