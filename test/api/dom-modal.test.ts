@@ -52,18 +52,29 @@ describe("createModal", () => {
 		expect(() => modal.close()).not.toThrow();
 	});
 
-	it("keeps keys from the game only when asked", () => {
+	it.each(["keydown", "keyup", "keypress"])("keeps %s from the game, which listens on the whole page, however deep in the dialog it was typed", type => {
 		const heard = vi.fn();
-		document.body.addEventListener("keydown", heard);
-		const typed = (modal: ReturnType<typeof createModal>) => modal.dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
-		const open = createModal({ label: "A", class: "a" });
-		open.show();
-		typed(open);
-		expect(heard).toHaveBeenCalledTimes(1);
-		const isolated = createModal({ label: "B", class: "b", isolateKeys: true });
-		isolated.show();
-		typed(isolated);
-		expect(heard).toHaveBeenCalledTimes(1);
+		document.addEventListener(type, heard);
+		const modal = createModal({ label: "A", class: "a" });
+		const field = modal.dialog.appendChild(document.createElement("input"));
+		modal.show();
+		field.dispatchEvent(new KeyboardEvent(type, { key: "Escape", bubbles: true, cancelable: true }));
+		modal.dialog.dispatchEvent(new KeyboardEvent(type, { key: "a", bubbles: true }));
+		expect(heard).not.toHaveBeenCalled();
+		document.body.dispatchEvent(new KeyboardEvent(type, { key: "a", bubbles: true }));
+		expect(heard).toHaveBeenCalledTimes(1); // it's the dialog that's cut off, not the page
+		document.removeEventListener(type, heard);
+	});
+
+	it("still lets the dialog's own handlers have the keys, and the browser its default for Escape", () => {
+		const modal = createModal({ label: "A", class: "a" });
+		const own = vi.fn();
+		modal.dialog.addEventListener("keydown", own);
+		modal.show();
+		const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+		modal.dialog.dispatchEvent(escape);
+		expect(own).toHaveBeenCalledTimes(1);
+		expect(escape.defaultPrevented).toBe(false);
 	});
 
 	it("closes on a click on the backdrop only when asked, and not on a click in what's in it", () => {
