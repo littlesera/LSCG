@@ -114,7 +114,7 @@ export function attachGallery(line: HTMLElement, message: string, from: GalleryF
         describe();
         const link = all[at];
         const name = `Photo ${at + 1} of ${all.length}`;
-        const image = <img src={link} alt={name} /> as HTMLImageElement;
+        const image = <img src={link} alt={name} referrerPolicy="no-referrer" /> as HTMLImageElement;
         const settle = keepingEnd();
         image.addEventListener("load", settle);
         image.addEventListener("error", () => { if (slide.contains(image)) slide.textContent = "Couldn't load"; });

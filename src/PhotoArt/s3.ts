@@ -138,11 +138,25 @@ export async function s3Upload(blob: Blob, name: string, cfg: ShareConfig, signa
     return publicLink(cfg, key);
 }
 
+/** The file's key in the bucket, from what follows the public address in its link. A "." or ".." in it would be folded away by the address
+ *  it's put in, and the request would go to some other file: those, and what can't be read, are refused. */
+function keyOfLink(path: string): string {
+    let parts: string[];
+    try {
+        parts = path.split("/").map(decodeURIComponent);
+    } catch {
+        throw new PhotoError("That link isn't a file in this bucket.");
+    }
+    if (!path || parts.some(part => part === "." || part === "..")) throw new PhotoError("That link isn't a file in this bucket.");
+    return parts.join("/");
+}
+
 /** Takes a file back out of the bucket, given the link it was uploaded to. */
 export async function s3Remove(link: string, cfg: ShareConfig, signal?: AbortSignal): Promise<void> {
     const base = `${safeUrl(need(cfg.publicBase, "public address")).replace(/\/+$/, "")}/`;
     if (!link.startsWith(base)) throw new PhotoError("That file isn't under this bucket's public address.");
-    const { url, region } = bucketUrl(cfg, link.slice(base.length).split("/").map(decodeURIComponent).join("/"));
+    const key = keyOfLink(link.slice(base.length));
+    const { url, region } = bucketUrl(cfg, key);
     try {
         const headers = await signRequest({ method: "DELETE", url, region, accessKey: need(cfg.accessKey, "access key"), secretKey: need(cfg.secretKey, "secret key") });
         await request(url, { method: "DELETE", headers, signal }, { key: cfg.secretKey });
