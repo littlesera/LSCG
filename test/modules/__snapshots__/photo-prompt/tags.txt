@@ -1,0 +1,67 @@
+=== body ===
+solo, full body, anime coloring, clean lineart, cel shading, vivid colors, three-quarter view, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: standing, eye contact, looking at viewer, straight-on, front view
+
+=== eyes ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: portrait, headshot, whole face, full face, mouth, lips, chin, ears, shoulders, upper body, full body, missing nose, faded nose, uneven eyes, dull eyes, standing, eye contact, looking at viewer
+
+=== mouth ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: portrait, headshot, whole face, full face, eyes, ears, shoulders, upper body, full body, missing nose, faded nose, cracked lips, uneven teeth, standing, eye contact, looking at viewer
+
+=== face ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: full body, lower body, legs, feet, ugly, asymmetrical face, harsh shadows, standing, eye contact, looking at viewer
+
+=== neck ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: face, full body, legs, feet, torso, midriff, navel, full chest, cleavage focus, long neck, deformed neck, extra neck, bad collarbone, standing, eye contact, looking at viewer
+
+=== torso ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: face, full body, legs, feet, standing, eye contact, looking at viewer
+
+=== tummy ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: face, full body, legs, feet, breast focus, bad anatomy, long torso, uneven skin, standing, eye contact, looking at viewer
+
+=== butt ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: face, front view, facing viewer, from front, chest, neckline, navel, necklace, full body, feet, extra legs, bad anatomy, long torso, deformed hips, front view, uneven skin, bad proportions, standing, eye contact, looking at viewer
+
+=== thighs ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: face, full body, feet, back view, from behind, extra legs, malformed legs, short legs, fused legs, uneven skin, bad proportions, standing, eye contact, looking at viewer
+
+=== feet ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: full body, face, head, upper body, torso, looking at viewer, bad feet, deformed feet, extra toes, missing toes, fused toes, extra legs, malformed legs, short legs, disembodied legs, detached legs, missing torso, floating limbs, mismatched feet, one big foot, huge foot, different sized feet, ugly feet, stubby toes, deformed toes, standing, eye contact, looking at viewer
+
+=== toes ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, very aesthetic, masterpiece, no text
+--- leave out: full body, whole foot, ankles, shins, legs, lower body, face, head, upper body, torso, looking at viewer, bad feet, deformed feet, extra toes, missing toes, fused toes, long toes, fingers, hands, mismatched feet, ugly feet, stubby toes, standing, eye contact, looking at viewer
+
+=== hands ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: face, head, hair, shoulders, upper body, torso, full body, person in background, multiple girls, 2girls, bad hands, extra fingers, missing fingers, fused fingers, mutated hands, thighs, lap, legs, trousers, ugly hands, stubby fingers, chipped nails, standing, eye contact, looking at viewer
+
+=== body, selfie ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, selfie, outstretched arm, from above, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: full body, standing, eye contact, looking at viewer, holding phone, phone, smartphone
+
+=== body, mirror selfie ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, mirror selfie, holding phone, mirror, reflection, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: full body, standing, eye contact, looking at viewer
+
+=== face, selfie ===
+solo, anime coloring, clean lineart, cel shading, vivid colors, selfie, outstretched arm, from above, pink off-shoulder top, black skirt, black pumps, relaxed, smile, a bedroom with a bed and a window, detailed background, high complexity, An adult woman, standing, in a bedroom. very aesthetic, masterpiece, no text
+--- leave out: full body, lower body, legs, feet, ugly, asymmetrical face, harsh shadows, standing, eye contact, looking at viewer, holding phone, phone, smartphone
+
+=== selfie with someone, close (right beside them, leaning in, both large in the frame) ===
+duo, cowboy shot, anime coloring, clean lineart, cel shading, vivid colors, selfie, outstretched arm, from above, a bedroom with a bed and a window, detailed background, high complexity, A selfie of two adults, the one on the right right beside them, leaning in, both large in the frame. very aesthetic, masterpiece, no text
+--- leave out: holding phone, phone, smartphone
+
+=== selfie with someone, far (well back across the room, small in the frame, caught in the background) ===
+duo, cowboy shot, anime coloring, clean lineart, cel shading, vivid colors, selfie, outstretched arm, from above, a bedroom with a bed and a window, detailed background, high complexity, A selfie of two adults, the one on the right well back across the room, small in the frame, caught in the background. very aesthetic, masterpiece, no text
+--- leave out: holding phone, phone, smartphone
