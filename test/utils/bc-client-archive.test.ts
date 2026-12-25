@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { ALL_FILES } from "../../scripts/bc-client.mjs";
+import { ALL_FILES as EVERY_FILE, OPTIONAL_FILES } from "../../scripts/bc-client.mjs";
 import { archiveName, archiveUrl, DEFAULT_ARCHIVE_BASE, missingFiles } from "../../scripts/bc-client-archive.mjs";
+
+// Files an older BC lacks are not "missing" from an archive of that older BC.
+const ALL_FILES = EVERY_FILE.filter(rel => !OPTIONAL_FILES.has(rel));
 
 describe("bc-client-archive", () => {
 	const pin = { repo: "x", commit: "dde078f5f60d5431172c01f1d295334e2c7ef0f4", gameVersion: "R133" };
@@ -33,6 +36,18 @@ describe("bc-client-archive", () => {
 		const first = join(dir, ...ALL_FILES[0].split("/"));
 		mkdirSync(dirname(first), { recursive: true });
 		writeFileSync(first, "x");
+		expect(missingFiles(dir)).toEqual([]);
+	});
+
+	it("does not count a file newer BC versions have and the archived one predates", () => {
+		const dir = mkdtempSync(join(tmpdir(), "bc-archive-test-"));
+		dirs.push(dir);
+		for (const rel of ALL_FILES) {
+			const dest = join(dir, ...rel.split("/"));
+			mkdirSync(dirname(dest), { recursive: true });
+			writeFileSync(dest, "x");
+		}
+		expect([...OPTIONAL_FILES].some(rel => EVERY_FILE.includes(rel))).toBe(true);
 		expect(missingFiles(dir)).toEqual([]);
 	});
 });

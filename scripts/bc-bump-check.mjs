@@ -15,11 +15,11 @@ if (!res.ok) throw new Error(`Failed to fetch Game.js at ${sha}: HTTP ${res.stat
 const gameVersion = (await res.text()).match(/GameVersion\s*=\s*"([^"]+)"/)?.[1];
 if (!gameVersion) throw new Error(`Could not find GameVersion in Game.js at ${sha}`);
 
-const isBeta = /Beta/i.test(gameVersion);
+const isBeta = /Beta|Alpha/i.test(gameVersion);
 const unchanged = sha === pin.commit || gameVersion === pin.gameVersion;
 const shouldBump = !isBeta && !unchanged;
 
-const reason = isBeta ? "master is on a beta version" : unchanged ? "no change since the current pin" : "ready to bump";
+const reason = isBeta ? "master is on a beta or alpha version" : unchanged ? "no change since the current pin" : "ready to bump";
 console.log(`bc-bump-check: master=${sha.slice(0, 7)} GameVersion=${gameVersion} (pinned: ${pin.commit.slice(0, 7)}/${pin.gameVersion}) -- ${reason}`);
 
 const out = process.env.GITHUB_OUTPUT;

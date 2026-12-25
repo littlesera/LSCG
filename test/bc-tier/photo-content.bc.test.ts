@@ -18,6 +18,8 @@ function dressed(...items: [group: string, name: string][]): Character {
 	C.DrawAppearance = C.Appearance;
 	return C;
 }
+// By group, not by position: newer BC's Appearance setter pads in the mandatory items (hair, eyes, ...), so index 0 is not the first item given.
+const worn = (C: Character, group: string) => C.Appearance.find(i => i.Asset.Group.Name === group)!;
 const level = (...items: [string, string][]) => contentCheck(dressed(...items)).level;
 
 describe("photo content level (real BC data)", () => {
@@ -45,7 +47,7 @@ describe("photo content level (real BC data)", () => {
 
 	it("names a rope's tie from BC's own item data", () => {
 		const C = dressed(["ItemArms", "HempRope"]);
-		C.Appearance[0].Property = { TypeRecord: { typed: 1 } };
+		worn(C, "ItemArms").Property = { TypeRecord: { typed: 1 } };
 		g.ChatRoomData = null;
 		expect(promptValues(C).description).toContain("box tie");
 	});
@@ -54,7 +56,7 @@ describe("photo content level (real BC data)", () => {
 		g.ChatRoomData = null;
 		const C = dressed(["Bra", "Bra1"], ["Panties", "Panties1"], ["ItemArms", "HempRope"], ["ItemMouth", "BallGag"],
 			["ItemHead", "LeatherBlindfold"], ["ItemFeet", "SpreaderMetal"], ["ItemNeck", "SlaveCollar"]);
-		C.Appearance[2].Property = { TypeRecord: { typed: 1 } };
+		worn(C, "ItemArms").Property = { TypeRecord: { typed: 1 } };
 		C.DrawPose = ["BackBoxTie", "Kneel"];
 		const values = promptValues(C);
 		for (const tag of ["bondage", "kneeling", "arms behind back", "box tie", "rope", "gagged", "ball gag", "blindfold", "spreader bar", "collar"])
@@ -112,7 +114,7 @@ describe("photo content level (real BC data)", () => {
 	it("leaves out what's been made invisible, and doesn't count it as covering", () => {
 		g.ChatRoomData = null;
 		const C = dressed(["Cloth", "OffTheShoulderTop"], ["ClothLower", "Skirt1"], ["Shoes", "Shoes1"]);
-		C.Appearance[2].Property = { Opacity: 0 };
+		worn(C, "Shoes").Property = { Opacity: 0 };
 		expect(promptValues(C).description).not.toContain("Shoes1");
 		expect(contentCheck(C).level).toBe(ContentLevel.Clothed);
 		// Invisible clothes leave the picture exposed, whatever is "worn".
@@ -123,7 +125,7 @@ describe("photo content level (real BC data)", () => {
 	it("names eyeshadow as makeup, so its \"Wings\" style isn't drawn as wings", () => {
 		g.ChatRoomData = null;
 		const C = dressed(["EyeShadow", "Wings"]);
-		C.Appearance[0].Color = ["#4D1D70", "#131313"];
+		worn(C, "EyeShadow").Color = ["#4D1D70", "#131313"];
 		expect(promptValues(C).description).toContain("Winged eyeshadow");
 		expect(promptValues(C).description).not.toMatch(/; Wings|^Wings/);
 		expect(promptValues(C).tags).toContain("winged eyeshadow");
