@@ -86,6 +86,21 @@ const PEERS_KEPT = 256;
 /** How soon we may ask the same player again, and how soon we answer the same player again. */
 export const ASK_AGAIN_MS = 10_000;
 export const ANSWER_AGAIN_MS = 3_000;
+/** What we do while we are owed all of a player's settings and they have not come: after the nth ask we wait this long for them before asking
+ *  again, and after the last we give up on them for a while (a player whose settings cannot be made to agree with ours is left alone). */
+export const RETRY_AFTER_MS = [10_000, 30_000, 90_000, 300_000];
+export const GIVE_UP_FOR_MS = 600_000;
+/** How often we look at who is due to be asked again, while there is anyone. */
+export const HEAL_EVERY_MS = 5_000;
+const HEAL_JITTER_MS = 2_000;
+
+/** A player we hold only part of: how many times we have asked them for the rest, and when last. The jitter keeps a whole room from asking
+ *  its way through a missed message at the same moment. */
+export interface Owed {
+    asked: number;
+    at: number;
+    jitter: number;
+}
 
 /** What one client knows of the room's settings traffic. The copies of other players last for the session, and are what makes a player coming
  *  back cost a hash; the rest is about the room we are in and is forgotten on leaving it. */
@@ -100,6 +115,46 @@ export class PublicSyncSession {
     /** Players whose messages we dropped, and so hold changes of that we never saw (for the old form, which has no hash to tell). */
     missedFrom = new Set<number>();
     askedForAll = new Set<number>();
+    /** Players we hold only part of, and have asked, or are about to ask, for the rest. */
+    owed = new Map<number, Owed>();
+    gaveUpAt = new Map<number, number>();
+
+    /** Notes that we are owed all of a player's settings, unless we have lately given up on getting them. */
+    owe(member: number, now: number) {
+        if (this.owed.has(member)) return;
+        const gaveUp = this.gaveUpAt.get(member);
+        if (gaveUp !== undefined && now - gaveUp < GIVE_UP_FOR_MS) return;
+        this.owed.set(member, { asked: 0, at: now, jitter: Math.random() * HEAL_JITTER_MS });
+    }
+
+    /** Notes that we have just asked for them. */
+    asked(member: number, now: number) {
+        const owed = this.owed.get(member);
+        if (!owed) return;
+        owed.asked++;
+        owed.at = now;
+    }
+
+    /** All of them have come, or the player is gone. */
+    settle(member: number) {
+        this.owed.delete(member);
+        this.gaveUpAt.delete(member);
+    }
+
+    /** Those whose time to be asked again has come. Those we have asked as often as we will are let go of. */
+    ripe(now: number): number[] {
+        const due: number[] = [];
+        for (const [member, owed] of [...this.owed]) {
+            const wait = RETRY_AFTER_MS[Math.min(Math.max(owed.asked - 1, 0), RETRY_AFTER_MS.length - 1)];
+            if (now < owed.at + owed.jitter + wait) continue;
+            if (owed.asked > RETRY_AFTER_MS.length) {
+                this.owed.delete(member);
+                this.gaveUpAt.set(member, now);
+            } else
+                due.push(member);
+        }
+        return due;
+    }
 
     copyOf(member: number): PeerCopy | undefined {
         const copy = this.peers.get(member);
@@ -127,5 +182,7 @@ export class PublicSyncSession {
         this.answeredAt.clear();
         this.missedFrom.clear();
         this.askedForAll.clear();
+        this.owed.clear();
+        this.gaveUpAt.clear();
     }
 }
