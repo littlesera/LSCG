@@ -27,7 +27,7 @@ import type { InjectorModule } from "./injector";
 import { publishedExtensionData } from "api/publish";
 import { dispatchExtensionCommand } from "api/network";
 import { initGuideState } from "changelog/updateState";
-import { ANSWER_AGAIN_MS, ASK_AGAIN_MS, PublicSyncSession, WIRE_PROTO, hashOf, pack, partsOf, unpack } from "./publicSync";
+import { ANSWER_AGAIN_MS, ASK_AGAIN_MS, HEAL_EVERY_MS, PublicSyncSession, WIRE_PROTO, hashOf, pack, partsOf, unpack } from "./publicSync";
 import { DEFAULT_REMOTE_LEVEL, canRemoteCollar, canRemoteHypno, canRemoteMagic, remoteCollarChanges, remoteHypnoChanges, remoteMagicChanges } from "./remoteAccess";
 
 /** The state extension keys other clients read, by state: what the others draw or check (the ghost, who someone is paired with, whether
@@ -314,6 +314,8 @@ export class CoreModule extends BaseModule {
     }
 
     unload(): void {
+        clearTimeout(this.healTimer);
+        this.healTimer = undefined;
         removeAllHooksByModule(ModuleCategory.Core);
     }
 
@@ -365,6 +367,39 @@ export class CoreModule extends BaseModule {
     /** Nobody in the next room has heard from us yet: the first thing sent there is everything. */
     ForgetRoom() {
         this.session.forgetRoom();
+        clearTimeout(this.healTimer);
+        this.healTimer = undefined;
+    }
+
+    private healTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /** While we are owed all of anyone's settings, looks every few seconds at who is due to be asked again. */
+    private WatchOwed() {
+        if (this.healTimer !== undefined || !this.session.owed.size) return;
+        this.healTimer = setTimeout(() => this.Heal(), HEAL_EVERY_MS);
+    }
+
+    /** A request for a player's settings, or its answer, can be lost, or held back by the wait between asks, and nothing else would ask again
+     *  until that player changed something. So those we are still owed are asked again, further apart each time, and for a limited time. */
+    private Heal() {
+        this.healTimer = undefined;
+        const here = new Set(ChatRoomCharacter.map(C => C.MemberNumber));
+        for (const member of [...this.session.owed.keys()])
+            if (!here.has(member)) this.session.settle(member);
+        const now = Date.now();
+        for (const member of this.session.ripe(now))
+            this.AskAgain(member, now);
+        this.WatchOwed();
+    }
+
+    /** Asks a player for all of their settings, in the form they can read. */
+    private AskAgain(member: number, now: number) {
+        this.session.askedAt.set(member, now);
+        this.session.asked(member, now);
+        if (this.session.legacy.has(member))
+            this.SendPublicPacket(true, "sync", member); // ours go with the question, so each side is left with the other's
+        else
+            sendLSCGMessage(CoreModule.Message({ type: "want" }), member);
     }
 
     private static OthersInRoom(): boolean {
@@ -490,10 +525,11 @@ export class CoreModule extends BaseModule {
     /** Asks a player for all of their settings, them alone. At most every few seconds, so that two clients that cannot agree do not keep at it. */
     private Want(member: number) {
         const now = Date.now();
+        this.session.owe(member, now); // asked now or not, we are still owed them
         const last = this.session.askedAt.get(member);
-        if (last !== undefined && now - last < ASK_AGAIN_MS) return;
-        this.session.askedAt.set(member, now);
-        sendLSCGMessage(CoreModule.Message({ type: "want" }), member);
+        if (!(last !== undefined && now - last < ASK_AGAIN_MS))
+            this.AskAgain(member, now);
+        this.WatchOwed();
     }
 
     IncomingWant(Sender: OtherCharacter | null, msg: LSCGMessageModel) {
@@ -518,6 +554,7 @@ export class CoreModule extends BaseModule {
                 this.Refresh(Sender);
             }
             this.session.askedAt.delete(member);
+            this.session.settle(member);
         } else
             this.Want(member);
         // The answer is only a hello: theirs to compare, and to ask us for what they lack
@@ -542,8 +579,10 @@ export class CoreModule extends BaseModule {
         this.Hydrate(Sender, settings, at);
         if (hash !== msg.hash)
             this.Want(member);
-        else
+        else {
             this.session.askedAt.delete(member);
+            this.session.settle(member);
+        }
         this.Refresh(Sender);
     }
 
@@ -561,8 +600,10 @@ export class CoreModule extends BaseModule {
         if (msg.proto !== undefined) return this.Want(member);
         if (this.session.askedForAll.has(member)) return;
         this.session.askedForAll.add(member);
-        // Our own settings go with the question, so each side is left with the other's
-        this.SendPublicPacket(true, "sync", member);
+        const now = Date.now();
+        this.session.owe(member, now);
+        this.AskAgain(member, now);
+        this.WatchOwed();
     }
 
     /** Settings in the original form: the whole object, or only the parts that changed. */
@@ -580,11 +621,17 @@ export class CoreModule extends BaseModule {
             if (!msg.reply) {
                 const lack = !heldAll && !(msg.settings != null && Object.hasOwn(msg.settings, "Version"));
                 this.SendPublicPacket(lack, "sync", member);
-                if (lack) this.session.askedForAll.add(member);
+                if (lack) {
+                    this.session.askedForAll.add(member);
+                    this.session.owe(member, Date.now());
+                    this.session.asked(member, Date.now());
+                    this.WatchOwed();
+                }
             }
         }
         const incoming = (msg.settings ?? {}) as unknown as Record<string, unknown>;
         this.Hydrate(Sender, incoming, {});
+        if (Object.hasOwn(incoming, "Version")) this.session.settle(member);
         if (!heldAll) this.AskForAll(Sender, msg);
         this.Refresh(Sender);
         // Everyone else already has our settings, so the answer goes to whoever asked, not to the room
