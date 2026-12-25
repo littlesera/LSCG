@@ -5,7 +5,6 @@ import { GetDelimitedList, LSCG_SendLocal, excludeParentheticalContent, getChara
 import { getModule } from "modules";
 import { canRemoteSpeech } from "./remoteAccess";
 import type { CoreModule } from "./core";
-import type { StateModule } from "./states";
 import Sentiment from "sentiment";
 import nlp from "compromise/two";
 import { RegExpMatcher, englishDataset, englishRecommendedTransformers } from "obscenity";
