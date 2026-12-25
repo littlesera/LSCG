@@ -11,7 +11,7 @@ export const PHOTO_ZONES: PhotoZone[] = ["body", "eyes", "mouth", "face", "neck"
 /** The part of the character's full-length picture (head at 0, soles at 1) that shows what a shot is of. A model given the
  *  whole figure as its reference draws the whole figure, so the ones that take a reference are given only this much. */
 export const REFERENCE_BAND: Record<PhotoZone, [top: number, bottom: number]> = {
-    body: [0, 1], eyes: [0.05, 0.16], mouth: [0.08, 0.2], face: [0, 0.2], neck: [0.08, 0.3], torso: [0.14, 0.5], tummy: [0.3, 0.55], butt: [0.3, 0.68],
+    body: [0, 1], eyes: [0.05, 0.16], mouth: [0.08, 0.2], face: [0, 0.2], neck: [0.08, 0.24], torso: [0.14, 0.5], tummy: [0.3, 0.55], butt: [0.3, 0.68],
     thighs: [0.45, 0.8], feet: [0.78, 1], toes: [0.88, 1], hands: [0.33, 0.6],
 };
 
@@ -422,14 +422,15 @@ const ZONES: Record<Exclude<PhotoZone, "body">, { selfie: Framing; other: Framin
     neck: {
         selfie: {
             words: `Framing: a self-taken close shot of the neck. ${REFERENCE} The view is from the phone held out in front of them: the neck `
-                + "and collarbone fill the frame, from the jaw down to the tops of the shoulders, with the head cropped at the lips "
-                + "or chin so the face is mostly out of frame.",
-            tags: "neck focus, close-up, collarbone, head out of frame", avoid: "face, full body, legs, feet, torso, looking at viewer",
+                + "and collarbone fill the frame, tightly cropped: the top edge is at the lips or chin, so the face is mostly out of frame, and "
+                + "the bottom edge is the tops of the breasts, no lower. The neck is the subject, not the chest.",
+            tags: "neck focus, close-up, collarbone, head out of frame", avoid: "face, full body, legs, feet, torso, midriff, navel, full chest, cleavage focus, looking at viewer",
         },
         other: {
-            words: `Framing: a close photo of the neck. ${REFERENCE} The neck and collarbone fill the frame, from the jaw down to the tops of the `
-                + "shoulders, with the head cropped at the lips or chin so the face is mostly out of frame.",
-            tags: "neck focus, close-up, collarbone, head out of frame", avoid: "face, full body, legs, feet, torso",
+            words: `Framing: a close photo of the neck. ${REFERENCE} The neck and collarbone fill the frame, tightly cropped: the top edge `
+                + "is at the lips or chin, so the face is mostly out of frame, and the bottom edge is the tops of the breasts, no lower. The neck is "
+                + "the subject, not the chest.",
+            tags: "neck focus, close-up, collarbone, head out of frame", avoid: "face, full body, legs, feet, torso, midriff, navel, full chest, cleavage focus",
         },
     },
     torso: {
@@ -651,7 +652,7 @@ export function framingFor(zone: PhotoZone, selfie: boolean, part?: PartPose, wo
             : " The mouth is the subject: the shape of the lips, the lipstick's colour and finish, the teeth where they show, and any lip piercings "
                 + "or markings around the mouth, exactly as the reference has them.";
     } else if (zone === "neck") {
-        framing.words += " What is worn on the neck (collar, choker, necklace, pendant, scarf, ribbon) is the focus, sitting naturally against the skin.";
+        framing.words += " What is worn on the neck (collar, choker, necklace, pendant, scarf, ribbon) is the focus, sitting naturally against the skin. A pendant, amulet or tag on a collar hangs from the collar itself, in front of it, never as a separate necklace under it.";
         framing.avoid += ", long neck, deformed neck, extra neck, bad collarbone";
     } else if (zone === "tummy") {
         const waist = worn.waist ?? "bare";

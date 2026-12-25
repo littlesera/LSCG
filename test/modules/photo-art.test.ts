@@ -2004,12 +2004,40 @@ describe("content level", () => {
 		expect(glitter(3).description).toBe("Glitter (stars both)");
 	});
 
-	it("adds crafted text only when asked, without names or numbers", () => {
+	it("adds crafted text only when asked, without member numbers but with names, which descriptions use as words", () => {
 		vi.stubGlobal("CraftingDescription", { Decode: (text: string) => text });
 		addToRoom(makeCharacter({ MemberNumber: 4242, Name: "Alice", Nickname: "Alice" }));
 		const C = put(makeCharacter(), "Cloth", "Dress", { Craft: { Name: "Alice's midnight gown", Description: "silver crosses, for 4242" } });
 		expect(promptValues(C as unknown as Character).description).toBe("Dress");
-		expect(promptValues(C as unknown as Character, true).description).toBe('Dress ("midnight gown: silver crosses, for")');
+		expect(promptValues(C as unknown as Character, true).description).toBe('Dress ("Alice\'s midnight gown: silver crosses, for")');
+		// A nickname that is an ordinary word stays in the line it's part of.
+		addToRoom(makeCharacter({ MemberNumber: 4343, Name: "Bob", Nickname: "poinsettia" }));
+		const pendant = put(makeCharacter(), "Necklace", "Pendant", { Craft: { Name: "Pendant", Description: "garnet insets in a rose gold poinsettia" } });
+		expect(promptValues(pendant as unknown as Character, true).description).toContain("garnet insets in a rose gold poinsettia");
+	});
+
+	it("says a collar's pendant hangs from the collar, so it isn't drawn as a necklace under it", () => {
+		const worn = (name: string, description: string) => {
+			const C = Object.assign(makeCharacter(), { GetPronouns: () => "SheHer" });
+			wear(C, makeItem(makeAsset(makeGroup({ Name: "ItemNeckAccessories", Category: "Item", AllowNone: true, Description: "Collar" } as never), { Name: name, Description: description })));
+			return promptValues(C as unknown as Character).description;
+		};
+		expect(worn("CollarRoseAmulet", "Rose Amulet")).toContain("Rose Amulet (on collar, hangs from a ring at the front of the collar, resting over the collar");
+		expect(worn("CollarRoseAmulet", "Rose Amulet")).toContain("never a separate necklace or chain, never under the collar");
+		expect(worn("CollarBow", "Bow")).toContain("fastened to the front of the collar, on top of it");
+		expect(worn("CollarShockUnit", "Shock Unit")).toContain("fastened to the side of the collar, on top of it");
+		expect(worn("CollarAutoShockUnit", "Automatic Shock Unit")).toContain("fastened to the side of the collar, on top of it");
+		expect(worn("CollarShockUnit", "Shock Unit")).not.toContain("hangs");
+		// Everything BC lists in the group is attached to the collar, whichever way it sits.
+		const group = [["CollarAutoShockUnit", "Automatic Shock Unit"], ["CollarBell", "Bell"], ["CollarBow", "Bow"], ["CollarButterfly", "Butterfly Pendant"], ["CollarCowBell", "Cowbell"],
+			["CollarFlower", "Flower"], ["CollarLapis", "Lapis Pendant"], ["CollarMoon", "Moon Pendant"], ["CollarNameTag", "Name Tag"], ["CollarNameTagLivestock", "Livestock Name Tag"],
+			["CollarNameTagLover", "Lover Name Tag"], ["CollarNameTagOval", "Oval Name Tag"], ["CollarNameTagPet", "Pet Name Tag"], ["CollarPentagram", "Pentagram Pendant"],
+			["CollarPupBone", "Pup Bone"], ["CollarRose", "Rose"], ["CollarRoseAmulet", "Rose Amulet"], ["CollarShockUnit", "Shock Unit"], ["CollarSun", "Sun Pendant"],
+			["CustomCollarTag", "Custom Tag"], ["ElectronicTag", "Electronic Tag"], ["Key", "Key"]];
+		for (const [name, description] of group) {
+			expect(worn(name, description), name).toMatch(/of the collar.*never under the collar/);
+			expect(worn(name, description), name).not.toMatch(/ necklace\)/);
+		}
 	});
 
 	it("takes the demeanour from the Dominant reputation", () => {
@@ -2311,8 +2339,28 @@ describe("sending", () => {
 			expect(document.body.textContent).not.toContain("Sent to"); // the picture's there, and says where it's from on hover
 			expect(flyout().querySelector<HTMLElement>('.lscg-photo-thumb[aria-label="Rendering"]')!.title).toBe("Rendering: from Google Gemini");
 			expect(sentTo()[0]).toContain("generateContent");
-			// OpenAI is still waiting, and Gemini can be asked for another.
-			expect(photoPanel.current!.makes!.map(m => [m.id, m.checked])).toEqual([["openai", true], ["gemini", false]]);
+			// OpenAI stays as it was left, unticked, and Gemini can be asked for another.
+			expect(photoPanel.current!.makes!.map(m => [m.id, m.checked])).toEqual([["openai", false], ["gemini", false]]);
+		});
+
+		it("keeps the backends ticked and the pose picked whichever of them is changed", () => {
+			photos.OnPhoto(player() as unknown as Character, PNG, undefined, "feet");
+			const pose = () => openMenu("Make a rendering").querySelector<HTMLSelectElement>('select[aria-label="Pose"]')!;
+			expect(pose().options.length).toBeGreaterThan(2);
+			tickOf("OpenAI").click(); // off, and Gemini stays on
+			pose().value = "1";
+			pose().dispatchEvent(new Event("change", { bubbles: true }));
+			expect(pose().value).toBe("1");
+			expect(tickOf("OpenAI").checked).toBe(false);
+			expect(tickOf("Google Gemini").checked).toBe(true);
+			expect(menuOf()!.querySelector(".lscg-photo-send")!.textContent).toBe("Send to Google Gemini");
+			// The other way: ticking leaves the pose where it was.
+			tickOf("OpenAI").click();
+			expect(pose().value).toBe("1");
+			pose().value = "2";
+			pose().dispatchEvent(new Event("change", { bubbles: true }));
+			expect(tickOf("OpenAI").checked).toBe(true);
+			expect(tickOf("Google Gemini").checked).toBe(true);
 		});
 
 		it("sends to all at once, holding a place for each until it comes back", async () => {
