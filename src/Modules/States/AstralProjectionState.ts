@@ -1,4 +1,4 @@
-import { ApplyBundleToCharacter, ApplyItem, BC_ItemToItemBundle, CopyCharacter, GetConfiguredItemBundlesFromOutfitKey, GetItemNameAndDescriptionConcat, getCharacter, hookFunction, isBind, isPhraseInString, sendLSCGMessage, settingsSave, StripCharacterNoRedraw } from "utils";
+import { ApplyBundleToCharacter, ApplyItem, BC_ItemToItemBundle, CopyCharacter, GetConfiguredItemBundlesFromOutfitKey, GetItemNameAndDescriptionConcat, getCharacter, hookFunction, isBind, isPhraseInString, sendLSCGMessage, settingsSave, StripCharacterNoRedraw, stateOf } from "utils";
 import { getModule } from "modules";
 import type { CommandListener, CoreModule } from "Modules/core";
 import { BaseState } from "./BaseState";
@@ -67,7 +67,7 @@ export class AstralProjectionState extends BaseState {
     }
 
     GetGhostConfig(C: OtherCharacter | PlayerCharacter): GhostConfig {
-        const config = C.LSCG?.StateModule.states.find(state => state.type === "astral-projection")?.extensions["ghost"] as (GhostConfig & { a?: AppearanceBundle }) | undefined;
+        const config = stateOf(C, "astral-projection")?.extensions["ghost"] as (GhostConfig & { a?: AppearanceBundle }) | undefined;
         // A projection begun before the outfit was packed holds it whole: pack it once, so it is not kept twice
         if (config?.a && C.IsPlayer()) {
             config.z = packGhostBundle(config.a);
@@ -119,7 +119,7 @@ export class AstralProjectionState extends BaseState {
     }
 
     GetCachedChar(C: OtherCharacter | PlayerCharacter, charKey: string, forceRefresh: boolean = false): Character | undefined {
-        const activeStateConfig = C.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+        const activeStateConfig = stateOf(C, "astral-projection");
         if (!activeStateConfig || !activeStateConfig.active) {
             return C;
         }
@@ -200,7 +200,7 @@ export class AstralProjectionState extends BaseState {
         // Limit animation frames if actively projected
         hookFunction("AnimationRequestDraw", 4, (args, next) => {
             const C = args[0] as OtherCharacter;
-            const activeStateConfig = C.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(C, "astral-projection");
             if (!activeStateConfig || !activeStateConfig.active || !C.MemberNumber) {
                 return next(args);
             } else {
@@ -248,7 +248,7 @@ export class AstralProjectionState extends BaseState {
             if (!this.StateModule.Enabled) return next(args);
             const C = args[0] as OtherCharacter;
 
-            const activeStateConfig = C.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(C, "astral-projection");
             if (!activeStateConfig || !activeStateConfig.active || !C.MemberNumber) {
                 return next(args);
             } else {
@@ -344,7 +344,7 @@ export class AstralProjectionState extends BaseState {
             if (!CurrentCharacter) return next(args);
 
             const ret = next(args);
-            const activeStateConfig = (CurrentCharacter as OtherCharacter)?.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(CurrentCharacter, "astral-projection");
             if (activeStateConfig?.active ?? false) {
                 CharacterRefresh(CurrentCharacter, false);
             }
@@ -357,7 +357,7 @@ export class AstralProjectionState extends BaseState {
 
             const C = CurrentCharacter;
             const ret = next(args);
-            const activeStateConfig = (C as OtherCharacter)?.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(C, "astral-projection");
             if (activeStateConfig?.active ?? false) {
                 CharacterRefresh(C, false);
             }
@@ -369,7 +369,7 @@ export class AstralProjectionState extends BaseState {
             const C = args[0] as OtherCharacter;
 
             // If we're setting our own pose, cache the current pose, perform function, steal new pose for ghost, and reset self pose. 
-            const activeStateConfig = C?.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(C, "astral-projection");
             if (C.IsPlayer() && activeStateConfig?.active) {
                 const ghostChar = this.GetGhostCharacter(C);
                 args[0] = ghostChar;
@@ -384,7 +384,7 @@ export class AstralProjectionState extends BaseState {
 
         hookFunction("Player.IsKneeling", 1, (args, next) => {
             if (!this.StateModule.Enabled) return next(args);
-            const activeStateConfig = Player?.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(Player, "astral-projection");
             if (activeStateConfig?.active) {
                 const pose = this.GetGhostConfig(Player)?.p ?? Player.PoseMapping;
                 return CommonIncludes(PoseAllKneeling, pose.BodyLower);
@@ -393,7 +393,7 @@ export class AstralProjectionState extends BaseState {
 
         hookFunction("Player.IsStanding", 1, (args, next) => {
             if (!this.StateModule.Enabled) return next(args);
-            const activeStateConfig = Player?.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(Player, "astral-projection");
             if (activeStateConfig?.active) {
                 const pose = this.GetGhostConfig(Player)?.p ?? Player.PoseMapping;
                 return CommonIncludes(PoseAllStanding, pose.BodyLower);
@@ -403,7 +403,7 @@ export class AstralProjectionState extends BaseState {
         hookFunction("DialogSelfMenuMapping.Pose._ClickButton", 1, (args, next) => {
             if (!this.StateModule.Enabled) return next(args);
             const [button, C, pose] = args;
-            const activeStateConfig = Player?.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(Player, "astral-projection");
             if (activeStateConfig?.active && C?.IsPlayer()) {
                 if (this.GetGhostCharacter(C).PoseMapping[(<Pose>pose).Category] === pose.Name) {
                     return;
@@ -420,7 +420,7 @@ export class AstralProjectionState extends BaseState {
             const C = args[0] as OtherCharacter;
             if (!C.IsPlayer()) return next(args);
 
-            const activeStateConfig = C?.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(C, "astral-projection");
             if (activeStateConfig?.active) {
                 const ghostChar = this.GetGhostCharacter(C);
                 PoseRefresh(ghostChar);
@@ -438,7 +438,7 @@ export class AstralProjectionState extends BaseState {
             const C = args[0] as OtherCharacter;
             if (!C.IsPlayer()) return next(args);
 
-            const activeStateConfig = C?.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(C, "astral-projection");
             if (activeStateConfig?.active) {
                 return PoseChangeStatus.ALWAYS;
             } else return next(args);
@@ -517,7 +517,7 @@ export class AstralProjectionState extends BaseState {
             if (!this.StateModule.Enabled) return next(args);
             const data = args[0];
             const C = args[2] as OtherCharacter;
-            const activeStateConfig = C?.LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const activeStateConfig = stateOf(C, "astral-projection");
             if (!!activeStateConfig && activeStateConfig.active && (data.Type == "Chat" || data.Type == "Whisper")) {
                 const div = next(args) as HTMLDivElement;
                 const chatSpan = div?.getElementsByClassName("chat-room-message-content")[0] as HTMLSpanElement;

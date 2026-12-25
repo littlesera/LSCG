@@ -1,4 +1,4 @@
-import { ICONS, SendAction } from "utils";
+import { ICONS, SendAction, stateOf } from "utils";
 import { BaseState } from "./BaseState";
 import { StateModule } from "Modules/states";
 
@@ -24,11 +24,11 @@ export class BuffedState extends BaseState {
     }
 
     Icon(C: OtherCharacter): string {
-        const isNegative = C.LSCG?.StateModule.states.find(s => s.type == "buffed")?.extensions["negative"] as boolean ?? false;
+        const isNegative = stateOf(C, "buffed")?.extensions["negative"] as boolean ?? false;
         return isNegative ? ICONS.DOWN : ICONS.UP;
     }
     Label(C: OtherCharacter): string {
-        const isNegative = C.LSCG?.StateModule.states.find(s => s.type == "buffed")?.extensions["negative"] as boolean ?? false;
+        const isNegative = stateOf(C, "buffed")?.extensions["negative"] as boolean ?? false;
         return isNegative ? "Baned" : "Blessed";
     }
 

@@ -3,7 +3,7 @@ import { getModule } from "modules";
 import { MapSettingsModel } from "Settings/Models/base";
 import { ModuleCategory, Subscreen } from "Settings/setting_definitions";
 import { Color, HudMode, Light, LineObstacle, OpaqueObstacle, Viewpoint } from "Utilities/lighting.types";
-import { drawBlindfold, GetItemNameAndDescriptionConcat, hookFunction, isPhraseInString } from "utils";
+import { drawBlindfold, GetItemNameAndDescriptionConcat, hookFunction, isPhraseInString, stateOf } from "utils";
 import { StateModule } from "./states";
 import { ScreenItems } from "./item-use";
 import { debounce } from "lodash-es";
@@ -639,7 +639,7 @@ export class MapModule extends BaseModule {
         }
 
         if (C as OtherCharacter) {
-            const ghostState = (C as OtherCharacter).LSCG?.StateModule.states.find(state => state.type === "astral-projection");
+            const ghostState = stateOf(C, "astral-projection");
             if (!!ghostState && ghostState.active) {
                 const hexColor = getModule<StateModule>("StateModule").AstralProjectionState.GetProjectionTintColor(C as OtherCharacter);
                 charLights.push(this.NewLight(X, Y, {
