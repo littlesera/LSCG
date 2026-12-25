@@ -1,7 +1,7 @@
 import { BaseModule } from "base";
 import { getModule, modules } from "modules";
 import { ModuleCategory } from "Settings/setting_definitions";
-import { escapeHtml, ExportSettings, getCharacterByNicknameOrMemberNumber, GetDelimitedList, hasRemotePermission, ImportSettings, LSCG_SendLocal, parseFromBase64, removeAllHooksByModule, SendAction, settingsSave, toItemBundle } from "../utils";
+import { escapeHtml, statesOf, ExportSettings, getCharacterByNicknameOrMemberNumber, GetDelimitedList, hasRemotePermission, ImportSettings, LSCG_SendLocal, parseFromBase64, removeAllHooksByModule, SendAction, settingsSave, toItemBundle } from "../utils";
 import { HypnoModule } from "./hypno";
 import { ItemUseModule } from "./item-use";
 import { CollarModule } from "./collar";
@@ -129,7 +129,7 @@ export class CommandModule extends BaseModule {
 				const targetName = !target ? CharacterNickname(Player) : CharacterNickname(target);
 				const states = !target ? 
 					this.states.States.filter(s => s.Active).map(s => s.Type) :
-					target.LSCG.StateModule.states.filter(s => s.active).map(s => s.type);
+					statesOf(target).filter(s => s.active).map(s => s.type);
 				
 				const stateList = states.map(s => `<li>${escapeHtml(s)}</li>`).join("");
 				LSCG_SendLocal(`<div><b>Active Conditions on ${escapeHtml(targetName)}:</b><ul>${stateList}</ul></div>`, false);

@@ -1,4 +1,4 @@
-import { ICONS, SendAction, hookFunction } from "utils";
+import { ICONS, SendAction, hookFunction, stateOf } from "utils";
 import { BaseState } from "./BaseState";
 import { StateModule } from "Modules/states";
 import { ModuleCategory } from "Settings/setting_definitions";
@@ -14,11 +14,11 @@ export class ResizedState extends BaseState {
     }
 
     Icon(C: OtherCharacter): string {
-        const isEnlarge = C.LSCG?.StateModule.states.find(s => s.type == "resized")?.extensions["enlarged"] as boolean ?? false;
+        const isEnlarge = stateOf(C, "resized")?.extensions["enlarged"] as boolean ?? false;
         return isEnlarge ? ICONS.EXPAND : "";//ICONS.SHRINK;
     }
     Label(C: OtherCharacter): string {
-        const isEnlarge = C.LSCG?.StateModule.states.find(s => s.type == "resized")?.extensions["enlarged"] as boolean ?? false;
+        const isEnlarge = stateOf(C, "resized")?.extensions["enlarged"] as boolean ?? false;
         return isEnlarge ? "Enlarged" : "";//"Shrunk";
     }
 
@@ -70,13 +70,13 @@ export class ResizedState extends BaseState {
             if (Player.LSCG?.GlobalModule?.hideResizing || Group !== "Height" || Type !== "Zoom")
                 return ret;
 
-            if ((Player.VisualSettings?.ForceFullHeight ?? false) || !C || !C.LSCG || !C.LSCG.StateModule || !!CurrentCharacter)
+            if ((Player.VisualSettings?.ForceFullHeight ?? false) || !C || !!CurrentCharacter)
                 return ret;
 
             let zoom: number = ret === "None" ? 1 : ret as number;
-            const stateModule = C.LSCG.StateModule;
-            if (stateModule.states.find(s => s.type == "resized")?.active) {
-                const enlarge = stateModule.states.find(s => s.type == "resized")?.extensions["enlarged"] ?? false;
+            const resized = stateOf(C, "resized");
+            if (resized?.active) {
+                const enlarge = resized.extensions["enlarged"] ?? false;
                 zoom *= enlarge ? 1.5 : 1;//.75;
             }
             return zoom;

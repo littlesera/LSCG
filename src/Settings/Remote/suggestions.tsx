@@ -2,7 +2,7 @@ import { h } from "tsx-dom";
 import { RemoteGuiSubscreen } from "./remoteBase";
 import { HelpInfo } from "Settings/settingBase";
 import { InstructionDescription, LSCGHypnoInstruction, SUGGESTION_LIMIT } from "Settings/Models/hypno";
-import { getActivities, ICONS, getActivityLabel, replace_template, sendLSCGCommandBeep, isCloth } from "utils";
+import { stateOf, getActivities, ICONS, getActivityLabel, replace_template, sendLSCGCommandBeep, isCloth } from "utils";
 import { RemoteHypnoBase } from "./hypno";
 import { HypnoInstruction, HypnoModule, HypnoSuggestion } from "Modules/hypno";
 import { getModule } from "modules";
@@ -93,8 +93,8 @@ export class RemoteSuggestions extends RemoteHypnoBase {
 		if (this.overrideMemberIds.length > 0)
 			memberIdIsAllowed = this.overrideMemberIds.indexOf(Player.MemberNumber!) > -1;
 
-		const passTranceReq = this.Character.LSCG.StateModule.states.find(s => s.type == "hypnotized")?.active ?? false;
-		const passHypnotizerReq = !this.settings.suggestionRequireHypnotizer || this.Character.LSCG.StateModule.states.find(s => s.type == "hypnotized")?.activatedBy == Player.MemberNumber;
+		const passTranceReq = stateOf(this.Character, "hypnotized")?.active ?? false;
+		const passHypnotizerReq = !this.settings.suggestionRequireHypnotizer || stateOf(this.Character, "hypnotized")?.activatedBy == Player.MemberNumber;
 
 		if (!memberIdIsAllowed)
 			return replace_template("You do not have access to %OPP_POSSESSIVE% mind...", this.Character);
@@ -113,8 +113,8 @@ export class RemoteSuggestions extends RemoteHypnoBase {
 		if (this.overrideMemberIds.length > 0)
 			memberIdIsAllowed = this.overrideMemberIds.indexOf(Player.MemberNumber!) > -1;
 
-		const passTranceReq = this.Character.LSCG.StateModule.states.find(s => s.type == "hypnotized")?.active ?? false;
-		const passHypnotizerReq = !this.settings.suggestionRequireHypnotizer || this.Character.LSCG.StateModule.states.find(s => s.type == "hypnotized")?.activatedBy == Player.MemberNumber;
+		const passTranceReq = stateOf(this.Character, "hypnotized")?.active ?? false;
+		const passHypnotizerReq = !this.settings.suggestionRequireHypnotizer || stateOf(this.Character, "hypnotized")?.activatedBy == Player.MemberNumber;
 
 		return this.settings.enabled && 
 				(this.Character.IsOwnedByPlayer() ||

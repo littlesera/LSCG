@@ -1,6 +1,6 @@
 import { BaseModule } from "base";
 import { ModuleCategory } from "Settings/setting_definitions";
-import { ICONS, LSCG_SendLocal, LSCG_TEAL, SVG_ICONS, getRandomInt, hookFunction, mouseTooltip, removeAllHooksByModule } from "../utils";
+import { ICONS, statesOf, LSCG_SendLocal, LSCG_TEAL, SVG_ICONS, getRandomInt, hookFunction, mouseTooltip, removeAllHooksByModule } from "../utils";
 import { StateConfig, StateSettingsModel } from "Settings/Models/states";
 import { HypnoState } from "./States/HypnoState";
 import { SleepState } from "./States/SleepState";
@@ -172,7 +172,7 @@ export class StateModule extends BaseModule {
                 ChatRoomHideIconState === 0 &&
                 MouseIn(CharX, CharY, 500 * Zoom, 1000 * Zoom)
             ) {
-                const validStates = C.LSCG?.StateModule.states.filter(s => s.active) ?? [];
+                const validStates = statesOf(C).filter(s => s.active);
                 if (!validStates.length) return ret;
                 let tooltip = undefined;
                 const lineWidth = ChatRoomCharacterViewCharacterCount > 5 ? 1 : 2;

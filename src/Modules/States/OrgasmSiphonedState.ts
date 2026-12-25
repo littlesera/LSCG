@@ -1,12 +1,12 @@
 import { ModuleCategory } from "Settings/setting_definitions";
 import { PairedBaseState, Pairing } from "./PairedBaseState";
-import { hookFunction, sendLSCGCommandBeep } from "utils";
+import { hookFunction, sendLSCGCommandBeep, stateOf } from "utils";
 
 export class OrgasmSiphonedState extends PairedBaseState {
     Type: LSCGState = "orgasm-siphoned";
 
     Icon(C: OtherCharacter): string {
-        const pairings = C.LSCG?.StateModule.states.find(s => s.type == "orgasm-siphoned")?.extensions["pairings"] as Pairing[] ?? [];
+        const pairings = stateOf(C, "orgasm-siphoned")?.extensions["pairings"] as Pairing[] ?? [];
         if (pairings.some(p => p.IsSource))
             return "Icons/Expressions/Emoticon/Annoyed.png";
         else

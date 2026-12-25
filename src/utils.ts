@@ -4,6 +4,7 @@ import bcModSDKRef from "bondage-club-mod-sdk";
 import { getModule } from "modules";
 import { CoreModule } from "Modules/core";
 import { ActivityEntryModel } from "Settings/Models/activities";
+import { StateConfig } from "Settings/Models/states";
 import { StripLevel } from "Settings/Models/cursed-item";
 import { OutfitOption } from "Settings/Models/magic";
 import { ModuleCategory } from "Settings/setting_definitions";
@@ -816,6 +817,16 @@ export function excludeParentheticalContent(msg: string): string {
 	return result;
 }
 
+/** The conditions we hold for a character. There are none to read for a player whose settings we hold only in part (the first change from
+ *  them arrives before the rest has come back to us) or who runs a version from before conditions; either way nothing of theirs is in effect. */
+export function statesOf(C: Character | null | undefined): StateConfig[] {
+	return (C as OtherCharacter | PlayerCharacter | null | undefined)?.LSCG?.StateModule?.states ?? [];
+}
+
+export function stateOf(C: Character | null | undefined, type: LSCGState): StateConfig | undefined {
+	return statesOf(C).find(state => state.type === type);
+}
+
 export function IsIncapacitated(C?: OtherCharacter | PlayerCharacter): boolean {
 	if (!C)
 		C = Player;
@@ -823,13 +834,13 @@ export function IsIncapacitated(C?: OtherCharacter | PlayerCharacter): boolean {
 	let asleep = false;
 	let paralyzed = false;
 	if (C.LSCG && !!C.LSCG.StateModule) {
-		hypnotized = C.LSCG?.StateModule.states.find(s => s.type == "hypnotized")?.active ?? false;
-		asleep = C.LSCG?.StateModule.states.find(s => s.type == "asleep")?.active ?? false;
-		paralyzed = C.LSCG?.StateModule.states.find(s => s.type == "frozen")?.active ?? false;
+		hypnotized = stateOf(C, "hypnotized")?.active ?? false;
+		asleep = stateOf(C, "asleep")?.active ?? false;
+		paralyzed = stateOf(C, "frozen")?.active ?? false;
 	}
 	else if (C.LSCG && !!C.LSCG.HypnoModule) { // LEGACY HANDLING
-		hypnotized = ((C.LSCG.HypnoModule as any).hypnotized ?? false) || ((C.LSCG.InjectorModule as any).brainwashed ?? false);
-		asleep = (C.LSCG.InjectorModule as any).asleep ?? false;
+		hypnotized = ((C.LSCG.HypnoModule as any).hypnotized ?? false) || ((C.LSCG.InjectorModule as any)?.brainwashed ?? false);
+		asleep = (C.LSCG.InjectorModule as any)?.asleep ?? false;
 	}
 	return hypnotized || asleep || paralyzed;
 }
