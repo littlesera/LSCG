@@ -49,7 +49,7 @@ const LOOKALIKES: Record<string, string> = {
 };
 /** Text as it reads, for finding words in it: nothing invisible inside a word, no accents or width tricks, and the lookalikes as the
  *  letters they pass for. A word "lo\u200Bli" is still "loli". Only for looking: what's sent is `plainText`. */
-const folded = (text: string): string => text.normalize("NFKD").replace(/[\p{Cf}\p{M}]/gu, "").replace(/[^\u0000-\u024f]/g, c => LOOKALIKES[c] ?? c);
+const folded = (text: string): string => text.normalize("NFKD").replace(/[\p{Cf}\p{M}]/gu, "").replace(/[\u0250-\uffff]/g, c => LOOKALIKES[c] ?? c);
 /** Text with nothing invisible in it: the zero-width and formatting characters that can split a word and not show. */
 const plainText = (text: string): string => text.normalize("NFKC").replace(/\p{Cf}/gu, "");
 /** Whether a player's own words are age-themed: the baby play ones, which are theirs to remove (see `youthWord` for children). */
