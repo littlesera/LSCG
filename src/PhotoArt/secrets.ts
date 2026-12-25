@@ -3,7 +3,7 @@
 import type { PhotoBackend } from "Settings/Models/photoArt";
 import { accountOn, photoSettings, readAccount, saveSettings, updateAccount, writeAccount, isSynced, keepsLocal } from "./accountBlock";
 import { migrateShare, saveStoredBackends, saveStoredShare, shareConfig, storedBackends, storedShare, writeLocal } from "./localConfig";
-import { BackendConfig, BACKENDS, PhotoError } from "./providers";
+import { BackendConfig, BACKENDS, isBackend, PhotoError } from "./providers";
 import { openVault, sealVault, Vault, VaultSecrets, VaultValues } from "./vault";
 
 /** Turns keeping everything in this browser on or off. On, what the account held (the bucket and the other synced settings, and the
@@ -178,10 +178,10 @@ export async function unlockSecrets(passphrase: string): Promise<void> {
     const { backends, share } = await openVault(vault, passphrase);
     // What the copy holds, as this browser would list it, to compare against from now on.
     const held: Record<string, VaultValues> = {};
-    for (const [id, cfg] of Object.entries(backends ?? {})) if (id in BACKENDS) held[id] = plainValues(cfg);
+    for (const [id, cfg] of Object.entries(backends ?? {})) if (isBackend(id)) held[id] = plainValues(cfg);
     const stored = storedBackends();
     for (const [id, cfg] of Object.entries(backends ?? {}))
-        if (id in BACKENDS) stored[id as PhotoBackend] = { ...stored[id as PhotoBackend], ...plainValues(cfg) } as BackendConfig;
+        if (isBackend(id)) stored[id] = { ...stored[id as PhotoBackend], ...plainValues(cfg) } as BackendConfig;
     const kept = Object.fromEntries(Object.entries(plainValues(share)).filter(([k]) => !isSynced(k)));
     if (!saveStoredBackends(stored) || !saveStoredShare({ ...storedShare(), ...kept }))
         throw new PhotoError("Your keys were unlocked, but this browser has no room to keep them: its storage is full. Free some space (other mods' data, or sites you don't use) and unlock again.");

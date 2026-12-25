@@ -42,6 +42,18 @@ const INTIMATE_SLOTS = ["ItemVulva", "ItemVulvaPiercings", "ItemButt", "ItemNipp
  *  puffy dresses that anyone wears, shown by their names ("Puffy Dress"). */
 const AGE_THEMED_ITEM = /adultbaby(?!dress)|diaper|pacifier|pacigag|babypowder|regressed|^(bib|crib|rattle|potty|stroller|highchair|milkbottle)$/i;
 const AGE_TEXT = /\b(baby|babies|diapers?|nappy|nappies|abdl|binky|pacifier|bottle ?fed|potty)\b/i;
+/** Letters of other alphabets that are drawn as Latin ones, which a word can be spelled with to look like itself and not be found. */
+const LOOKALIKES: Record<string, string> = {
+    "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0445": "x", "\u0443": "y", "\u0456": "i", "\u0458": "j", "\u0455": "s",
+    "\u03bf": "o", "\u03b9": "i", "\u03b1": "a",
+};
+/** Text as it reads, for finding words in it: nothing invisible inside a word, no accents or width tricks, and the lookalikes as the
+ *  letters they pass for. A word "lo\u200Bli" is still "loli". Only for looking: what's sent is `plainText`. */
+const folded = (text: string): string => text.normalize("NFKD").replace(/[\p{Cf}\p{M}]/gu, "").replace(/[^\u0000-\u024f]/g, c => LOOKALIKES[c] ?? c);
+/** Text with nothing invisible in it: the zero-width and formatting characters that can split a word and not show. */
+const plainText = (text: string): string => text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+/** Whether a player's own words are age-themed: the baby play ones, which are theirs to remove (see `youthWord` for children). */
+const ageText = (text: string): boolean => AGE_TEXT.test(folded(text));
 const AGE_THEMED_ROOM = /nursery|school|classroom/i;
 /** Adult cosplay, sent like any other clothing, except in an exposed photo. */
 const COSPLAY_NOT_EXPOSED = /studentoutfit|schoolbag|lolita/i;
@@ -349,7 +361,7 @@ export function textOnlyBib(item: Item): boolean {
     const drawn = (item.Asset.Layer ?? []).some((layer, i) => layer.HasImage !== false && layerChosen(item, layer) && layerOpacity(item, layer, i) >= 0.05);
     if (drawn) return false;
     const text = `${item.Property?.Text ?? ""} ${item.Property?.Text2 ?? ""}`;
-    return !youthWord(text) && !AGE_TEXT.test(text);
+    return !youthWord(text) && !ageText(text);
 }
 
 /** Judged from clothing slots, not the pixels, so sheer or skimpy clothing can pass as clothed. BC's own IsNaked and
@@ -660,9 +672,10 @@ export const forModeration = (prompt: string): string => prompt.replace(OPEN_NAM
  *  model still draws the garment as the reference has it, and not the skirt cut away to show it. */
 const KEEP_COVERED = "crotchless, upskirt, lifted skirt, cut-away skirt";
 
-/** An unmistakable word for a child in text the player wrote, which is theirs to remove rather than ours to rewrite. */
+/** An unmistakable word for a child in text the player wrote, which is theirs to remove rather than ours to rewrite. Found however it's
+ *  spelled to hide: with invisible characters in it, accents on it, or letters of another alphabet that look like ours. */
 export function youthWord(text: string): string | undefined {
-    return /\b(child(ren|like|ish)?|kids?|loli\w*|shota\w*|(pre-?)?teen(s|age|ager|agers)?|under-?age[d]?|toddlers?|infants?|school ?(girl|boy)s?|(young|little) (girl|boy)s?)\b/i.exec(text)?.[0];
+    return /\b(child(ren|like|ish)?|kids?|loli\w*|shota\w*|(pre-?)?teen(s|age|ager|agers)?|under-?age[d]?|toddlers?|infants?|school ?(girl|boy)s?|(young|little) (girl|boy)s?)\b/i.exec(folded(text))?.[0];
 }
 
 /** How they carry themselves, from their Dominant (positive) or submissive (negative) reputation, -100 to 100. Short
@@ -987,7 +1000,7 @@ function variant(item: Item): string | undefined {
 function craftText(item: Item): string | undefined {
     const craft = item.Craft;
     if (!craft) return undefined;
-    const clean = (text: string) => youthWord(text) ? "" : grownUp(withoutNames(text).replace(/\s+/g, " ")).slice(0, 100);
+    const clean = (text: string) => youthWord(text) ? "" : grownUp(withoutNames(plainText(text)).replace(/\s+/g, " ")).slice(0, 100);
     const parts = [craft.Name ?? "", craft.Description ? CraftingDescription.Decode(craft.Description) : ""].map(clean).filter(p => !!p);
     return parts.length ? `"${parts.join(": ")}"` : undefined;
 }
@@ -1006,8 +1019,8 @@ export function cleanOwnText(value: unknown, max: number): string {
     if (typeof value !== "string") return "";
     // Control characters are what's being removed.
     // eslint-disable-next-line no-control-regex
-    const text = value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/[{}<>`]|={2,}/g, "").replace(/\s+/g, " ").trim();
-    if (!text || youthWord(text) || AGE_TEXT.test(text)) return "";
+    const text = plainText(value).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/[{}<>`]|={2,}/g, "").replace(/\s+/g, " ").trim();
+    if (!text || youthWord(text) || ageText(text)) return "";
     return grownUp(withoutNames(text)).replace(/\s+/g, " ").replace(/^[\s,;:.]+|[\s,;]+$/g, "").slice(0, max).trim();
 }
 
