@@ -293,7 +293,7 @@ export class PhotoDelivery {
                 : { id, label: info.label, checked: waiting.includes(id), note: info.alwaysAsk ? "Always asks first" : undefined });
         }
         if (!rows.some(r => !r.disabled)) {
-            for (const id of otherBackends(job.level, this.settings())) rows.push({ id, label: BACKENDS[id].label, checked: false });
+            for (const id of otherBackends(job.level, this.settings())) rows.push({ id, label: BACKENDS[id].label, checked: waiting.includes(id) });
         }
         return rows;
     }
@@ -305,6 +305,8 @@ export class PhotoDelivery {
             note: state.notes.join(" "),
             makes: this.makeRows(job, [...state.waiting], [...state.busy]),
             onMake: ids => { void this.deliverSome(entry, job, ids as PhotoBackend[]); },
+            // Kept here, since the rows are made again from it whenever another choice (the pose) redraws them.
+            onTick: (id, checked) => { if (checked) state.waiting.add(id as PhotoBackend); else state.waiting.delete(id as PhotoBackend); },
             pose: this.poseChoice(entry, job),
         });
     }
