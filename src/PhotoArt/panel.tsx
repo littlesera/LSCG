@@ -244,7 +244,6 @@ export function viewImage(url: string, title = "Photo", all: string[] = [url]): 
     if (several) dialog.addEventListener("keydown", event => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
-        event.stopPropagation(); // the game has its own uses for the arrows
         step(event.key === "ArrowLeft" ? -1 : 1);
     });
     modal.show();
