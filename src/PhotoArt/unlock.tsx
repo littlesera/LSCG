@@ -14,7 +14,7 @@ export interface UnlockPrompt {
 
 export function askPassphrase({ title, message, unlock, unlocked, other = [] }: UnlockPrompt): HTMLDialogElement {
     // What's typed here is not for the game, which listens for keys on the whole page.
-    const modal = createModal({ label: title, class: "lscg-photo-viewer lscg-photo-unlock", isolateKeys: true });
+    const modal = createModal({ label: title, class: "lscg-photo-viewer lscg-photo-unlock" });
     const { dialog } = modal;
     const input = <input type="password" autocomplete="off" aria-label="Passphrase" placeholder="Passphrase" /> as HTMLInputElement;
     const note = <div class="lscg-photo-note" role="status" /> as HTMLElement;

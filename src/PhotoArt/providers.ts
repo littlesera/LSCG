@@ -690,3 +690,7 @@ export const BACKENDS: Record<PhotoBackend, BackendInfo> = {
         configured: cfg => !!cfg.workflow, generate: comfyui,
     },
 };
+
+/** Whether this is a backend there is, by its own name: not one an object has by being one ("constructor"), which a saved copy or a
+ *  settings file can name. */
+export const isBackend = (id: unknown): id is PhotoBackend => typeof id === "string" && Object.hasOwn(BACKENDS, id);

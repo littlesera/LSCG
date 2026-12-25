@@ -5,7 +5,7 @@ import { PhotoArtModule } from "Modules/photo-art";
 import { PhotoJob } from "PhotoArt/delivery";
 import { canSendPhotoOf, choosePhotoLevel, photoAccessPending, photoLevelChosen, settlePhotoAccess } from "PhotoArt/permission";
 import { ASK_TIMEOUT_MS, forgetPhotoAccess } from "PhotoArt/access";
-import { cleanOwnText, colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, selfOf, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf } from "PhotoArt/describe";
+import { cleanOwnText, colorName, contentCheck, ContentLevel, customRoomURL, fillPrompt, selfOf, forgetPoses, frameSelfie, promptValues as promptValuesWithFeet, STANCES, waistOf, youthWord } from "PhotoArt/describe";
 import { ANATOMY_AVOID } from "PhotoArt/anatomy";
 import { faceOf, faceShown, faceWords } from "PhotoArt/expression";
 import { FOOT_POSES, framingFor, MOUTH_POSES, partPoolFor, poseLabel, HAND_POSES, HAND_VIEWS, NECK_POSES, partPoseFor, PHOTO_ZONES, PhotoZone, REFERENCE_BAND, THIGH_POSES, TUMMY_POSES, viewFor, ZONE_ACTIVITIES } from "PhotoArt/framing";
@@ -992,6 +992,14 @@ describe("content level", () => {
 			expect(cleanOwnText("looks like a little girl", 500)).toBe("");
 			expect(cleanOwnText("wears a pacifier", 500)).toBe("");
 			expect(cleanOwnText("a".repeat(600), 500)).toHaveLength(500);
+		});
+
+		it("finds an age-themed word however it's spelled to hide it, and leaves other alphabets alone", () => {
+			for (const hidden of ["a lo\u200Bli", "a l\u00F6li", "a \uFF4Co\uFF4Ci", "a l\u043Eli", "a ch\u0456ld", "a sh\u200D\u2060ota", "wears a pac\u200Bifier", "a b\u0430by"])
+				expect(cleanOwnText(hidden, 500), JSON.stringify(hidden)).toBe("");
+			expect(youthWord("lo\u200Bli")).toBe("loli");
+			expect(cleanOwnText("fox ears, \u043F\u0440\u0438\u0432\u0435\u0442", 500)).toBe("fox ears, \u043F\u0440\u0438\u0432\u0435\u0442");
+			expect(cleanOwnText("fox\u200B ears", 500)).toBe("fox ears");
 		});
 
 		it("keeps the items list out, restraints included, where they ask", () => {
@@ -2403,6 +2411,14 @@ describe("sending", () => {
 			expect(menuOf()!.querySelector<HTMLInputElement>(".lscg-photo-check[aria-disabled='true'] input")!.disabled).toBe(true);
 			expect(menuOf()!.querySelector(".lscg-photo-send")!.textContent).toBe("Send to OpenAI");
 			expect(fetchMock).not.toHaveBeenCalled();
+		});
+
+		it("lists none but the backends there are, by name", () => {
+			photos.settings.backend = "constructor" as never;
+			photos.settings.alsoSend = ["toString", "__proto__", "openai"] as never;
+			expect(backendList(photos.settings)).toEqual(["manual", "openai"]);
+			addBackend(photos.settings, "hasOwnProperty" as never);
+			expect(backendList(photos.settings)).toEqual(["manual", "openai"]);
 		});
 
 		it("counts the chosen backend once, whatever's listed", () => {
@@ -4065,6 +4081,19 @@ describe("sharing photos", () => {
 			await expect(sealVault(secrets, "short", 1000)).rejects.toThrow("at least 10 characters");
 		});
 
+		it("unlocks only the backends there are, whatever else the locked copy names", async () => {
+			bucket();
+			// A copy can hold any names; "constructor" and "__proto__" are ones every object has.
+			localStorage.setItem("LSCG_1_PhotoArt", '{"openai":{"key":"sk-secret"},"constructor":{"key":"evil"},"toString":{"key":"evil"},"__proto__":{"key":"evil"}}');
+			await saveSecrets("correct horse battery");
+			localStorage.clear();
+			await unlockSecrets("correct horse battery");
+			const kept = JSON.parse(localStorage.getItem("LSCG_1_PhotoArt")!);
+			expect(Object.keys(kept)).toEqual(["openai"]);
+			expect(Object.getPrototypeOf(kept)).toBe(Object.prototype);
+			expect(backendConfig("openai").key).toBe("sk-secret");
+		});
+
 		it("asks for the passphrase on logging in, in a browser that has none of it, unless told not to", async () => {
 			bucket();
 			setBackendValue("openai", "key", "sk-secret");
@@ -4294,6 +4323,11 @@ describe("sharing photos", () => {
 			expect(new Headers(init?.headers).get("Authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=AKID1234\//);
 			// Not one of this bucket's files, or not allowed: an error without the keys in it.
 			await expect(removeUpload("https://elsewhere.example.com/x.png", shareConfig())).rejects.toThrow("isn't under this bucket");
+			// Under its address, but pointing out of the folder it's in, or at nothing: refused before anything is sent.
+			fetchMock.mockClear();
+			for (const odd of ["https://pics.example.com/../other/x.png", "https://pics.example.com/photos/%2E%2E/x.png", "https://pics.example.com/a/./b.png", "https://pics.example.com/%E0%A4%A", "https://pics.example.com/"])
+				await expect(removeUpload(odd, shareConfig()), odd).rejects.toThrow("isn't a file in this bucket");
+			expect(fetchMock).not.toHaveBeenCalled();
 			fetchMock.mockResolvedValue(new Response("<Error><Code>AccessDenied</Code><Message>nope s3cr3tvalue</Message></Error>", { status: 403 }));
 			const failure = await removeUpload("https://pics.example.com/x.png", shareConfig()).catch((e: Error) => e);
 			expect((failure as Error).message).toContain("AccessDenied");
@@ -5188,6 +5222,16 @@ describe("picture links in chat", () => {
 		expect(message.querySelector("img")).toBeNull();
 		press(message, "Links");
 		expect(message.querySelector<HTMLElement>(".chat-room-message-content")!.hidden).toBe(false);
+	});
+
+	it("asks for a picture without saying where the game is being played, and the viewer does the same", () => {
+		HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.setAttribute("open", ""); }; // jsdom has none
+		const message = post(`${link(1)}\n${link(2)}`);
+		press(message, "Show");
+		expect(message.querySelector("img")!.getAttribute("referrerpolicy")).toBe("no-referrer");
+		message.querySelector<HTMLElement>(".lscg-chat-gallery-slide")!.click();
+		expect(document.querySelector(".lscg-photo-viewer img")!.getAttribute("referrerpolicy")).toBe("no-referrer");
+		document.querySelector(".lscg-photo-viewer")!.remove();
 	});
 
 	it("leaves a link on its own to something else, unless asked for those too", () => {
