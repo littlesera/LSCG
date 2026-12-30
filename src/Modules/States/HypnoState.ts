@@ -153,46 +153,51 @@ export class HypnoState extends BaseState {
         const hypnoSettings = getModule<HypnoModule>("HypnoModule")?.settings;
         let eyeAsset1 = AssetGet("Female3DCG", "Eyes", "Eyes" + (hypnoSettings.hypnoEyeType ?? 9));
         if (!eyeAsset1)
-            eyeAsset1 = AssetGet("Female3DCG", "Eyes", "Eyes9");
+            eyeAsset1 = AssetGet("Female3DCG", "Eyes", "Eyes9")!;
 
             let eyeAsset2 = AssetGet("Female3DCG", "Eyes2", "Eyes" + (hypnoSettings.hypnoEyeType ?? 9));
         if (!eyeAsset2)
-            eyeAsset2 = AssetGet("Female3DCG", "Eyes", "Eyes9");
+            eyeAsset2 = AssetGet("Female3DCG", "Eyes", "Eyes9")!;
 
-        const eyes1 = InventoryGet(Player, "Eyes");
-        const eyes2 = InventoryGet(Player, "Eyes2");
+        const eyes1Old = InventoryGet(Player, "Eyes");
+        const eyes2Old = InventoryGet(Player, "Eyes2");
 
-        const hypnoEyeColors = hypnoSettings.hypnoEyeColor?.split(",").map((x) => x.trim()) as BCColor[] ?? undefined;
-        if (eyes1) {
-            eyes1.Asset = eyeAsset1 ?? eyes1.Asset;
-            eyes1.Color = hypnoEyeColors ?? "#A2A2A2";
-        }
-        if (eyes2) {
-            eyes2.Asset = eyeAsset2  ?? eyes2.Asset;
-            eyes2.Color = hypnoEyeColors ?? "#A2A2A2";
-        }
+        const hypnoEyeColors = hypnoSettings.hypnoEyeColor?.split(",").map((x) => x.trim()) as undefined | BCColor[];
+        const eyes1New = AppearanceItem.fromAsset(eyeAsset1, {
+            color: hypnoEyeColors ?? "#A2A2A2",
+            property: eyes1Old?.Asset === eyeAsset1 ? eyes1Old.Property : undefined,
+        });
+        const eyes2New = AppearanceItem.fromAsset(eyeAsset2, {
+            color: hypnoEyeColors ?? "#A2A2A2",
+            property: eyes2Old?.Asset === eyeAsset2 ? eyes2Old.Property : undefined,
+        });
+        InventoryWearItems(Player, [eyes1New, eyes2New]);
 
         CharacterSetFacialExpression(Player, "Eyes", "Dazed");
         CharacterSetFacialExpression(Player, "Eyebrows", "Lowered");
+        ChatRoomCharacterUpdate(Player);
     }
 
     ResetEyes() {
-        const eyeAsset1 = AssetGet("Female3DCG", "Eyes", this.extensions["existingEye1Name"] ?? "Eyes5");
-        const eyeAsset2 = AssetGet("Female3DCG", "Eyes2", this.extensions["existingEye2Name"] ?? "Eyes5");
+        const eyeName1 = this.extensions["existingEye1Name"];
+        const eyeName2 = this.extensions["existingEye2Name"];
+        const eyeAsset1 = (typeof eyeName1 === "string" ? AssetGet("Female3DCG", "Eyes", eyeName1) : null) ?? AssetGet("Female3DCG", "Eyes", "Eyes5")!;
+        const eyeAsset2 = (typeof eyeName2 === "string" ? AssetGet("Female3DCG", "Eyes2", eyeName2) : null) ?? AssetGet("Female3DCG", "Eyes2", "Eyes5")!;
 
-        const eyes1 = InventoryGet(Player, "Eyes");
-        const eyes2 = InventoryGet(Player, "Eyes2");
+        const eyes1Old = InventoryGet(Player, "Eyes");
+        const eyes2Old = InventoryGet(Player, "Eyes2");
+        const eyes1New = AppearanceItem.fromAsset(eyeAsset1, {
+            color: this.extensions["existingEye1Color"] as undefined | ItemColor,
+            property: eyeAsset1 === eyes1Old?.Asset ? eyes1Old.Property : undefined,
+        });
+        const eyes2New = AppearanceItem.fromAsset(eyeAsset2, {
+            color: this.extensions["existingEye2Color"] as undefined | ItemColor,
+            property: eyeAsset2 === eyes2Old?.Asset ? eyes2Old.Property : undefined,
+        });
+        InventoryWearItems(Player, [eyes1New, eyes2New]);
 
-        if (eyes1) {
-            eyes1.Asset = eyeAsset1 ?? <Asset>{};
-            eyes1.Color = this.extensions["existingEye1Color"];
-        }
-        if (eyes2) {
-            eyes2.Asset = eyeAsset2  ?? <Asset>{};
-            eyes2.Color = this.extensions["existingEye2Color"];
-        }
-
-        CharacterSetFacialExpression(Player, "Eyes", this.extensions["existingEyeExpression"] ?? null);
+        const expression = this.extensions["existingEyeExpression"];
+        CharacterSetFacialExpression(Player, "Eyes", typeof expression === "string" ? this.extensions["existingEyeExpression"] as ExpressionName : null);
 
         delete this.extensions["existingEye1Name"];
         delete this.extensions["existingEye1Color"];

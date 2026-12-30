@@ -45,13 +45,13 @@ export abstract class BaseState {
         return this.StateModule.getStateSetting(this.Type);
     }
 
-    get extensions(): any {
+    get extensions(): Partial<Record<string, unknown>> {
         if (!this.config.extensions)
             this.config.extensions = {};
         return this.config.extensions;
     }
 
-    getConfigValue(key: string): string {
+    getConfigValue(key: string): undefined | unknown {
         return this.extensions[key];
     }
 
