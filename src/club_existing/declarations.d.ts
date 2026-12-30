@@ -27,6 +27,8 @@ declare let MapManager: {
 		getEffects(x: number, y: number): ChatRoomMapEffect[];
 	};
 };
+// >= R135
+declare const InventoryWearItems: (C: Character, items: Item | readonly Item[], options?: {}) => Item[];
 
 declare module "web-worker:*" {
     const WorkerFactory: new () => Worker;
