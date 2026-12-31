@@ -1,0 +1,5 @@
+{
+    "kind": "fix",
+    "title": "Activities while asleep",
+    "summary": "You can no longer start activities while asleep, even if the menu was already open. Other players can still wake you up."
+}

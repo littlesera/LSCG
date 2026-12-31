@@ -41,6 +41,7 @@ const HOOK_TARGETS = [
 	"ChatRoomClick", "CraftingModeSet", "CraftingResize", "AnimationRequestDraw",
 	"CommonDrawResolveLayerExpression", "CommonCallFunctionByName", "PoseSetActive", "PoseAvailable",
 	"PoseCanChangeUnaidedStatus", "ChatRoomMapViewMove", "ActivityAllowedForGroup", "CommonSetScreen", "ActivityBuildChatTag",
+	"DialogActivityClick", "ActivityRun",
 	"SpeechTransformProcess", "CharacterSetFacialExpression", "CharacterAppearanceGetCurrentValue",
 	"DrawCharacter", "CharacterGetCurrent", "CharacterRefresh", "ChatRoomGenerateChatRoomChatMessage",
 	"InventoryGroupIsBlockedForCharacter", "ChatRoomCanAttemptStand", "ChatRoomCanAttemptKneel",

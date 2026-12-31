@@ -10,6 +10,7 @@ import { LeashingModule } from "Modules/leashing";
 import { StateModule } from "Modules/states";
 import { boot, resetWorld } from "../harness/world";
 import { sent } from "../harness/room";
+import { rawStub } from "../harness/bc-lite";
 
 describe("StateModule", () => {
 	let states: StateModule;
@@ -78,6 +79,49 @@ describe("StateModule", () => {
 			states.FrozenState.Activate(1);
 			globalThis.Player.LSCG.GlobalModule = { enabled: false } as never;
 			expect(globalThis.Player.CanWalk()).toBe(true);
+		});
+	});
+
+	describe("activities while asleep", () => {
+		const group = { Name: "ItemMouth" } as AssetItemGroup;
+		const choice = { Activity: { Name: "MoanGagAngry" } } as ItemActivity;
+		const other = { IsPlayer: () => false } as Character;
+
+		it("blocks self and other choices, including clicks from a menu opened before sleep", () => {
+			const menu = rawStub("ActivityAllowedForGroup")!;
+			menu.mockReturnValueOnce([choice]);
+			const [cached] = ActivityAllowedForGroup(Player, "ItemMouth");
+			states.SleepState.Activate(1);
+			expect(ActivityAllowedForGroup(Player, "ItemMouth")).toEqual([]);
+			expect(ActivityAllowedForGroup(other, "ItemMouth")).toEqual([]);
+			DialogActivityClick(Player, cached, null);
+			ActivityRun(Player, other, group, cached);
+			expect(rawStub("DialogActivityClick")).not.toHaveBeenCalled();
+			expect(rawStub("ActivityRun")).not.toHaveBeenCalled();
+
+			states.SleepState.Recover();
+			menu.mockReturnValueOnce([choice]);
+			expect(ActivityAllowedForGroup(Player, "ItemMouth")).toEqual([choice]);
+			DialogActivityClick(Player, cached, null);
+			ActivityRun(Player, other, group, cached);
+			expect(rawStub("DialogActivityClick")).toHaveBeenCalledOnce();
+			expect(rawStub("ActivityRun")).toHaveBeenCalledOnce();
+		});
+
+		it("preserves other actors and automatic messages while asleep", () => {
+			states.SleepState.Activate(1);
+			ActivityRun(other, Player, group, choice);
+			expect(rawStub("ActivityRun")).toHaveBeenCalledOnce();
+			const message = { Type: "Activity", Content: "Orgasm0" } as const;
+			ServerSend("ChatRoomChat", message);
+			expect(sent.raw()).toContainEqual(["ChatRoomChat", message]);
+		});
+
+		it("lets the player act if LSCG is disabled", () => {
+			states.SleepState.Activate(1);
+			Player.LSCG.GlobalModule.enabled = false;
+			ActivityRun(Player, Player, group, choice);
+			expect(rawStub("ActivityRun")).toHaveBeenCalledOnce();
 		});
 	});
 
