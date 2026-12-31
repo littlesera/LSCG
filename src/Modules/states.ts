@@ -298,6 +298,26 @@ export class StateModule extends BaseModule {
             return next(args);
         }, ModuleCategory.States);
 
+        // Some activities don't require CanInteract or CanTalk. Only filter the
+        // player's choices here. ActivityAllowed also drives state timers.
+        hookFunction("ActivityAllowedForGroup", 10, (args, next) => {
+            if (this.Enabled && this.SleepState.Active) return [];
+            return next(args);
+        }, ModuleCategory.States);
+
+        // The menu may predate sleep. Stop clicks before BC updates item counters.
+        hookFunction("DialogActivityClick", 10, (args, next) => {
+            if (this.Enabled && this.SleepState.Active) return;
+            return next(args);
+        }, ModuleCategory.States);
+
+        // Shortcuts can skip the dialog. Leave incoming effects and automatic
+        // messages alone, even when BC sends them with type "Activity".
+        hookFunction("ActivityRun", 10, (args, next) => {
+            if (args[0].IsPlayer() && this.Enabled && this.SleepState.Active) return;
+            return next(args);
+        }, ModuleCategory.States);
+
         hookFunction("InventoryGroupIsBlockedForCharacter", 1, (args, next) => {
             if (this.Enabled && this.AnyRestrictions(r => r.Move))
                 return true;
